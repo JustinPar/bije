@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
+import ConversationInfo from './ConversationInfo.svelte'
+import type { Session } from '../lib/session.svelte'
+import type { Bijou, Conversation, Member, User } from '../lib/api/types'
+import { ApiError } from '../lib/api/client'
+import { emptyData } from '../lib/sync/data'
+import { router } from './router.svelte'
+
+// « Bijoux » in a conversation's infos (docs/superpowers/specs/2026-11-20-conversation-bijoux-design.md): up to 3 rows
+// of the tab, « Voir les N Bijoux » for the rest, hidden when there is nothing to show.
+
+const ME: User = { id: 'me', display_name: 'Moi', avatar_media_id: null, kind: 'human' }
+const LEA: User = { id: 'lea', display_name: 'Léa', avatar_media_id: null, kind: 'human' }
+const fixture: { bijoux: Bijou[] } = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../contract/fixtures/conversation_bijoux.json'), 'utf8'))
+const bijou = (i: number): Bijou => ({ ...fixture.bijoux[0], id: `b0000000-0000-4000-8000-00000000000${i}`, title: `Bijou ${i}` })
+const member = (userId: string): Member =>
+  ({ conversation_id: 'c', user_id: userId, role: 'member', joined_at: '2026-11-01T10:00:00Z', last_read_seq: 0, muted_until: null })
+
+/** `answers`: what `GET /conversations/c/bijoux` gives, call after call (an Error is thrown). */
+function setup(answers: (Bijou[] | Error)[]) {
+  const data = $state(emptyData())
+  data.users = { me: ME, lea: LEA }
+  const conversation: Conversation = { id: 'c', kind: 'direct', title: null, avatar_media_id: null, last_seq: 0, created_at: '2026-11-01T10:00:00Z' }
+  data.conversations = { c: conversation }
+  data.members = { c: { me: member('me'), lea: member('lea') } }
+  const bijouRevision = $state<Record<string, number>>({})
+  let calls = 0
+  const conversationBijoux = vi.fn(async (id: string) => {
+    expect(id).toBe('c')
+    const answer = answers[Math.min(calls++, answers.length - 1)]
+    if (answer instanceof Error) throw answer
+    return answer
+  })
+  const base = { me: ME, data, settings: null, perConversationSettings: false, quick: null, bijouRevision, conversationBijoux, leaderboard: async () => null }
+  const session = new Proxy(base, { get: (target, key) => (key in target ? target[key as keyof typeof target] : () => undefined) }) as unknown as Session
+  const onClose = vi.fn()
+  render(ConversationInfo, { props: { session, conversationId: 'c', onClose } })
+  return { conversationBijoux, bijouRevision, onClose }
+}
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('« Bijoux » in the infos', () => {
+  it('3 rows at most, « Voir les N Bijoux » opens them all; a row opens the Bijou', async () => {
+    const all = [1, 2, 3, 4, 5].map(bijou)
+    const { onClose } = setup([all])
+    const section = await screen.findByTestId('info-bijoux')
+    expect(section.querySelector('h3')!.textContent).toBe('Bijoux')
+    expect([...section.querySelectorAll('[data-testid="bijou-row"] .name')].map((n) => n.textContent)).toEqual(['Bijou 1', 'Bijou 2', 'Bijou 3'])
+    expect(section.querySelector('[data-testid="bijou-row"]')!.textContent).toContain("✓ J'y vais")
+    // Right after « Médias, liens et fichiers ».
+    expect(screen.getByTestId('info-shared').closest('section')!.nextElementSibling).toBe(section)
+
+    await fireEvent.click(screen.getByRole('button', { name: /Voir les 5 Bijoux/ }))
+    const page = screen.getByTestId('info-bijoux-page')
+    expect(page.querySelectorAll('[data-testid="bijou-row"]')).toHaveLength(5)
+
+    const go = vi.spyOn(router, 'go').mockImplementation(() => {})
+    await fireEvent.click(page.querySelectorAll('[data-testid="bijou-row"]')[3])
+    expect(onClose).toHaveBeenCalled()
+    expect(go).toHaveBeenCalledWith(`/b/${all[3].id}`)
+  })
+
+  it('no « Voir les N Bijoux » up to 3', async () => {
+    setup([[bijou(1), bijou(2), bijou(3)]])
+    await screen.findByTestId('info-bijoux')
+    expect(screen.getAllByTestId('bijou-row')).toHaveLength(3)
+    expect(screen.queryByTestId('info-bijoux-all')).toBeNull()
+  })
+
+  it('hidden when empty, on an error and on a 404 (an older server)', async () => {
+    for (const answer of [[], new ApiError(0, 'offline', 'offline'), new ApiError(404, 'not_found', 'no route')]) {
+      const { conversationBijoux } = setup([answer])
+      await waitFor(() => expect(conversationBijoux).toHaveBeenCalled())
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(screen.queryByTestId('info-bijoux')).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('reloads on a bijou.changed of a Bijou shown, not of another one', async () => {
+    const { conversationBijoux, bijouRevision } = setup([[bijou(1)], [{ ...bijou(1), title: 'Pique-nique' }]])
+    await screen.findByTestId('info-bijoux')
+    expect(conversationBijoux).toHaveBeenCalledTimes(1)
+    bijouRevision.other = 1
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(conversationBijoux).toHaveBeenCalledTimes(1)
+    bijouRevision[bijou(1).id] = 1
+    await waitFor(() => expect(screen.getByTestId('bijou-row').textContent).toContain('Pique-nique'))
+    expect(conversationBijoux).toHaveBeenCalledTimes(2)
+  })
+})

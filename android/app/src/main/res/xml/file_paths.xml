@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Photos taken with the camera before they are prepared and sent; files of messages, downloaded to be opened. -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+    <cache-path name="files" path="files/" />
+</paths>

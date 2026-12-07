@@ -1,0 +1,37 @@
+{
+  "_comment": "Activity of a public group in the list (docs/superpowers/specs/2026-10-20-public-groups-discovery-design.md), read by the server and every client. messages_per_month (server): messages over the last 8 weeks and the age of the group in days. activity_text: from messages_per_month and whether there is a last message. last_message_text: in time_zone, by calendar day, now being `now`. bars: heights of the 8 weekly bars, 0 to 1, compared with a tolerance of 1e-9.",
+  "messages_per_month": [
+    { "name": "8 weeks or older: over 56 days", "total": 56, "age_days": 400, "per_month": 30 },
+    { "name": "rounded", "total": 10, "age_days": 56, "per_month": 5 },
+    { "name": "a single message in 8 weeks still counts", "total": 1, "age_days": 90, "per_month": 1 },
+    { "name": "younger than 8 weeks: over its age", "total": 14, "age_days": 14, "per_month": 30 },
+    { "name": "at least a week", "total": 3, "age_days": 1, "per_month": 13 },
+    { "name": "no message", "total": 0, "age_days": 30, "per_month": 0 }
+  ],
+  "activity_text": [
+    { "name": "several messages a month", "messages_per_month": 12, "last_message_at": "2026-10-19T08:00:00Z", "text": "≈ 12 messages par mois" },
+    { "name": "one message a month is singular", "messages_per_month": 1, "last_message_at": "2026-09-01T08:00:00Z", "text": "≈ 1 message par mois" },
+    { "name": "big numbers are plain digits", "messages_per_month": 1500, "last_message_at": "2026-10-20T08:00:00Z", "text": "≈ 1500 messages par mois" },
+    { "name": "a last message older than the 8 weeks", "messages_per_month": 0, "last_message_at": "2026-05-04T08:00:00Z", "text": "Aucun message depuis 2 mois" },
+    { "name": "never a message", "messages_per_month": 0, "last_message_at": null, "text": "Aucun message pour l'instant" }
+  ],
+  "last_message_text": [
+    { "name": "earlier today", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2026-10-20T06:30:00Z", "text": "dernier message aujourd'hui" },
+    { "name": "today in Paris, yesterday in UTC", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2026-10-19T22:30:00Z", "text": "dernier message aujourd'hui" },
+    { "name": "yesterday, late in the evening", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2026-10-19T21:30:00Z", "text": "dernier message hier" },
+    { "name": "three days ago", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2026-10-17T09:00:00Z", "text": "dernier message il y a 3 jours" },
+    { "name": "six days ago is still relative", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2026-10-14T10:00:00Z", "text": "dernier message il y a 6 jours" },
+    { "name": "a week ago is a date", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2026-10-13T10:00:00Z", "text": "dernier message le 13 octobre" },
+    { "name": "this year", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2026-07-03T12:00:00Z", "text": "dernier message le 3 juillet" },
+    { "name": "the first of the month is « 1er »", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2026-08-01T08:00:00Z", "text": "dernier message le 1er août" },
+    { "name": "new year's eve in UTC is this year in Paris", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2025-12-31T23:30:00Z", "text": "dernier message le 1er janvier" },
+    { "name": "another year", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2025-12-31T12:00:00Z", "text": "dernier message le 31 décembre 2025" },
+    { "name": "in the future (clocks apart) reads as today", "now": "2026-10-20T10:00:00Z", "time_zone": "Europe/Paris", "last_message_at": "2026-10-21T08:00:00Z", "text": "dernier message aujourd'hui" },
+    { "name": "another time zone", "now": "2026-10-20T03:00:00Z", "time_zone": "America/New_York", "last_message_at": "2026-10-19T12:00:00Z", "text": "dernier message aujourd'hui" }
+  ],
+  "bars": [
+    { "name": "no message: every bar on the baseline", "activity": [0, 0, 0, 0, 0, 0, 0, 0], "heights": [0, 0, 0, 0, 0, 0, 0, 0] },
+    { "name": "proportional to the busiest week", "activity": [0, 2, 4, 8, 0, 0, 8, 6], "heights": [0, 0.25, 0.5, 1, 0, 0, 1, 0.75] },
+    { "name": "a lone message stays visible", "activity": [1, 100, 0, 0, 0, 0, 0, 50], "heights": [0.15, 1, 0, 0, 0, 0, 0, 0.5] }
+  ]
+}

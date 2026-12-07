@@ -1,0 +1,6 @@
+[
+  {"type":"pong"},
+  {"type":"presence","user_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","online":true},
+  {"type":"typing","conversation_id":"c0000000-0000-4000-8000-00000000000a","user_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c"},
+  {"type":"poke"}
+]

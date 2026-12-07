@@ -1,0 +1,86 @@
+/* Colours of the iPhone app (ios/Bije/Assets.xcassets), light and dark. */
+:root {
+  --brand: #1f4fff;
+  --accent: #1f4fff;
+  --brand-secondary: #5f73ff;
+  --bubble-out: #1f4fff;
+  --bubble-in: #f2f2f7;
+  /* A card (link, file) on an incoming bubble: a raised surface, as Theme.Palette.cardOnIncoming. */
+  --card-on-in: #ffffff;
+  --meta: #5f5f66;
+  --failure: #c8102e;
+  /* The dot of something new (the public groups' button), the system red. */
+  --new-dot: #ff3b30;
+  --bg: #ffffff;
+  --sidebar: #f7f7f9;
+  --text: #111114;
+  --border: #e3e3e8;
+  --selected: #e6eaff;
+  --hover: #efeff4;
+  --shadow: 0 6px 24px rgb(0 0 0 / 0.14);
+  --radius-bubble: 18px;
+  /* Bijoux: a banner without a photo, and the list tags (text on a 15 % tint of itself, AA in both modes). */
+  --brand-gradient: linear-gradient(135deg, var(--brand), var(--brand-secondary));
+  --invite-pink: #ad1457;
+  --on-invite-pink: #ffffff;
+  --going-green: #1b6e2a;
+  --tag-neutral: #55555c;
+  /* A raised surface on a picture or a card: the date pill. */
+  --raised: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Ubuntu, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --brand: #4466ff;
+    --accent: #7a90ff;
+    --brand-secondary: #6f82ff;
+    --bubble-out: #2f5bff;
+    --bubble-in: #1c1c1e;
+    --card-on-in: #2c2c2e;
+    --meta: #a0a0a8;
+    --new-dot: #ff453a;
+    --bg: #000000;
+    --sidebar: #111113;
+    --text: #f2f2f5;
+    --border: #2a2a2e;
+    --selected: #1c2552;
+    --hover: #1a1a1d;
+    --shadow: 0 6px 24px rgb(0 0 0 / 0.6);
+    --invite-pink: #f48fb1;
+    --on-invite-pink: #3d0a1e;
+    --going-green: #81c784;
+    --tag-neutral: #a0a0a8;
+    --raised: #2c2c2e;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--bg); overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; }
+input, textarea { font: inherit; color: inherit; }
+a { color: var(--accent); }
+
+.button-primary {
+  background: var(--brand); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600;
+}
+.button-primary:disabled { opacity: 0.5; cursor: default; }
+.button-plain { background: none; border: 0; padding: 6px 8px; border-radius: 8px; color: var(--accent); }
+.button-plain:hover { background: var(--hover); }
+.field {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
+}
+.field:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+.error-text { color: var(--failure); font-size: 0.93em; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The logo's wordmark is black: in dark mode, inverted with the hue turned back so the blue stays blue. */
+@media (prefers-color-scheme: dark) {
+  img[src='/bije-logo.svg'] { filter: invert(1) hue-rotate(180deg); }
+}

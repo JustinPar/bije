@@ -1,0 +1,21 @@
+[Unit]
+Description=Bije: filtering gate in front of Ollama (POST /api/chat and GET /api/tags, shared secret)
+Wants=network-online.target
+After=network-online.target tailscaled.service ollama.service
+
+[Service]
+EnvironmentFile=/etc/bije/ollama-gate.env
+Environment=HOME=/var/lib/bije-ollama-gate
+ExecStart=/usr/local/bin/bije-ollama-gate
+DynamicUser=yes
+StateDirectory=bije-ollama-gate
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# The Tailscale address may not exist yet at boot: Caddy fails to bind, systemd retries.
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

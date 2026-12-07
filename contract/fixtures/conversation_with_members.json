@@ -1,0 +1,5 @@
+{"conversation":{"id":"c0000000-0000-4000-8000-00000000000c","kind":"group","title":"Voisins","avatar_media_id":null,"avatar_emoji":"🏡","last_seq":0,"created_at":"2026-09-30T14:06:00Z","quick_reactions":null,"king_user_id":null,"description":null,"ai_instructions":null,"owner_user_id":"8a1f7c2e-3b4d-4e5f-9a6b-7c8d9e0f1a2b","new_member_role":"member","visibility":"public","ai_memory_enabled":false,"agents_blocked":false,"bijou_id":null},
+ "members":[
+  {"conversation_id":"c0000000-0000-4000-8000-00000000000c","user_id":"8a1f7c2e-3b4d-4e5f-9a6b-7c8d9e0f1a2b","role":"admin","joined_at":"2026-09-30T14:06:00Z","last_read_seq":0,"muted_until":null,"marked_unread":false,"agents_blocked":false,"nickname":null,"title":null},
+  {"conversation_id":"c0000000-0000-4000-8000-00000000000c","user_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","role":"member","joined_at":"2026-09-30T14:06:00Z","last_read_seq":0,"muted_until":null,"marked_unread":false,"agents_blocked":false,"nickname":null,"title":null}
+ ]}

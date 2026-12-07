@@ -1,0 +1,77 @@
+{
+  "durations": [
+    { "ms": 0, "label": "0:00" },
+    { "ms": 499, "label": "0:00" },
+    { "ms": 500, "label": "0:01" },
+    { "ms": 999, "label": "0:01" },
+    { "ms": 42000, "label": "0:42" },
+    { "ms": 59499, "label": "0:59" },
+    { "ms": 59500, "label": "1:00" },
+    { "ms": 65000, "label": "1:05" },
+    { "ms": 305000, "label": "5:05" }
+  ],
+  "previews": [
+    { "body": "", "duration_ms": 42000, "label": "🎬 Vidéo (0:42)" },
+    { "body": "   ", "duration_ms": 65400, "label": "🎬 Vidéo (1:05)" },
+    { "body": "Le premier pas de Jules", "duration_ms": 12000, "label": "🎬 Le premier pas de Jules" }
+  ],
+  "target_sizes": [
+    { "width": 1920, "height": 1080, "target": [1280, 720] },
+    { "width": 1080, "height": 1920, "target": [720, 1280] },
+    { "width": 3840, "height": 2160, "target": [1280, 720] },
+    { "width": 640, "height": 480, "target": [640, 480] },
+    { "width": 1280, "height": 720, "target": [1280, 720] },
+    { "width": 1281, "height": 721, "target": [1280, 720] },
+    { "width": 1279, "height": 719, "target": [1278, 718] },
+    { "width": 1440, "height": 1080, "target": [1280, 960] },
+    { "width": 1000, "height": 1, "target": [1000, 2] }
+  ],
+  "accepted_durations": [
+    { "ms": 1, "accepted": true },
+    { "ms": 300000, "accepted": true },
+    { "ms": 305000, "accepted": true },
+    { "ms": 305001, "accepted": false }
+  ],
+  "upload_progress": [
+    { "sent": 0, "total": 8000000, "percent": 0 },
+    { "sent": 79999, "total": 8000000, "percent": 0 },
+    { "sent": 80000, "total": 8000000, "percent": 1 },
+    { "sent": 3360000, "total": 8000000, "percent": 42 },
+    { "sent": 7999999, "total": 8000000, "percent": 99 },
+    { "sent": 8000000, "total": 8000000, "percent": 100 },
+    { "sent": 9000000, "total": 8000000, "percent": 100 },
+    { "sent": 10, "total": 0, "percent": 0 }
+  ],
+  "saved_texts": [
+    { "photos": 3, "videos": 0, "saved": 3, "label": "3 photos enregistrées" },
+    { "photos": 1, "videos": 0, "saved": 1, "label": "1 photo enregistrée" },
+    { "photos": 0, "videos": 1, "saved": 1, "label": "1 vidéo enregistrée" },
+    { "photos": 0, "videos": 2, "saved": 2, "label": "2 vidéos enregistrées" },
+    { "photos": 2, "videos": 1, "saved": 3, "label": "3 médias enregistrés" },
+    { "photos": 0, "videos": 3, "saved": 2, "label": "2 sur 3 enregistrées" },
+    { "photos": 2, "videos": 1, "saved": 2, "label": "2 sur 3 enregistrés" },
+    { "photos": 1, "videos": 1, "saved": 1, "label": "1 sur 2 enregistré" }
+  ],
+  "auto_save": [
+    { "name": "off by default", "photos": false, "videos": false, "conversation": null, "unmetered": true,
+      "message": { "from_me": false, "deleted": false, "media": true }, "saved": false, "expect": false },
+    { "name": "photos on, videos off: a video is not saved", "photos": true, "videos": false, "conversation": null, "unmetered": true,
+      "message": { "from_me": false, "deleted": false, "media": true }, "saved": false, "expect": false },
+    { "name": "photos and videos on, on Wi-Fi: saved", "photos": true, "videos": true, "conversation": null, "unmetered": true,
+      "message": { "from_me": false, "deleted": false, "media": true }, "saved": false, "expect": true },
+    { "name": "on mobile data: never", "photos": true, "videos": true, "conversation": null, "unmetered": false,
+      "message": { "from_me": false, "deleted": false, "media": true }, "saved": false, "expect": false },
+    { "name": "the conversation says no", "photos": true, "videos": true, "conversation": false, "unmetered": true,
+      "message": { "from_me": false, "deleted": false, "media": true }, "saved": false, "expect": false },
+    { "name": "the conversation says yes over the account's no for photos", "photos": false, "videos": true, "conversation": true, "unmetered": true,
+      "message": { "from_me": false, "deleted": false, "media": true }, "saved": false, "expect": true },
+    { "name": "the conversation says yes, but videos are off", "photos": false, "videos": false, "conversation": true, "unmetered": true,
+      "message": { "from_me": false, "deleted": false, "media": true }, "saved": false, "expect": false },
+    { "name": "my own video: never", "photos": true, "videos": true, "conversation": null, "unmetered": true,
+      "message": { "from_me": true, "deleted": false, "media": true }, "saved": false, "expect": false },
+    { "name": "a deleted video: never", "photos": true, "videos": true, "conversation": null, "unmetered": true,
+      "message": { "from_me": false, "deleted": true, "media": false }, "saved": false, "expect": false },
+    { "name": "already saved on this device", "photos": true, "videos": true, "conversation": null, "unmetered": true,
+      "message": { "from_me": false, "deleted": false, "media": true }, "saved": true, "expect": false }
+  ]
+}

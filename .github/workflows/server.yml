@@ -1,0 +1,118 @@
+name: server
+
+on:
+  # PRs are tested (develop is reached only through them); main (reached through a develop → main PR) is
+  # tested, published and deployed. Pushes to develop are not tested again: GitHub minutes are counted.
+  push:
+    branches: [main]
+    paths: ["server/**", "web/**", "deploy/**", ".github/workflows/server.yml"]
+  pull_request:
+    branches: [main, develop]
+    # contract/ (API examples) is tested on PRs only: a push touching only contract/ must not release the server.
+    paths: ["server/**", "web/**", "deploy/**", "contract/**", ".github/workflows/server.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        # A free host port per job: a container left by a cancelled job never blocks the next one.
+        ports: ["5432"]
+        # Throwaway test databases: data in memory, no disk syncs.
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: server
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: web tests
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm test && npm run check && npm run build
+      - name: cargo test
+        working-directory: server
+        env:
+          # The job context (the port Docker chose) is only available in steps.
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:${{ job.services.postgres.ports['5432'] }}/postgres
+        run: cargo test --locked
+      - name: Install Caddy (Ollama gate test)
+        run: |
+          v=2.11.7
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/caddyserver/caddy/releases/download/v$v/caddy_${v}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/caddyserver/caddy/releases/download/v$v/caddy_${v}_checksums.txt"
+          sha512sum -c --ignore-missing "caddy_${v}_checksums.txt"
+          tar -xzf "caddy_${v}_linux_amd64.tar.gz" caddy
+          # Installed for this job only, without sudo.
+          mkdir -p "$RUNNER_TEMP/bin" && install caddy "$RUNNER_TEMP/bin/caddy"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/caddy" version
+      - name: deploy script tests
+        run: deploy/tests/run.sh
+
+  release:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
+        with:
+          tool: cargo-zigbuild@0.23.4
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: server
+          key: zigbuild
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: build
+        run: deploy/build.sh
+      - name: package
+        run: deploy/package.sh
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id="$(cat deploy/dist/BUILD_ID)"
+          if gh release view "server-$id" >/dev/null 2>&1; then
+            echo "server-$id existe déjà"
+            exit 0
+          fi
+          # The newest section of docs/notes-de-version.md, then the commit.
+          { deploy/release-notes.sh; printf '\nBuild automatique de %s\n' "$GITHUB_SHA"; } > "$RUNNER_TEMP/notes.md"
+          gh release create "server-$id" \
+            "deploy/dist/bije-server-$id.tar.gz" "deploy/dist/bije-server-$id.tar.gz.sha256" \
+            --target "$GITHUB_SHA" --title "Serveur $id" --notes-file "$RUNNER_TEMP/notes.md" --latest
+      - name: prune old releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("server-"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
+            while read -r t; do gh release delete "$t" --yes --cleanup-tag; done

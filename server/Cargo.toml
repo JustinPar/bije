@@ -1,0 +1,65 @@
+[package]
+name = "bijsender-server"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[[bin]]
+name = "server"
+path = "src/main.rs"
+
+[lib]
+name = "bijsender"
+path = "src/lib.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws", "multipart", "macros"] }
+tokio = { version = "1", features = ["full"] }
+# CancellationToken: periodic jobs stop on shutdown (tasks::spawn_periodic).
+tokio-util = { version = "0.7", features = ["io"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "limit", "fs"] }
+tower_governor = "0.7"
+sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "time", "json", "migrate"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+argon2 = { version = "0.5", features = ["std"] }
+rand = "0.8"
+sha2 = "0.10"
+hex = "0.4"
+a2 = { version = "0.10", default-features = false, features = ["ring"] }
+# FCM: the service account's OAuth assertion (RS256), already used through a2 and rustls.
+ring = "0.17"
+base64 = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros", "serde-well-known"] }
+async-trait = "0.1"
+thiserror = "2"
+anyhow = "1"
+dotenvy = "0.15"
+futures = "0.3"
+bytes = "1"
+scraper = "0.27.0"
+encoding_rs = "0.8"
+# The API description (/openapi.json): derived from the handlers and the DTOs.
+utoipa = { version = "6", features = ["axum_extras", "time", "uuid", "preserve_order", "preserve_path_order"] }
+utoipa-axum = "0.3"
+
+[dev-dependencies]
+# Paused clock in the periodic job tests.
+tokio = { version = "1", features = ["full", "test-util"] }
+tokio-tungstenite = "0.29"
+tempfile = "3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+
+# Smaller dev and test builds (#204): line numbers in our backtraces, no debug info for
+# dependencies. Each file in tests/ is its own binary linking every crate.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

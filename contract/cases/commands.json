@@ -1,0 +1,1197 @@
+{
+  "_doc": "Commandes « / » (#267, #285, #319 ; spec docs/superpowers/specs/2026-10-21-slash-commands-design.md). Known commands: qui, rappel (server; alias remind), rappelperso (app: sent to POST /reminders), rappelatous (server), traduire (server; alias translate), reecrire (server; aliases réécrire, rewrite), sondage, bijou (app). An alias is accepted like the name and parses to the name; it is never offered in the menu. parse: replayed by the server and the 3 clients; a command is '/' + a known name (any case) at the start of the text or after whitespace, then whitespace or the end; the 3 reminders and the 2 translations only at the very start; the first one wins; command null = an ordinary message (`//` + a known name is never a command, see escape); arg = the text without the command (the command and the whitespace after it, or before it when it ends the text), trimmed. menu: replayed by the 3 clients, the cursor at the end of text: the word under the cursor starts with '/' (at the start or after whitespace), the names starting with what follows, in list order; not at the start of the text, the reminders and the translations are left out. remind_delay and remind_ago: replayed by the server; seconds for fixed units (« dans » optional), months for mois/an (calendar months), local for a moment (Paris time, YYYY-MM-DDTHH:MM): a day without an hour is at 08:00, « ce soir » at 19:00; error when not a moment, past, or beyond 5 years (60 months, 1826 days); relative to remind_now (a Thursday). « aujourd'hui » (any apostrophe, accent optional) is today, with an hour after it; an hour alone, with its minutes (« 17h50 », « 11:30 ») or after « à » (« à 17h »), is today, or tomorrow once past; a bare « 17h » stays a delay. bijou_draft: replayed by the server: the text without /bijou, a moment found anywhere taken out as starts_at (local, Paris; a day without an hour at 20:00), relative to remind_now. escape: replayed by the server on a human's text message (POST /messages): '//' + a known name or alias (any case) at the start or after whitespace, then whitespace or the end, loses one '/', so « tape //sondage » is posted as « tape /sondage » and runs nothing; anything else is kept as written. languages (spec docs/superpowers/specs/2026-11-04-translate-command-design.md): replayed by the server: the word after /traduire or /reecrire → ISO 639-1 code or null (a name in French, English or the language itself, or the code; any case, accents optional; codes that are common French words, like la, are not accepted alone); label: what follows « Traduit ». translate_args: replayed by the server: arg = the text after the command, quoting = the message is a reply, rewrite = /reecrire; the first word is the language (« en » before a language is skipped); result own (lang, text: the rest), quoted (lang, or null for the app's locale; never for /reecrire), incomplete (no language and nothing to translate, or a language with no text and no quote) or unknown_language (text after the command whose first word is no language).",
+  "parse": [
+    {
+      "text": "/qui fait la vaisselle ?",
+      "command": "qui",
+      "arg": "fait la vaisselle ?"
+    },
+    {
+      "text": "/qui",
+      "command": "qui",
+      "arg": ""
+    },
+    {
+      "text": "/QUI   ",
+      "command": "qui",
+      "arg": ""
+    },
+    {
+      "text": "/qui\nqui paie ?",
+      "command": "qui",
+      "arg": "qui paie ?"
+    },
+    {
+      "text": "/rappel 2h Appeler Léa",
+      "command": "rappel",
+      "arg": "2h Appeler Léa"
+    },
+    {
+      "text": "/remind 2h Appeler Léa",
+      "command": "rappel",
+      "arg": "2h Appeler Léa"
+    },
+    {
+      "text": "/REMIND",
+      "command": "rappel",
+      "arg": ""
+    },
+    {
+      "text": "/reminder 2h",
+      "command": null
+    },
+    {
+      "text": "/sondage On mange où ?",
+      "command": "sondage",
+      "arg": "On mange où ?"
+    },
+    {
+      "text": "/bijou",
+      "command": "bijou",
+      "arg": ""
+    },
+    {
+      "text": "/quiz du jour",
+      "command": null
+    },
+    {
+      "text": "/etc/hosts",
+      "command": null
+    },
+    {
+      "text": "/",
+      "command": null
+    },
+    {
+      "text": "/shrug",
+      "command": null
+    },
+    {
+      "text": " /qui",
+      "command": "qui",
+      "arg": ""
+    },
+    {
+      "text": "salut /qui",
+      "command": "qui",
+      "arg": "salut"
+    },
+    {
+      "text": "À /qui de payer ?",
+      "command": "qui",
+      "arg": "À de payer ?"
+    },
+    {
+      "text": "/qui et /qui font la vaisselle",
+      "command": "qui",
+      "arg": "et /qui font la vaisselle"
+    },
+    {
+      "text": "Qui vient samedi ? /sondage",
+      "command": "sondage",
+      "arg": "Qui vient samedi ?"
+    },
+    {
+      "text": "Soirée chez Max /bijou samedi 20h",
+      "command": "bijou",
+      "arg": "Soirée chez Max samedi 20h"
+    },
+    {
+      "text": "On mange où ?\n/SONDAGE",
+      "command": "sondage",
+      "arg": "On mange où ?"
+    },
+    {
+      "text": "a /bijou b /sondage c",
+      "command": "bijou",
+      "arg": "a b /sondage c"
+    },
+    {
+      "text": "le 10/11 et/ou /etc/hosts",
+      "command": null
+    },
+    {
+      "text": "salut/qui",
+      "command": null
+    },
+    {
+      "text": "/rappelperso demain Appeler le plombier",
+      "command": "rappelperso",
+      "arg": "demain Appeler le plombier"
+    },
+    {
+      "text": "/RAPPELPERSO",
+      "command": "rappelperso",
+      "arg": ""
+    },
+    {
+      "text": "/rappelatous 2h Le gâteau",
+      "command": "rappelatous",
+      "arg": "2h Le gâteau"
+    },
+    {
+      "text": "salut /rappel 2h Appeler",
+      "command": null
+    },
+    {
+      "text": "salut /rappelperso demain x",
+      "command": null
+    },
+    {
+      "text": "salut /rappel 2h /qui paie ?",
+      "command": "qui",
+      "arg": "salut /rappel 2h paie ?"
+    },
+    {
+      "text": "/rappels 2h",
+      "command": null
+    },
+    {
+      "text": "//qui fait la vaisselle ?",
+      "command": null
+    },
+    {
+      "text": "tape //sondage pour créer un sondage",
+      "command": null
+    },
+    {
+      "text": "//rappel 2h Appeler Léa",
+      "command": null
+    },
+    {
+      "text": "je teste //qui puis /qui",
+      "command": "qui",
+      "arg": "je teste //qui puis"
+    },
+    {
+      "text": "/traduire anglais On se voit samedi ?",
+      "command": "traduire",
+      "arg": "anglais On se voit samedi ?"
+    },
+    {
+      "text": "/translate en",
+      "command": "traduire",
+      "arg": "en"
+    },
+    {
+      "text": "/Traduire",
+      "command": "traduire",
+      "arg": ""
+    },
+    {
+      "text": "/reecrire espagnol Salut",
+      "command": "reecrire",
+      "arg": "espagnol Salut"
+    },
+    {
+      "text": "/réécrire de Hallo",
+      "command": "reecrire",
+      "arg": "de Hallo"
+    },
+    {
+      "text": "/rewrite it Ciao",
+      "command": "reecrire",
+      "arg": "it Ciao"
+    },
+    {
+      "text": "salut /traduire anglais",
+      "command": null
+    },
+    {
+      "text": "Tu peux /reecrire ça ?",
+      "command": null
+    },
+    {
+      "text": "//traduire anglais",
+      "command": null
+    },
+    {
+      "text": "/traduction anglais",
+      "command": null
+    }
+  ],
+  "menu": [
+    {
+      "text": "/",
+      "names": [
+        "qui",
+        "rappel",
+        "rappelperso",
+        "rappelatous",
+        "traduire",
+        "reecrire",
+        "sondage",
+        "bijou"
+      ]
+    },
+    {
+      "text": "/ra",
+      "names": [
+        "rappel",
+        "rappelperso",
+        "rappelatous"
+      ]
+    },
+    {
+      "text": "/rappelp",
+      "names": [
+        "rappelperso"
+      ]
+    },
+    {
+      "text": "/re",
+      "names": [
+        "reecrire"
+      ]
+    },
+    {
+      "text": "/S",
+      "names": [
+        "sondage"
+      ]
+    },
+    {
+      "text": "/qui",
+      "names": [
+        "qui"
+      ]
+    },
+    {
+      "text": "/qui ",
+      "names": []
+    },
+    {
+      "text": "/x",
+      "names": []
+    },
+    {
+      "text": "qui",
+      "names": []
+    },
+    {
+      "text": "",
+      "names": []
+    },
+    {
+      "text": "salut /",
+      "names": [
+        "qui",
+        "sondage",
+        "bijou"
+      ]
+    },
+    {
+      "text": "À /q",
+      "names": [
+        "qui"
+      ]
+    },
+    {
+      "text": "salut /ra",
+      "names": []
+    },
+    {
+      "text": "On mange où ?\n/s",
+      "names": [
+        "sondage"
+      ]
+    },
+    {
+      "text": "salut /qui ",
+      "names": []
+    },
+    {
+      "text": "a/",
+      "names": []
+    },
+    {
+      "text": "10/1",
+      "names": []
+    },
+    {
+      "text": "//",
+      "names": []
+    },
+    {
+      "text": "tape //so",
+      "names": []
+    },
+    {
+      "text": "/t",
+      "names": [
+        "traduire"
+      ]
+    },
+    {
+      "text": "/TRAD",
+      "names": [
+        "traduire"
+      ]
+    },
+    {
+      "text": "salut /t",
+      "names": []
+    },
+    {
+      "text": "/trans",
+      "names": []
+    }
+  ],
+  "remind_now": "2026-10-22T12:00:00+02:00",
+  "remind_delay": [
+    {
+      "arg": "2h Appeler Léa",
+      "seconds": 7200,
+      "text": "Appeler Léa"
+    },
+    {
+      "arg": "2 h Appeler Léa",
+      "seconds": 7200,
+      "text": "Appeler Léa"
+    },
+    {
+      "arg": "3 heures Appeler",
+      "seconds": 10800,
+      "text": "Appeler"
+    },
+    {
+      "arg": "30min Sortir le gâteau",
+      "seconds": 1800,
+      "text": "Sortir le gâteau"
+    },
+    {
+      "arg": "1 minute Test",
+      "seconds": 60,
+      "text": "Test"
+    },
+    {
+      "arg": "3j Rendre le livre",
+      "seconds": 259200,
+      "text": "Rendre le livre"
+    },
+    {
+      "arg": "1 jour Rendre",
+      "seconds": 86400,
+      "text": "Rendre"
+    },
+    {
+      "arg": "2 semaines Bilan",
+      "seconds": 1209600,
+      "text": "Bilan"
+    },
+    {
+      "arg": "1sem Bilan",
+      "seconds": 604800,
+      "text": "Bilan"
+    },
+    {
+      "arg": "1 mois Loyer",
+      "months": 1,
+      "text": "Loyer"
+    },
+    {
+      "arg": "1 an Le PSG gagne la LDC",
+      "months": 12,
+      "text": "Le PSG gagne la LDC"
+    },
+    {
+      "arg": "5 ans Prédiction",
+      "months": 60,
+      "text": "Prédiction"
+    },
+    {
+      "arg": "1826j Limite",
+      "seconds": 157766400,
+      "text": "Limite"
+    },
+    {
+      "arg": "demain Acheter du pain",
+      "local": "2026-10-23T08:00",
+      "text": "Acheter du pain"
+    },
+    {
+      "arg": "DEMAIN Pain",
+      "local": "2026-10-23T08:00",
+      "text": "Pain"
+    },
+    {
+      "arg": "6 ans Trop loin",
+      "error": true
+    },
+    {
+      "arg": "61 mois Trop loin",
+      "error": true
+    },
+    {
+      "arg": "1827j Trop loin",
+      "error": true
+    },
+    {
+      "arg": "0h Rien",
+      "error": true
+    },
+    {
+      "arg": "2h",
+      "error": true
+    },
+    {
+      "arg": "2h   ",
+      "error": true
+    },
+    {
+      "arg": "Appeler Léa",
+      "error": true
+    },
+    {
+      "arg": "1,5h Appeler",
+      "error": true
+    },
+    {
+      "arg": "2x Appeler",
+      "error": true
+    },
+    {
+      "arg": "",
+      "error": true
+    },
+    {
+      "arg": "10/11/2026 Rendez-vous chez le dentiste",
+      "local": "2026-11-10T08:00",
+      "text": "Rendez-vous chez le dentiste"
+    },
+    {
+      "arg": "10/11 Dentiste",
+      "local": "2026-11-10T08:00",
+      "text": "Dentiste"
+    },
+    {
+      "arg": "1/2 Galette",
+      "local": "2027-02-01T08:00",
+      "text": "Galette"
+    },
+    {
+      "arg": "10 nov 2026 Dentiste",
+      "local": "2026-11-10T08:00",
+      "text": "Dentiste"
+    },
+    {
+      "arg": "10 novembre Dentiste",
+      "local": "2026-11-10T08:00",
+      "text": "Dentiste"
+    },
+    {
+      "arg": "10 Nov. Dentiste",
+      "local": "2026-11-10T08:00",
+      "text": "Dentiste"
+    },
+    {
+      "arg": "3 fevrier Anniversaire",
+      "local": "2027-02-03T08:00",
+      "text": "Anniversaire"
+    },
+    {
+      "arg": "3 févr. 2027 Anniversaire",
+      "local": "2027-02-03T08:00",
+      "text": "Anniversaire"
+    },
+    {
+      "arg": "15 AOUT Plage",
+      "local": "2027-08-15T08:00",
+      "text": "Plage"
+    },
+    {
+      "arg": "25 déc Noël",
+      "local": "2026-12-25T08:00",
+      "text": "Noël"
+    },
+    {
+      "arg": "22/10 Un an plus tard",
+      "local": "2027-10-22T08:00",
+      "text": "Un an plus tard"
+    },
+    {
+      "arg": "23/10 Demain",
+      "local": "2026-10-23T08:00",
+      "text": "Demain"
+    },
+    {
+      "arg": "21/10/2026 Trop tard",
+      "error": true
+    },
+    {
+      "arg": "22/10/2026 Trop tard",
+      "error": true
+    },
+    {
+      "arg": "31/02/2027 Jamais",
+      "error": true
+    },
+    {
+      "arg": "10/11/2032 Trop loin",
+      "error": true
+    },
+    {
+      "arg": "10/13/2026 Pas un mois",
+      "error": true
+    },
+    {
+      "arg": "10/11/26 Année courte",
+      "error": true
+    },
+    {
+      "arg": "10 novembre",
+      "error": true
+    },
+    {
+      "arg": "10/11",
+      "error": true
+    },
+    {
+      "arg": "10 brumaire Pas un mois",
+      "error": true
+    },
+    {
+      "arg": "dans 2h Appeler",
+      "seconds": 7200,
+      "text": "Appeler"
+    },
+    {
+      "arg": "dans 3 jours Rendre",
+      "seconds": 259200,
+      "text": "Rendre"
+    },
+    {
+      "arg": "après-demain Courses",
+      "local": "2026-10-24T08:00",
+      "text": "Courses"
+    },
+    {
+      "arg": "apres demain Courses",
+      "local": "2026-10-24T08:00",
+      "text": "Courses"
+    },
+    {
+      "arg": "Après-Demain Courses",
+      "local": "2026-10-24T08:00",
+      "text": "Courses"
+    },
+    {
+      "arg": "lundi Appeler le plombier",
+      "local": "2026-10-26T08:00",
+      "text": "Appeler le plombier"
+    },
+    {
+      "arg": "lundi prochain Plombier",
+      "local": "2026-10-26T08:00",
+      "text": "Plombier"
+    },
+    {
+      "arg": "lundi en 8 Plombier",
+      "local": "2026-11-02T08:00",
+      "text": "Plombier"
+    },
+    {
+      "arg": "lundi en huit Plombier",
+      "local": "2026-11-02T08:00",
+      "text": "Plombier"
+    },
+    {
+      "arg": "jeudi Pas aujourd'hui",
+      "local": "2026-10-29T08:00",
+      "text": "Pas aujourd'hui"
+    },
+    {
+      "arg": "jeudi en 8 Bilan",
+      "local": "2026-11-05T08:00",
+      "text": "Bilan"
+    },
+    {
+      "arg": "Dimanche Marché",
+      "local": "2026-10-25T08:00",
+      "text": "Marché"
+    },
+    {
+      "arg": "mardi 14h Réunion",
+      "local": "2026-10-27T14:00",
+      "text": "Réunion"
+    },
+    {
+      "arg": "vendredi à 18h30 Apéro",
+      "local": "2026-10-23T18:30",
+      "text": "Apéro"
+    },
+    {
+      "arg": "semaine pro Bilan",
+      "local": "2026-10-26T08:00",
+      "text": "Bilan"
+    },
+    {
+      "arg": "la semaine prochaine Bilan",
+      "local": "2026-10-26T08:00",
+      "text": "Bilan"
+    },
+    {
+      "arg": "semaine prochaine Bilan",
+      "local": "2026-10-26T08:00",
+      "text": "Bilan"
+    },
+    {
+      "arg": "ce week-end Ménage",
+      "local": "2026-10-24T08:00",
+      "text": "Ménage"
+    },
+    {
+      "arg": "ce weekend Ménage",
+      "local": "2026-10-24T08:00",
+      "text": "Ménage"
+    },
+    {
+      "arg": "ce we Ménage",
+      "local": "2026-10-24T08:00",
+      "text": "Ménage"
+    },
+    {
+      "arg": "mois pro Loyer",
+      "local": "2026-11-01T08:00",
+      "text": "Loyer"
+    },
+    {
+      "arg": "le mois prochain Loyer",
+      "local": "2026-11-01T08:00",
+      "text": "Loyer"
+    },
+    {
+      "arg": "ce soir Sortir les poubelles",
+      "local": "2026-10-22T19:00",
+      "text": "Sortir les poubelles"
+    },
+    {
+      "arg": "ce soir 21h Film",
+      "local": "2026-10-22T21:00",
+      "text": "Film"
+    },
+    {
+      "arg": "demain 14h Dentiste",
+      "local": "2026-10-23T14:00",
+      "text": "Dentiste"
+    },
+    {
+      "arg": "demain à 8h05 Train",
+      "local": "2026-10-23T08:05",
+      "text": "Train"
+    },
+    {
+      "arg": "demain 14:30 Appel",
+      "local": "2026-10-23T14:30",
+      "text": "Appel"
+    },
+    {
+      "arg": "demain 9 h Café",
+      "local": "2026-10-23T09:00",
+      "text": "Café"
+    },
+    {
+      "arg": "10/11 à 20h Concert",
+      "local": "2026-11-10T20:00",
+      "text": "Concert"
+    },
+    {
+      "arg": "22/10 18h Plus tard",
+      "local": "2026-10-22T18:00",
+      "text": "Plus tard"
+    },
+    {
+      "arg": "demain 3 pommes",
+      "local": "2026-10-23T08:00",
+      "text": "3 pommes"
+    },
+    {
+      "arg": "ce soir 11h Trop tôt",
+      "error": true
+    },
+    {
+      "arg": "22/10 10h L'an prochain",
+      "local": "2027-10-22T10:00",
+      "text": "L'an prochain"
+    },
+    {
+      "arg": "lundi",
+      "error": true
+    },
+    {
+      "arg": "après-demain",
+      "error": true
+    },
+    {
+      "arg": "semaine Bilan",
+      "error": true
+    },
+    {
+      "arg": "ce Bilan",
+      "error": true
+    },
+    {
+      "arg": "le Bilan",
+      "error": true
+    },
+    {
+      "arg": "le 10 nov Dentiste",
+      "local": "2026-11-10T08:00",
+      "text": "Dentiste"
+    },
+    {
+      "arg": "le lundi Plombier",
+      "local": "2026-10-26T08:00",
+      "text": "Plombier"
+    },
+    {
+      "arg": "le 10/11 à 20h Concert",
+      "local": "2026-11-10T20:00",
+      "text": "Concert"
+    },
+    {
+      "arg": "le 2h Appeler",
+      "error": true
+    },
+    {
+      "arg": "aujourd'hui à 17h50 Wooah",
+      "local": "2026-10-22T17:50",
+      "text": "Wooah"
+    },
+    {
+      "arg": "aujourd’hui a 17h50 wooooaaaah",
+      "local": "2026-10-22T17:50",
+      "text": "wooooaaaah"
+    },
+    {
+      "arg": "Aujourdhui 18h Apéro",
+      "local": "2026-10-22T18:00",
+      "text": "Apéro"
+    },
+    {
+      "arg": "aujourd'hui Rien",
+      "error": true
+    },
+    {
+      "arg": "aujourd'hui 11h Trop tôt",
+      "error": true
+    },
+    {
+      "arg": "17h50 Wooah",
+      "local": "2026-10-22T17:50",
+      "text": "Wooah"
+    },
+    {
+      "arg": "à 17h50 Wooah",
+      "local": "2026-10-22T17:50",
+      "text": "Wooah"
+    },
+    {
+      "arg": "à 17h Goûter",
+      "local": "2026-10-22T17:00",
+      "text": "Goûter"
+    },
+    {
+      "arg": "a 9h Café",
+      "local": "2026-10-23T09:00",
+      "text": "Café"
+    },
+    {
+      "arg": "11:30 Réunion",
+      "local": "2026-10-23T11:30",
+      "text": "Réunion"
+    },
+    {
+      "arg": "17:50 « wooooaaaah »",
+      "local": "2026-10-22T17:50",
+      "text": "« wooooaaaah »"
+    }
+  ],
+  "remind_ago": [
+    {
+      "seconds": 30,
+      "text": "il y a 1 minute"
+    },
+    {
+      "seconds": 2700,
+      "text": "il y a 45 minutes"
+    },
+    {
+      "seconds": 3600,
+      "text": "il y a 1 heure"
+    },
+    {
+      "seconds": 7200,
+      "text": "il y a 2 heures"
+    },
+    {
+      "seconds": 86400,
+      "text": "il y a 1 jour"
+    },
+    {
+      "seconds": 518400,
+      "text": "il y a 6 jours"
+    },
+    {
+      "seconds": 604800,
+      "text": "il y a 1 semaine"
+    },
+    {
+      "seconds": 2505600,
+      "text": "il y a 4 semaines"
+    },
+    {
+      "seconds": 2592000,
+      "text": "il y a 1 mois"
+    },
+    {
+      "seconds": 31449600,
+      "text": "il y a 12 mois"
+    },
+    {
+      "seconds": 31536000,
+      "text": "il y a 1 an"
+    },
+    {
+      "seconds": 157680000,
+      "text": "il y a 5 ans"
+    }
+  ],
+  "bijou_draft": [
+    {
+      "text": "/bijou Soirée chez Max",
+      "title": "Soirée chez Max",
+      "starts_at": null
+    },
+    {
+      "text": "Soirée chez Max /bijou samedi 21h",
+      "title": "Soirée chez Max",
+      "starts_at": "2026-10-24T21:00"
+    },
+    {
+      "text": "/bijou Resto samedi",
+      "title": "Resto",
+      "starts_at": "2026-10-24T20:00"
+    },
+    {
+      "text": "/bijou Anniv de Léa le 10/11 à 19h30",
+      "title": "Anniv de Léa",
+      "starts_at": "2026-11-10T19:30"
+    },
+    {
+      "text": "Ciné demain /bijou",
+      "title": "Ciné",
+      "starts_at": "2026-10-23T20:00"
+    },
+    {
+      "text": "/bijou",
+      "title": "",
+      "starts_at": null
+    },
+    {
+      "text": "Fête des 3 ans de Léa samedi /bijou",
+      "title": "Fête des 3 ans de Léa",
+      "starts_at": "2026-10-24T20:00"
+    },
+    {
+      "text": "Les 24h du Mans /bijou",
+      "title": "Les 24h du Mans",
+      "starts_at": null
+    }
+  ],
+  "escape": [
+    {
+      "text": "//qui fait la vaisselle ?",
+      "body": "/qui fait la vaisselle ?"
+    },
+    {
+      "text": "tape //sondage pour créer un sondage",
+      "body": "tape /sondage pour créer un sondage"
+    },
+    {
+      "text": "//QUI",
+      "body": "/QUI"
+    },
+    {
+      "text": "//remind 2h test",
+      "body": "/remind 2h test"
+    },
+    {
+      "text": "//qui et //bijou",
+      "body": "/qui et /bijou"
+    },
+    {
+      "text": "///qui",
+      "body": "///qui"
+    },
+    {
+      "text": "//quiz",
+      "body": "//quiz"
+    },
+    {
+      "text": "voir //example.com",
+      "body": "voir //example.com"
+    },
+    {
+      "text": "http://qui",
+      "body": "http://qui"
+    },
+    {
+      "text": "/qui fait la vaisselle ?",
+      "body": "/qui fait la vaisselle ?"
+    }
+  ],
+  "languages": [
+    {
+      "word": "anglais",
+      "code": "en",
+      "label": "de l'anglais"
+    },
+    {
+      "word": "Anglais",
+      "code": "en"
+    },
+    {
+      "word": "ENGLISH",
+      "code": "en"
+    },
+    {
+      "word": "en",
+      "code": "en"
+    },
+    {
+      "word": "EN",
+      "code": "en"
+    },
+    {
+      "word": "français",
+      "code": "fr",
+      "label": "du français"
+    },
+    {
+      "word": "francais",
+      "code": "fr"
+    },
+    {
+      "word": "French",
+      "code": "fr"
+    },
+    {
+      "word": "espagnol",
+      "code": "es",
+      "label": "de l'espagnol"
+    },
+    {
+      "word": "Español",
+      "code": "es"
+    },
+    {
+      "word": "espanol",
+      "code": "es"
+    },
+    {
+      "word": "allemand",
+      "code": "de",
+      "label": "de l'allemand"
+    },
+    {
+      "word": "Deutsch",
+      "code": "de"
+    },
+    {
+      "word": "italiano",
+      "code": "it"
+    },
+    {
+      "word": "portugais",
+      "code": "pt",
+      "label": "du portugais"
+    },
+    {
+      "word": "néerlandais",
+      "code": "nl"
+    },
+    {
+      "word": "hollandais",
+      "code": "nl"
+    },
+    {
+      "word": "hébreu",
+      "code": "he",
+      "label": "de l'hébreu"
+    },
+    {
+      "word": "hebreu",
+      "code": "he"
+    },
+    {
+      "word": "中文",
+      "code": "zh"
+    },
+    {
+      "word": "chinois",
+      "code": "zh",
+      "label": "du chinois"
+    },
+    {
+      "word": "日本語",
+      "code": "ja"
+    },
+    {
+      "word": "русский",
+      "code": "ru"
+    },
+    {
+      "word": "ukrainien",
+      "code": "uk",
+      "label": "de l'ukrainien"
+    },
+    {
+      "word": "arabe",
+      "code": "ar"
+    },
+    {
+      "word": "thaï",
+      "code": "th"
+    },
+    {
+      "word": "thai",
+      "code": "th"
+    },
+    {
+      "word": "latin",
+      "code": "la",
+      "label": "du latin"
+    },
+    {
+      "word": "la",
+      "code": null
+    },
+    {
+      "word": "ça",
+      "code": null
+    },
+    {
+      "word": "et",
+      "code": null
+    },
+    {
+      "word": "klingon",
+      "code": null
+    },
+    {
+      "word": "bonjour",
+      "code": null
+    },
+    {
+      "word": "",
+      "code": null
+    }
+  ],
+  "translate_args": [
+    {
+      "arg": "anglais On se voit samedi ?",
+      "quoting": false,
+      "result": "own",
+      "lang": "en",
+      "text": "On se voit samedi ?"
+    },
+    {
+      "arg": "en anglais On se voit samedi ?",
+      "quoting": false,
+      "result": "own",
+      "lang": "en",
+      "text": "On se voit samedi ?"
+    },
+    {
+      "arg": "en On se voit",
+      "quoting": false,
+      "result": "own",
+      "lang": "en",
+      "text": "On se voit"
+    },
+    {
+      "arg": "Espagnol Ligne 1\nLigne 2",
+      "quoting": false,
+      "result": "own",
+      "lang": "es",
+      "text": "Ligne 1\nLigne 2"
+    },
+    {
+      "arg": "anglais Salut",
+      "quoting": true,
+      "result": "own",
+      "lang": "en",
+      "text": "Salut"
+    },
+    {
+      "arg": "anglais",
+      "quoting": true,
+      "result": "quoted",
+      "lang": "en"
+    },
+    {
+      "arg": "en anglais",
+      "quoting": true,
+      "result": "quoted",
+      "lang": "en"
+    },
+    {
+      "arg": "en",
+      "quoting": true,
+      "result": "quoted",
+      "lang": "en"
+    },
+    {
+      "arg": "",
+      "quoting": true,
+      "result": "quoted",
+      "lang": null
+    },
+    {
+      "arg": "",
+      "quoting": false,
+      "result": "incomplete"
+    },
+    {
+      "arg": "anglais",
+      "quoting": false,
+      "result": "incomplete"
+    },
+    {
+      "arg": "klingon Salut",
+      "quoting": false,
+      "result": "unknown_language"
+    },
+    {
+      "arg": "bonjour à tous",
+      "quoting": true,
+      "result": "unknown_language"
+    },
+    {
+      "arg": "la phrase",
+      "quoting": true,
+      "result": "unknown_language"
+    },
+    {
+      "arg": "anglais Salut",
+      "quoting": false,
+      "rewrite": true,
+      "result": "own",
+      "lang": "en",
+      "text": "Salut"
+    },
+    {
+      "arg": "anglais",
+      "quoting": true,
+      "rewrite": true,
+      "result": "incomplete"
+    },
+    {
+      "arg": "",
+      "quoting": true,
+      "rewrite": true,
+      "result": "incomplete"
+    }
+  ]
+}

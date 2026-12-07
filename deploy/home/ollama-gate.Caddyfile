@@ -1,0 +1,58 @@
+# Bije: filtering gate in front of Ollama on tourllm (issue #18,
+# docs/superpowers/specs/2026-10-04-ollama-gate-design.md). Started by ollama-gate-run.sh.
+# Only the Bije server (shared secret) gets through, and only to POST /api/chat and GET /api/tags (Ollama),
+# POST /whisper/inference and GET /whisper/health (whisper-server, voice messages #14).
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+# No host in the site address: any Host header (e.g. 127.0.0.1:8302 behind the SSH tunnel fallback)
+# gets these rules instead of an empty 200. bind keeps the listener on the Tailscale address.
+http://:{$BIJE_GATE_PORT:11435} {
+	bind {$BIJE_GATE_ADDR}
+
+	# Access log without request headers: the secret never shows up in it.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+			}
+		}
+	}
+
+	# A voice message is at most 5 MiB (the server checks it): 6 MB on the Whisper path, 4 MB elsewhere.
+	@whisper_path path /whisper/inference
+	@not_whisper_path not path /whisper/inference
+	request_body @not_whisper_path {
+		max_size 4MB
+	}
+	request_body @whisper_path {
+		max_size 6MB
+	}
+
+	@unauthorized not header Authorization "Bearer {$BIJE_AI_TOKEN}"
+	@allowed expression `({method} == "POST" && {path} == "/api/chat") || ({method} == "GET" && {path} == "/api/tags")`
+	@whisper expression `({method} == "POST" && {path} == "/whisper/inference") || ({method} == "GET" && {path} == "/whisper/health")`
+
+	# route keeps the written order (Caddy would otherwise sort directives): secret, allow lists, refusal.
+	route {
+		respond @unauthorized 401
+		reverse_proxy @allowed {$BIJE_OLLAMA_UPSTREAM:127.0.0.1:11434} {
+			# Ollama rejects unknown Host headers when it listens on loopback only.
+			header_up Host {upstream_hostport}
+			header_up -Authorization
+		}
+		# whisper-server (bije-whisper.service) serves /inference and /health on 127.0.0.1:8178.
+		route @whisper {
+			uri strip_prefix /whisper
+			reverse_proxy {$BIJE_WHISPER_UPSTREAM:127.0.0.1:8178} {
+				header_up -Authorization
+			}
+		}
+		respond 403
+	}
+}

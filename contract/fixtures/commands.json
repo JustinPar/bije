@@ -1,0 +1,10 @@
+[
+  { "name": "qui", "usage": "[question]", "description": "Tire quelqu'un au sort dans la conversation", "kind": "server", "aliases": [] },
+  { "name": "rappel", "usage": "<quand> <texte>", "description": "Rappel pour la conversation", "kind": "server", "aliases": ["remind"] },
+  { "name": "rappelperso", "usage": "<quand> <texte>", "description": "Rappel pour toi seul", "kind": "app", "aliases": [] },
+  { "name": "rappelatous", "usage": "<quand> <texte>", "description": "Fait revenir ce message dans la conversation, ta demande visible de tous", "kind": "server", "aliases": [] },
+  { "name": "traduire", "usage": "<langue> [texte]", "description": "Traduit ton message, ou le message cité", "kind": "server", "aliases": ["translate"] },
+  { "name": "reecrire", "usage": "<langue> <texte>", "description": "Écrit ton message dans une autre langue, sans marque", "kind": "server", "aliases": ["réécrire", "rewrite"] },
+  { "name": "sondage", "usage": "[question]", "description": "Crée un sondage", "kind": "app", "aliases": [] },
+  { "name": "bijou", "usage": "[titre]", "description": "Crée un Bijou", "kind": "app", "aliases": [] }
+]

@@ -1,0 +1,48 @@
+{
+  "_doc": "Recherche dans les messages (#31, spec docs/superpowers/specs/2026-11-05-message-search-design.md). fold: replayed by the server (SQL function bije_fold) and the 3 clients; each character is folded on its own: lowercase, decomposed (NFD), combining marks U+0300 to U+036F removed, the apostrophes ’ ‘ ʼ made ', then œ → oe, æ → ae, ß → ss. terms: the query split on whitespace, repeats dropped (before folding), the first 10 kept. matches: replayed by the server and the 3 clients: every folded term is a substring of the folded text; a term empty once folded (combining accents only) is left out, by the server (no term left: 400 bad_request) as by the clients (where it matches anything, which changes nothing); the server searches the body, the transcript of a voice message, or « caption + space + file name » of a file. excerpt: replayed by the 3 clients, the line shown for a result: the source is the first of body, transcript, file_name that is not empty and holds at least one term (folded), else the first that is not empty; whitespace runs become one space, then trimmed; the first highlight starting after character 30 (0-based index > 30) cuts the text: p = its start - 20, the cut = the position after the last space at or before p; no such space: no cut; a cut text starts with « … ». highlights: in the excerpt, scanning the folded text from the left, at each position the longest term found there, then on after it (no overlap); listed as the original substrings, in order; a highlight covers whole original characters (œ for « oe », or « sœ » for « so ») and the combining marks that follow its last one. Indices are in characters; the cases keep emoji out of the cut zone so that UTF-16 and graphemes agree.",
+  "fold": [
+    { "text": "Éléa CAFÉ Ça", "folded": "elea cafe ca" },
+    { "text": "L’anniversaire de ma Sœur", "folded": "l'anniversaire de ma soeur" },
+    { "text": "ÆSOP Straße", "folded": "aesop strasse" },
+    { "text": "naïve Noël ñandú", "folded": "naive noel nandu" },
+    { "text": "😀 Emoji ‘ok’", "folded": "😀 emoji 'ok'" },
+    { "text": "e\u0301te\u0301 de\u0301ja\u0300 (decomposed)", "folded": "ete deja (decomposed)" },
+    { "text": "50% _off_ \\o/", "folded": "50% _off_ \\o/" }
+  ],
+  "matches": [
+    { "name": "accents and case are ignored", "query": "cafe", "text": "On se retrouve au Café de la gare ?", "matches": true },
+    { "name": "an accented query finds a bare word", "query": "CAFÉ", "text": "le cafe du coin", "matches": true },
+    { "name": "every word, in any order", "query": "gare café", "text": "On se retrouve au Café de la gare ?", "matches": true },
+    { "name": "one word missing: no match", "query": "gare tour", "text": "On se retrouve au Café de la gare ?", "matches": false },
+    { "name": "the phones' apostrophe and the keyboard's are one", "query": "l'anniversaire", "text": "C’est l’anniversaire de Léa", "matches": true },
+    { "name": "oe finds œ", "query": "soeur", "text": "Ma sœur arrive", "matches": true },
+    { "name": "œ finds oe", "query": "sœur", "text": "ma soeur arrive", "matches": true },
+    { "name": "inside a word", "query": "ann", "text": "Bonne année !", "matches": true },
+    { "name": "% is a character, not a wildcard", "query": "50%", "text": "50% de réduction", "matches": true },
+    { "name": "% matches nothing else", "query": "50%", "text": "500 euros", "matches": false },
+    { "name": "_ is a character, not a wildcard", "query": "a_b", "text": "axb", "matches": false },
+    { "name": "extra spaces in the query", "query": "  gare   lyon ", "text": "Gare de Lyon à 8 h", "matches": true },
+    { "name": "a repeated word counts once", "query": "lyon lyon", "text": "Gare de Lyon", "matches": true },
+    { "name": "a word of the query longer than the text", "query": "anniversaires", "text": "anniversaire", "matches": false }
+  ],
+  "excerpt": [
+    { "name": "a short text is shown whole", "query": "gare", "body": "On se retrouve à la gare ?", "excerpt": "On se retrouve à la gare ?", "highlights": ["gare"] },
+    { "name": "a far match cuts the start at a word", "query": "gare", "body": "Pour samedi, je propose qu'on se retrouve vers midi devant le Café de la Gare, puis on marche jusqu'au parc.", "excerpt": "…devant le Café de la Gare, puis on marche jusqu'au parc.", "highlights": ["Gare"] },
+    { "name": "the first word found decides the cut, every word is highlighted", "query": "cafe gare", "body": "Pour samedi, je propose qu'on se retrouve vers midi devant le Café de la Gare, puis on marche jusqu'au parc.", "excerpt": "…vers midi devant le Café de la Gare, puis on marche jusqu'au parc.", "highlights": ["Café", "Gare"] },
+    { "name": "a match at index 30 is not cut", "query": "gare", "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa gare", "excerpt": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa gare", "highlights": ["gare"] },
+    { "name": "a match at index 31 is cut", "query": "gare", "body": "aaaa aaaaaaaaaaaaaaaaaaaaaaaaa gare", "excerpt": "…aaaaaaaaaaaaaaaaaaaaaaaaa gare", "highlights": ["gare"] },
+    { "name": "no space before the cut: no cut", "query": "lien", "body": "https://example.com/une-tres-longue-adresse-sans-espace/lien", "excerpt": "https://example.com/une-tres-longue-adresse-sans-espace/lien", "highlights": ["lien"] },
+    { "name": "whitespace and line breaks become one space", "query": "oeufs", "body": "Liste :\n- pain\n- lait\n\n- œufs  ", "excerpt": "Liste : - pain - lait - œufs", "highlights": ["œufs"] },
+    { "name": "a voice message shows its transcript", "query": "desserts", "body": "", "transcript": " Je serai là samedi vers 19h avec les desserts.", "excerpt": "…samedi vers 19h avec les desserts.", "highlights": ["desserts"] },
+    { "name": "a file shows its name when the caption does not hold the word", "query": "facture", "body": "Voilà le document", "file_name": "Facture octobre.pdf", "excerpt": "Facture octobre.pdf", "highlights": ["Facture"] },
+    { "name": "a file shows its caption when it holds a word", "query": "facture octobre", "body": "La facture", "file_name": "octobre.pdf", "excerpt": "La facture", "highlights": ["facture"] },
+    { "name": "the longest word wins at a position, no overlap", "query": "an anniv", "body": "Bon anniversaire Anna !", "excerpt": "Bon anniversaire Anna !", "highlights": ["anniv", "An"] },
+    { "name": "every occurrence is highlighted", "query": "la", "body": "La salle, la table et Lalie", "excerpt": "La salle, la table et Lalie", "highlights": ["La", "la", "La"] },
+    { "name": "a highlight covers whole characters", "query": "so", "body": "sœur", "excerpt": "sœur", "highlights": ["sœ"] },
+    { "name": "oe highlights œ", "query": "soeur", "body": "Ma sœur arrive", "excerpt": "Ma sœur arrive", "highlights": ["sœur"] },
+    { "name": "a decomposed accent stays with its letter", "query": "ete", "body": "Bel e\u0301te\u0301", "excerpt": "Bel e\u0301te\u0301", "highlights": ["e\u0301te\u0301"] },
+    { "name": "apostrophes", "query": "l’ami", "body": "C'est l'ami de Tom", "excerpt": "C'est l'ami de Tom", "highlights": ["l'ami"] },
+    { "name": "nothing found: the first text, whole", "query": "zzz", "body": "Rien à voir", "excerpt": "Rien à voir", "highlights": [] },
+    { "name": "an empty body falls back to the next text", "query": "zzz", "body": "", "file_name": "photo.jpg", "excerpt": "photo.jpg", "highlights": [] }
+  ]
+}

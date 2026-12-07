@@ -1,0 +1,58 @@
+[
+  {
+    "name": "a sent message: the first quick reaction goes on",
+    "message": { "kind": "text", "status": "sent", "deleted": false },
+    "quick": ["🔥", "👍", "❤️"],
+    "mine": [],
+    "expect": { "emoji": "🔥", "removes": false }
+  },
+  {
+    "name": "already mine: the second double tap takes it off",
+    "message": { "kind": "text", "status": "sent", "deleted": false },
+    "quick": ["🔥", "👍"],
+    "mine": ["🔥"],
+    "expect": { "emoji": "🔥", "removes": true }
+  },
+  {
+    "name": "another of my reactions does not count: the first quick reaction goes on next to it",
+    "message": { "kind": "image", "status": "sent", "deleted": false },
+    "quick": ["🔥", "👍"],
+    "mine": ["👍"],
+    "expect": { "emoji": "🔥", "removes": false }
+  },
+  {
+    "name": "an empty list falls back to 👍",
+    "message": { "kind": "voice", "status": "sent", "deleted": false },
+    "quick": [],
+    "mine": [],
+    "expect": { "emoji": "👍", "removes": false }
+  },
+  {
+    "name": "a deleted message: nothing",
+    "message": { "kind": "text", "status": "sent", "deleted": true },
+    "quick": ["🔥"],
+    "mine": [],
+    "expect": null
+  },
+  {
+    "name": "a system line: nothing",
+    "message": { "kind": "system", "status": "sent", "deleted": false },
+    "quick": ["🔥"],
+    "mine": [],
+    "expect": null
+  },
+  {
+    "name": "a send still pending: nothing",
+    "message": { "kind": "text", "status": "pending", "deleted": false },
+    "quick": ["🔥"],
+    "mine": [],
+    "expect": null
+  },
+  {
+    "name": "a failed send: nothing",
+    "message": { "kind": "text", "status": "failed", "deleted": false },
+    "quick": ["🔥"],
+    "mine": [],
+    "expect": null
+  }
+]

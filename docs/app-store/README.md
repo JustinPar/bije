@@ -1,0 +1,116 @@
+# Dossier App Store
+
+Tout ce qu'il faut pour soumettre Bije (iPhone et Mac, une seule fiche `com.riento.bije`) à l'App Store.
+L'app est déjà sur TestFlight : le build, la signature, les notifications et le chiffrement sont réglés.
+
+## 1. Décision : liste publique ou distribution non répertoriée
+
+Bije est sur invitation et ne sert qu'à un cercle de proches. Deux possibilités :
+
+- **Distribution non répertoriée (recommandée)** : l'app est invisible dans les recherches de l'App Store. On ne
+  l'installe que par son lien. C'est le canal prévu par Apple pour une app destinée à un public restreint.
+  - La relecture d'Apple est la même : les blocages du point 2 restent à lever.
+  - La demande se fait par le formulaire Apple « Unlisted App Distribution »
+    (`https://developer.apple.com/support/unlisted/request/`), puis la fiche passe en « non répertoriée ».
+- **Liste publique** : n'importe qui trouve l'app, mais personne ne peut s'inscrire sans invitation. Apple refuse
+  souvent une app qui n'est pas utilisable par le grand public (règle 4.2 / 3.2).
+
+## 2. Blocages avant la soumission
+
+| Règle Apple | Ce qui manque | Suivi |
+|---|---|---|
+| 5.1.1(v) : une app où l'on crée un compte doit permettre de le supprimer depuis l'app | Supprimer son compte (serveur et tous les clients) | #86 |
+| 1.2 : contenu créé par les utilisateurs | Signaler un message, bloquer une personne, conditions d'utilisation acceptées à l'inscription | #87 |
+| 5.1.1(i) : politique de confidentialité accessible dans l'app | Liens « Confidentialité » et « Assistance » dans Réglages | #88 |
+| Fiche App Store | URL de confidentialité et d'assistance | ce dossier : `web/public/confidentialite.html` et `web/public/support.html` |
+
+Responsable : Justin Pariente, contact bije@pariente.org. Une fois en production, les deux pages sont servies à :
+
+- `https://bije.pariente.org/confidentialite.html`
+- `https://bije.pariente.org/support.html`
+
+## 3. Fiche App Store Connect
+
+Textes prêts à coller : [`fiche.md`](fiche.md).
+
+| Champ | Valeur |
+|---|---|
+| Nom | Bije (si le nom est pris : « Bije Messagerie ») |
+| Langue principale | Français |
+| Catégorie | Réseaux sociaux (déjà déclarée dans `Info.plist`) |
+| Prix | Gratuit |
+| URL de confidentialité | `https://bije.pariente.org/confidentialite.html` |
+| URL d'assistance | `https://bije.pariente.org/support.html` |
+| Copyright | `2026 Justin Pariente` |
+| Version | passer `MARKETING_VERSION` de `0.2.0` à `1.0.0` dans `ios/project.yml` |
+| Chiffrement | déjà déclaré exempté (`ITSAppUsesNonExemptEncryption = false`, HTTPS seulement) |
+| Connexion avec Apple | pas obligatoire : aucune connexion par un service tiers |
+
+## 4. Confidentialité de l'app (« App Privacy »)
+
+Réponse générale : l'app collecte des données, **aucune n'est utilisée pour le pistage**.
+
+| Catégorie Apple | Donnée | Usage | Liée à l'identité |
+|---|---|---|---|
+| Coordonnées → Nom | nom affiché | Fonctionnement de l'app | oui |
+| Contenu utilisateur → E-mails ou messages | messages, réactions, réponses | Fonctionnement de l'app | oui |
+| Contenu utilisateur → Photos ou vidéos | photos envoyées, photo de profil | Fonctionnement de l'app | oui |
+| Identifiants → Identifiant utilisateur | identifiant du compte | Fonctionnement de l'app | oui |
+
+Rien d'autre :
+- pas de localisation, de contacts ni de données de santé ;
+- pas d'outil d'analyse d'audience ni de rapport de plantage tiers ;
+- pas de publicité.
+
+## 5. Classification par âge
+
+Questionnaire d'App Store Connect :
+
+- tous les contenus sensibles (violence, sexualité, jeux d'argent, etc.) : **Aucun** ;
+- messagerie et chat entre utilisateurs, contenu créé par les utilisateurs : **Oui** ;
+- navigateur web sans restriction : **Non**.
+
+Apple calcule l'âge minimum. La politique de confidentialité exclut les moins de 13 ans.
+
+## 6. Captures d'écran
+
+- **iPhone** (obligatoire) : 3 à 10 captures en 6,9 pouces (1320 × 2868, iPhone 17 Pro Max). App Store
+  Connect réduit lui-même les captures pour les autres tailles. Pas d'iPad : l'app est iPhone seulement
+  (`TARGETED_DEVICE_FAMILY = 1`).
+- **Mac** (si l'app Mac est soumise en même temps) : 1 à 10 captures en 16:10, par exemple 2880 × 1800.
+- Suite proposée :
+  1. liste des conversations ;
+  2. un groupe avec photos et réactions ;
+  3. `@ia` qui répond ;
+  4. le résumé des non-lus ;
+  5. le style des bulles.
+- Ne montrer que des données de démonstration (fixtures des tests UI, `ios/Bije/App/UITestHooks.swift`), aucune
+  vraie conversation.
+
+## 7. Compte de démonstration pour Apple
+
+Apple doit pouvoir se connecter sans invitation. Avant la soumission :
+
+1. Créer un compte « Apple Review » avec un mot de passe dédié, par une invitation (`deploy/README.md`, section
+   invitations).
+2. Le mettre dans un groupe de démonstration, par exemple avec un second compte de test et `ia`. Y écrire quelques
+   messages et une photo, pour qu'il y ait des non-lus à résumer.
+3. Vérifier que `@ia` répond, donc que la tour est allumée, pendant toute la relecture.
+4. Coller le nom et le mot de passe dans les notes de relecture (`fiche.md`).
+5. Après l'acceptation, garder le compte : Apple le réutilise à chaque mise à jour.
+
+## 8. Étapes, dans l'ordre
+
+1. Lever les blocages du point 2. Les livrer jusqu'à `main` : la fonctionnalité doit être dans le build soumis.
+2. Publier les pages (responsable et contact remplis), vérifier les deux URL.
+3. Passer `MARKETING_VERSION` à `1.0.0` et laisser Xcode Cloud produire le build.
+4. Préparer le compte de démonstration (point 7).
+5. Faire les captures (point 6).
+6. Dans App Store Connect, sous l'app Bije, créer la version 1.0 (iOS, et macOS si voulu), puis :
+   - coller la fiche ;
+   - remplir la confidentialité (point 4) et l'âge (point 5) ;
+   - choisir le build ;
+   - remplir les notes de relecture.
+7. Pour la distribution non répertoriée : envoyer le formulaire Apple et choisir « Publication manuelle ». Apple
+   peut demander la distribution non répertoriée au moment de la relecture.
+8. Soumettre.

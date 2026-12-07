@@ -1,0 +1,107 @@
+{
+  "auto_save": [
+    {
+      "name": "off by default: nothing is saved",
+      "account": false, "conversation": null,
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": true, "animated": false },
+      "saved": false, "expect": false
+    },
+    {
+      "name": "on for the account: a photo from someone else is saved",
+      "account": true, "conversation": null,
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": true, "animated": false },
+      "saved": false, "expect": true
+    },
+    {
+      "name": "the conversation says no over the account's yes",
+      "account": true, "conversation": false,
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": true, "animated": false },
+      "saved": false, "expect": false
+    },
+    {
+      "name": "the conversation says yes over the account's no",
+      "account": false, "conversation": true,
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": true, "animated": false },
+      "saved": false, "expect": true
+    },
+    {
+      "name": "my own photo: never (it comes from my library)",
+      "account": true, "conversation": true,
+      "message": { "kind": "image", "from_me": true, "deleted": false, "media": true, "animated": false },
+      "saved": false, "expect": false
+    },
+    {
+      "name": "a GIF: never",
+      "account": true, "conversation": null,
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": true, "animated": true },
+      "saved": false, "expect": false
+    },
+    {
+      "name": "a deleted photo: never",
+      "account": true, "conversation": null,
+      "message": { "kind": "image", "from_me": false, "deleted": true, "media": false, "animated": false },
+      "saved": false, "expect": false
+    },
+    {
+      "name": "a photo without media: never",
+      "account": true, "conversation": null,
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": false, "animated": false },
+      "saved": false, "expect": false
+    },
+    {
+      "name": "already saved on this device: not twice",
+      "account": true, "conversation": null,
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": true, "animated": false },
+      "saved": true, "expect": false
+    },
+    {
+      "name": "a file, even an image file: never",
+      "account": true, "conversation": null,
+      "message": { "kind": "file", "from_me": false, "deleted": false, "media": true, "animated": false },
+      "saved": false, "expect": false
+    },
+    {
+      "name": "a text: never",
+      "account": true, "conversation": null,
+      "message": { "kind": "text", "from_me": false, "deleted": false, "media": false, "animated": false },
+      "saved": false, "expect": false
+    }
+  ],
+  "save_offer": [
+    {
+      "name": "a photo from someone else, not saved: the menu offers it, swiping left saves it",
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": true, "animated": false },
+      "saved": false, "expect": { "menu": true, "swipe_left": "save" }
+    },
+    {
+      "name": "already saved: no menu entry, swiping left is « Qui a lu » again",
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": true, "animated": false },
+      "saved": true, "expect": { "menu": false, "swipe_left": "readers" }
+    },
+    {
+      "name": "my own photo: the menu offers it, swiping left stays « Qui a lu »",
+      "message": { "kind": "image", "from_me": true, "deleted": false, "media": true, "animated": false },
+      "saved": false, "expect": { "menu": true, "swipe_left": "readers" }
+    },
+    {
+      "name": "a GIF from someone else is saved like a photo",
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": true, "animated": true },
+      "saved": false, "expect": { "menu": true, "swipe_left": "save" }
+    },
+    {
+      "name": "a photo still being sent (no media yet): nothing to save",
+      "message": { "kind": "image", "from_me": false, "deleted": false, "media": false, "animated": false },
+      "saved": false, "expect": { "menu": false, "swipe_left": "readers" }
+    },
+    {
+      "name": "a file keeps its own entry, swiping left is « Qui a lu »",
+      "message": { "kind": "file", "from_me": false, "deleted": false, "media": true, "animated": false },
+      "saved": false, "expect": { "menu": false, "swipe_left": "readers" }
+    },
+    {
+      "name": "a text: « Qui a lu »",
+      "message": { "kind": "text", "from_me": false, "deleted": false, "media": false, "animated": false },
+      "saved": false, "expect": { "menu": false, "swipe_left": "readers" }
+    }
+  ]
+}

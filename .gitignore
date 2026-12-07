@@ -1,0 +1,46 @@
+.DS_Store
+.env
+server/target/
+server/media/
+server/secrets/
+
+# iOS
+ios/BijeKit/.build/
+ios/BijeKit/.swiftpm/
+ios/Bije/Info.plist
+ios/Bije/Bije.entitlements
+ios/BijeShare/Info.plist
+ios/BijeShare/BijeShare.entitlements
+xcuserdata/
+DerivedData/
+ios/build/
+# Generated project, except the resolved package versions
+ios/Bije.xcodeproj/*
+!ios/Bije.xcodeproj/project.xcworkspace/
+ios/Bije.xcodeproj/project.xcworkspace/*
+!ios/Bije.xcodeproj/project.xcworkspace/xcshareddata/
+ios/Bije.xcodeproj/project.xcworkspace/xcshareddata/*
+!ios/Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+ios/Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
+!ios/Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+
+# Deploy (local settings and build output)
+deploy/deploy.env
+deploy/dist/
+
+# BijeKit est un package local : ses versions sont fixées par la résolution de l app, et Xcode réécrit ce fichier.
+ios/BijeKit/Package.resolved
+
+# Written by Xcode Cloud (ci_post_xcodebuild.sh) from docs/notes-de-version.md
+ios/TestFlight/
+
+# Brainstorming mockups (superpowers visual companion)
+.superpowers/
+
+# Keys and signing material, wherever they end up (secrets belong outside the repo)
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+*service-account*.json

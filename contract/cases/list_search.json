@@ -1,0 +1,84 @@
+[
+  {
+    "name": "people first (direct conversations in list order, then the others by name), then groups by name or member with the members found",
+    "query": "martin",
+    "conversations": [
+      { "id": "g2", "kind": "group", "title": "Travail" },
+      { "id": "d1", "kind": "direct", "title": "Martin Dupont" },
+      { "id": "g1", "kind": "group", "title": "Famille" },
+      { "id": "g3", "kind": "group", "title": "Martinique 2026" },
+      { "id": "d2", "kind": "direct", "title": "Tom" },
+      { "id": "d3", "kind": "direct", "title": "Martin Roux" }
+    ],
+    "member_names": {
+      "g2": ["Tom", "Martin Leroy"],
+      "g1": ["Martin Leroy", "Léa", "Martin Dupont"],
+      "g3": ["Léa"],
+      "d1": ["Martin Dupont"],
+      "d2": ["Tom"],
+      "d3": ["Martin Roux"]
+    },
+    "direct_partners": ["md", "tom", "mr"],
+    "directory": [
+      { "id": "md", "display_name": "Martin Dupont", "kind": "human" },
+      { "id": "ml", "display_name": "Martin Leroy", "kind": "human" },
+      { "id": "ma", "display_name": "martin Albert", "kind": "human" },
+      { "id": "mr", "display_name": "Martin Roux", "kind": "human" },
+      { "id": "tom", "display_name": "Tom", "kind": "human" },
+      { "id": "bot", "display_name": "martinbot", "kind": "bot" }
+    ],
+    "directs": ["d1", "d3"],
+    "people": ["ma", "ml"],
+    "groups": [
+      { "id": "g2", "members": ["Martin Leroy"] },
+      { "id": "g1", "members": ["Martin Dupont", "Martin Leroy"] },
+      { "id": "g3", "members": [] }
+    ]
+  },
+  {
+    "name": "case and accents are ignored, in the names and in the order",
+    "query": "LEA",
+    "conversations": [
+      { "id": "g1", "kind": "group", "title": "Famille" },
+      { "id": "g2", "kind": "group", "title": "Travail" }
+    ],
+    "member_names": { "g1": ["Léa", "Tom"], "g2": ["Éléa", "Tom"] },
+    "direct_partners": [],
+    "directory": [
+      { "id": "lea", "display_name": "Léa", "kind": "human" },
+      { "id": "elea", "display_name": "Éléa", "kind": "human" },
+      { "id": "tom", "display_name": "Tom", "kind": "human" }
+    ],
+    "directs": [],
+    "people": ["elea", "lea"],
+    "groups": [
+      { "id": "g1", "members": ["Léa"] },
+      { "id": "g2", "members": ["Éléa"] }
+    ]
+  },
+  {
+    "name": "the AI is never a person to offer",
+    "query": "ia",
+    "conversations": [{ "id": "g1", "kind": "group", "title": "Famille" }],
+    "member_names": { "g1": ["Tom"] },
+    "direct_partners": [],
+    "directory": [
+      { "id": "bot", "display_name": "ia", "kind": "bot" },
+      { "id": "tom", "display_name": "Tom", "kind": "human" }
+    ],
+    "directs": [],
+    "people": [],
+    "groups": []
+  },
+  {
+    "name": "a blank query finds nothing",
+    "query": "   ",
+    "conversations": [{ "id": "d1", "kind": "direct", "title": "Tom" }],
+    "member_names": { "d1": ["Tom"] },
+    "direct_partners": ["tom"],
+    "directory": [{ "id": "ana", "display_name": "Ana", "kind": "human" }],
+    "directs": [],
+    "people": [],
+    "groups": []
+  }
+]

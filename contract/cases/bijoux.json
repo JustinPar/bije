@@ -1,0 +1,130 @@
+{
+  "_comment": "Bijoux (docs/superpowers/specs/2026-10-20-bijoux-design.md), read by the server and every client. TITLE_n, LOCATION_n and DESCRIPTION_n stand for n times « a ». Times named *_local are naive and read in the device time zone; every other time (now, starts_at, ends_at, at) is UTC. validation: input as sent, ok, and the title kept (trimmed). past: whether a Bijou is over at `now` (6 h after the start, or at the end when there is one). fallback: the body the server writes for older apps. server_dates: the three French date formats of the server (long, short, change), in Paris time. row_label: list row. date_badge: the day pill. detail_label: the date line of the detail page. section: list heading of an upcoming Bijou (past ones have none). Client-side keys (the server reads only validation, past, fallback and server_dates; ids are language neutral, labels are the French texts, plain spaces). validation.errors: the client error codes in this order: title, start, end, location, description (title_empty, title_too_long, start_missing, start_past, start_too_far, end_before_start, end_too_far, location_too_long, description_too_long); start_missing has no case (the server needs a start); 'ahead' is 730 days like the server. validation_edit: a start equal to original_starts_at skips start_past and start_too_far. validation_messages: code to text. now_local on row_label, detail_label and section: the device clock. going: participant count line. names: verb is 'going' (participe/participent) or 'keen' (est chaud/sont chauds); names are the first ones, total the count of people (the rest is 'et n autre(s)'). tag: my_status is null, invited, going, maybe or declined; list tag of a row. counts_line, organizers_line (visibility private|public), response_button, card_header (header created|shared, mine = the reader wrote it), preview: texts of the detail page and cards.",
+  "_rules": "row_label = weekday, hour, then ' · n participe(nt)' when n > 0. date_badge = LUN MAR MER JEU VEN SAM DIM + day of the month. detail_label: the end is shown as an hour alone when it falls less than 24 h after the start, otherwise as weekday and date. section (upcoming only): 'Aujourd'hui', then 'Cette semaine' up to Sunday (weeks start on Monday), then the month name, with the year when it is not the current year. Past Bijoux have no section. row_label and detail_label: same day Aujourd'hui, next day Demain, previous day Hier, within 6 days the weekday alone, else 'Samedi 8 novembre' (1er for the first, year when it is not the current one), then ', 21 h'. Hours: '21 h', '21 h 30', '9 h 05'.",
+  "validation": [
+    {"now": "2026-10-20T10:00:00Z", "title": "  Les 30 ans de Rob ", "starts_at": "2026-10-24T19:00:00Z", "ok": true, "title_kept": "Les 30 ans de Rob", "errors": []},
+    {"now": "2026-10-20T10:00:00Z", "title": "", "starts_at": "2026-10-24T19:00:00Z", "ok": false, "errors": ["title_empty"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "TITLE_80", "starts_at": "2026-10-24T19:00:00Z", "ok": true, "errors": []},
+    {"now": "2026-10-20T10:00:00Z", "title": "TITLE_81", "starts_at": "2026-10-24T19:00:00Z", "ok": false, "errors": ["title_too_long"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2026-10-20T09:00:00Z", "ok": false, "errors": ["start_past"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2028-10-21T10:00:00Z", "ok": false, "errors": ["start_too_far"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2026-10-24T19:00:00Z", "ends_at": "2026-10-24T18:00:00Z", "ok": false, "errors": ["end_before_start"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2026-10-24T19:00:00Z", "ends_at": "2026-10-31T19:00:00Z", "ok": true, "errors": []},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2026-10-24T19:00:00Z", "ends_at": "2026-10-31T19:01:00Z", "ok": false, "errors": ["end_too_far"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2026-10-24T19:00:00Z", "location": "LOCATION_201", "ok": false, "errors": ["location_too_long"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2026-10-24T19:00:00Z", "description": "DESCRIPTION_2001", "ok": false, "errors": ["description_too_long"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "   ", "starts_at": "2026-10-24T19:00:00Z", "ok": false, "errors": ["title_empty"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2026-10-24T19:00:00Z", "ends_at": "2026-10-24T19:00:00Z", "ok": false, "errors": ["end_before_start"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2028-10-19T10:00:00Z", "ok": true, "errors": []},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2028-10-19T10:01:00Z", "ok": false, "errors": ["start_too_far"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "", "starts_at": "2026-10-19T19:00:00Z", "ok": false, "errors": ["title_empty", "start_past"]}
+  ],
+  "past": [
+    {"now": "2026-10-25T00:59:00Z", "starts_at": "2026-10-24T19:00:00Z", "ends_at": null, "past": false},
+    {"now": "2026-10-25T01:00:00Z", "starts_at": "2026-10-24T19:00:00Z", "ends_at": null, "past": true},
+    {"now": "2026-10-24T22:00:00Z", "starts_at": "2026-10-24T19:00:00Z", "ends_at": "2026-10-24T21:59:00Z", "past": true}
+  ],
+  "fallback": [
+    {"title": "Les 30 ans de Rob", "starts_at": "2026-10-24T19:00:00Z", "location": "Le Perchoir", "body": "💎 Bijou : Les 30 ans de Rob\nSamedi 24 octobre à 21 h · Le Perchoir\n(Mets Bije à jour pour répondre.)"},
+    {"title": "Brunch", "starts_at": "2026-11-01T10:30:00Z", "location": null, "body": "💎 Bijou : Brunch\nDimanche 1er novembre à 11 h 30\n(Mets Bije à jour pour répondre.)"}
+  ],
+  "server_dates": [
+    {"at": "2026-10-24T19:00:00Z", "long": "Samedi 24 octobre à 21 h", "short": "Samedi 24 oct. à 21 h", "change": "samedi 24 octobre, 21 h"},
+    {"at": "2026-10-25T20:00:00Z", "long": "Dimanche 25 octobre à 21 h", "short": "Dimanche 25 oct. à 21 h", "change": "dimanche 25 octobre, 21 h"},
+    {"at": "2026-03-29T00:30:00Z", "long": "Dimanche 29 mars à 1 h 30", "short": "Dimanche 29 mars à 1 h 30", "change": "dimanche 29 mars, 1 h 30"},
+    {"at": "2026-03-29T01:30:00Z", "long": "Dimanche 29 mars à 3 h 30", "short": "Dimanche 29 mars à 3 h 30", "change": "dimanche 29 mars, 3 h 30"}
+  ],
+  "row_label": [
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-24T21:00", "going": 8, "label": "Samedi, 21 h · 8 participent"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-24T21:30", "going": 1, "label": "Samedi, 21 h 30 · 1 participe"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-24T21:00", "going": 0, "label": "Samedi, 21 h"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-20T21:30", "going": 0, "label": "Aujourd'hui, 21 h 30"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-21T09:00", "going": 2, "label": "Demain, 9 h · 2 participent"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-19T18:00", "going": 0, "label": "Hier, 18 h"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-26T21:00", "going": 0, "label": "Lundi, 21 h"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-27T21:00", "going": 0, "label": "Mardi 27 octobre, 21 h"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-11-01T10:30", "going": 0, "label": "Dimanche 1er novembre, 10 h 30"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2027-01-09T21:00", "going": 0, "label": "Samedi 9 janvier 2027, 21 h"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-24T09:05", "going": 0, "label": "Samedi, 9 h 05"}
+  ],
+  "date_badge": [
+    {"starts_local": "2026-10-24T21:00", "badge": "SAM 24"},
+    {"starts_local": "2026-11-02T09:00", "badge": "LUN 2"},
+    {"starts_local": "2026-11-01T10:30", "badge": "DIM 1"}
+  ],
+  "detail_label": [
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-24T21:00", "ends_local": "2026-10-25T02:00", "label": "Samedi 24 octobre, 21 h – 2 h"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-24T21:00", "ends_local": null, "label": "Samedi 24 octobre, 21 h"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-24T21:00", "ends_local": "2026-10-26T14:00", "label": "Samedi 24 octobre, 21 h – lundi 26 octobre, 14 h"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2027-01-09T21:00", "ends_local": null, "label": "Samedi 9 janvier 2027, 21 h"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-11-03T21:00", "ends_local": "2026-11-04T20:59", "label": "Mardi 3 novembre, 21 h – 20 h 59"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-11-03T21:00", "ends_local": "2026-11-04T21:00", "label": "Mardi 3 novembre, 21 h – mercredi 4 novembre, 21 h"}
+  ],
+  "section": [
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-20T21:00", "section": "Aujourd'hui"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-25T21:00", "section": "Cette semaine"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-26T21:00", "section": "Octobre"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-11-03T21:00", "section": "Novembre"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2027-01-08T21:00", "section": "Janvier 2027"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-20T08:00", "section": "Aujourd'hui"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-10-25T23:30", "section": "Cette semaine"},
+    {"now_local": "2026-10-20T10:00", "starts_local": "2026-12-01T10:00", "section": "Décembre"}
+  ],
+  "validation_edit": [
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2026-10-19T19:00:00Z", "original_starts_at": "2026-10-19T19:00:00Z", "errors": []},
+    {"now": "2026-10-20T10:00:00Z", "title": "A", "starts_at": "2026-10-19T20:00:00Z", "original_starts_at": "2026-10-19T19:00:00Z", "errors": ["start_past"]},
+    {"now": "2026-10-20T10:00:00Z", "title": "", "starts_at": "2026-10-19T19:00:00Z", "original_starts_at": "2026-10-19T19:00:00Z", "errors": ["title_empty"]}
+  ],
+  "validation_messages": {"title_empty": "Donne un nom au Bijou.", "title_too_long": "80 caractères au plus.", "start_missing": "Choisis le début.", "start_past": "Le début est déjà passé.", "start_too_far": "Le début doit être dans les 2 ans.", "end_before_start": "La fin doit être après le début.", "end_too_far": "Un Bijou dure 7 jours au plus.", "location_too_long": "200 caractères au plus.", "description_too_long": "2000 caractères au plus."},
+  "going": [
+    {"count": 0, "label": "Aucun participant"},
+    {"count": 1, "label": "1 participe"},
+    {"count": 8, "label": "8 participent"}
+  ],
+  "names": [
+    {"names": ["Justin"], "total": 1, "verb": "going", "label": "Justin participe"},
+    {"names": ["Justin", "Gabou"], "total": 2, "verb": "going", "label": "Justin et Gabou participent"},
+    {"names": ["Justin", "Gabou", "Rom1"], "total": 3, "verb": "going", "label": "Justin, Gabou et Rom1 participent"},
+    {"names": ["Justin", "Gabou"], "total": 8, "verb": "going", "label": "Justin, Gabou et 6 autres participent"},
+    {"names": ["Justin", "Gabou"], "total": 3, "verb": "going", "label": "Justin, Gabou et 1 autre participent"},
+    {"names": ["Justin", "Gabou", "Rom1"], "total": 3, "verb": "keen", "label": "Justin, Gabou et Rom1 sont chauds"},
+    {"names": ["Justin"], "total": 1, "verb": "keen", "label": "Justin est chaud"}
+  ],
+  "tag": [
+    {"my_status": "going", "cancelled": false, "past": false, "tag": "✓ J'y vais"},
+    {"my_status": "maybe", "cancelled": false, "past": false, "tag": "Peut-être"},
+    {"my_status": "invited", "cancelled": false, "past": false, "tag": "À répondre"},
+    {"my_status": "invited", "cancelled": false, "past": true, "tag": null},
+    {"my_status": "declined", "cancelled": false, "past": false, "tag": "Non"},
+    {"my_status": "declined", "cancelled": false, "past": true, "tag": "Non"},
+    {"my_status": null, "cancelled": false, "past": false, "tag": null},
+    {"my_status": "going", "cancelled": true, "past": false, "tag": "Annulé"},
+    {"my_status": null, "cancelled": true, "past": true, "tag": "Annulé"}
+  ],
+  "counts_line": [
+    {"going": 8, "maybe": 3, "invited": 5, "label": "8 participent · 3 peut-être · 5 sans réponse"},
+    {"going": 1, "maybe": 0, "invited": 0, "label": "1 participe · 0 peut-être · 0 sans réponse"}
+  ],
+  "organizers_line": [
+    {"names": ["Tony"], "visibility": "private", "label": "Organisé par Tony · Privé"},
+    {"names": ["Tony", "Rob"], "visibility": "public", "label": "Organisé par Tony et Rob · Public"},
+    {"names": ["Tony", "Rob", "Zoé"], "visibility": "private", "label": "Organisé par Tony, Rob et 1 autre · Privé"},
+    {"names": ["Tony", "Rob", "Zoé", "Max"], "visibility": "private", "label": "Organisé par Tony, Rob et 2 autres · Privé"}
+  ],
+  "response_button": [
+    {"my_status": null, "label": "Participer"},
+    {"my_status": "invited", "label": "Participer"},
+    {"my_status": "going", "label": "✓ Je participe ▾"},
+    {"my_status": "maybe", "label": "Peut-être ▾"},
+    {"my_status": "declined", "label": "Non ▾"}
+  ],
+  "card_header": [
+    {"header": "created", "author": "Tony", "mine": false, "label": "💎 Tony a créé un Bijou"},
+    {"header": "shared", "author": "Tony", "mine": false, "label": "💎 Bijou partagé par Tony"},
+    {"header": "created", "author": "Tony", "mine": true, "label": "💎 Tu as créé un Bijou"},
+    {"header": "shared", "author": "Tony", "mine": true, "label": "💎 Tu as partagé un Bijou"}
+  ],
+  "preview": [
+    {"title": "Les 30 ans de Rob", "label": "💎 Les 30 ans de Rob"}
+  ]
+}

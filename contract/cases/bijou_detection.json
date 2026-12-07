@@ -1,0 +1,576 @@
+{
+  "short_yes": [
+    {
+      "text": "chaud",
+      "yes": true
+    },
+    {
+      "text": "Chaude",
+      "yes": true
+    },
+    {
+      "text": "Chauuud !",
+      "yes": true
+    },
+    {
+      "text": "moi",
+      "yes": true
+    },
+    {
+      "text": "moi aussi",
+      "yes": true
+    },
+    {
+      "text": "MOI AUSSI",
+      "yes": true
+    },
+    {
+      "text": "☝🏻",
+      "yes": true
+    },
+    {
+      "text": "☝",
+      "yes": true
+    },
+    {
+      "text": "☝️",
+      "yes": true
+    },
+    {
+      "text": "👍🏽👍🏽",
+      "yes": true
+    },
+    {
+      "text": "🙋🏿‍♂️",
+      "yes": true
+    },
+    {
+      "text": "🙌",
+      "yes": true
+    },
+    {
+      "text": "💪🏼",
+      "yes": true
+    },
+    {
+      "text": "✋🏻",
+      "yes": true
+    },
+    {
+      "text": "carrément 🔥",
+      "yes": true
+    },
+    {
+      "text": "Carrément",
+      "yes": true
+    },
+    {
+      "text": "grave",
+      "yes": true
+    },
+    {
+      "text": "gooo",
+      "yes": true
+    },
+    {
+      "text": "je viens",
+      "yes": true
+    },
+    {
+      "text": "j'en suis",
+      "yes": true
+    },
+    {
+      "text": "J’en suis !",
+      "yes": true
+    },
+    {
+      "text": "partant",
+      "yes": true
+    },
+    {
+      "text": "Partante !!",
+      "yes": true
+    },
+    {
+      "text": "Ok pour moi",
+      "yes": true
+    },
+    {
+      "text": "oui",
+      "yes": true
+    },
+    {
+      "text": "ouiii",
+      "yes": true
+    },
+    {
+      "text": "yes",
+      "yes": true
+    },
+    {
+      "text": "dispo",
+      "yes": true
+    },
+    {
+      "text": "je suis là",
+      "yes": true
+    },
+    {
+      "text": "avec plaisir",
+      "yes": true
+    },
+    {
+      "text": "banco",
+      "yes": true
+    },
+    {
+      "text": "ça marche",
+      "yes": true
+    },
+    {
+      "text": "grave chaud ce soir",
+      "yes": true
+    },
+    {
+      "text": "oui oui oui oui oui oui",
+      "yes": true
+    },
+    {
+      "text": "pas chaud",
+      "yes": false
+    },
+    {
+      "text": "pas moi",
+      "yes": false
+    },
+    {
+      "text": "non",
+      "yes": false
+    },
+    {
+      "text": "jamais de la vie",
+      "yes": false
+    },
+    {
+      "text": "nope",
+      "yes": false
+    },
+    {
+      "text": "moi je trouve ça nul franchement les gars vraiment",
+      "yes": false
+    },
+    {
+      "text": "oui oui oui oui oui oui oui",
+      "yes": false
+    },
+    {
+      "text": "je suis malade",
+      "yes": false
+    },
+    {
+      "text": "ok",
+      "yes": true
+    },
+    {
+      "text": "👎",
+      "yes": false
+    },
+    {
+      "text": "",
+      "yes": false
+    },
+    {
+      "text": "pas de souci",
+      "yes": true
+    },
+    {
+      "text": "Pas de soucis !",
+      "yes": true
+    },
+    {
+      "text": "pourquoi pas",
+      "yes": true
+    },
+    {
+      "text": "pas contre",
+      "yes": true
+    },
+    {
+      "text": "pas de problème",
+      "yes": true
+    },
+    {
+      "text": "pas de prob",
+      "yes": true
+    },
+    {
+      "text": "vas-y",
+      "yes": true
+    },
+    {
+      "text": "vas y",
+      "yes": true
+    },
+    {
+      "text": "Ouais",
+      "yes": true
+    },
+    {
+      "text": "ouai",
+      "yes": true
+    },
+    {
+      "text": "yep",
+      "yes": true
+    },
+    {
+      "text": "yeah",
+      "yes": true
+    },
+    {
+      "text": "d'accord",
+      "yes": true
+    },
+    {
+      "text": "dac",
+      "yes": true
+    },
+    {
+      "text": "okay",
+      "yes": true
+    },
+    {
+      "text": "volontiers",
+      "yes": true
+    },
+    {
+      "text": "bien sûr",
+      "yes": true
+    },
+    {
+      "text": "évidemment",
+      "yes": true
+    },
+    {
+      "text": "j'arrive",
+      "yes": true
+    },
+    {
+      "text": "je te suis",
+      "yes": true
+    },
+    {
+      "text": "présent",
+      "yes": true
+    },
+    {
+      "text": "Présente",
+      "yes": true
+    },
+    {
+      "text": "allez",
+      "yes": true
+    },
+    {
+      "text": "avec grand plaisir",
+      "yes": true
+    },
+    {
+      "text": "je prends",
+      "yes": true
+    },
+    {
+      "text": "compte sur moi",
+      "yes": true
+    },
+    {
+      "text": "count me in",
+      "yes": true
+    },
+    {
+      "text": "✅",
+      "yes": true
+    },
+    {
+      "text": "👌🏽",
+      "yes": true
+    },
+    {
+      "text": "😍",
+      "yes": true
+    },
+    {
+      "text": "🤙🏾",
+      "yes": true
+    },
+    {
+      "text": "🍻",
+      "yes": true
+    },
+    {
+      "text": "🍺",
+      "yes": true
+    },
+    {
+      "text": "🥂",
+      "yes": true
+    },
+    {
+      "text": "🙏🏼",
+      "yes": true
+    },
+    {
+      "text": "ok  pour   moi",
+      "yes": true
+    },
+    {
+      "text": "pas du tout",
+      "yes": false
+    },
+    {
+      "text": "pas question",
+      "yes": false
+    },
+    {
+      "text": "pas de souci pour toi mais non",
+      "yes": false
+    },
+    {
+      "text": "peumch",
+      "yes": true
+    },
+    {
+      "text": "Peumchhh !",
+      "yes": true
+    },
+    {
+      "text": "peum'ch",
+      "yes": true
+    },
+    {
+      "text": "peum’ch",
+      "yes": true
+    },
+    {
+      "text": "peum ch",
+      "yes": true
+    },
+    {
+      "text": "peumche",
+      "yes": true
+    },
+    {
+      "text": "Peum'che",
+      "yes": true
+    },
+    {
+      "text": "peum che",
+      "yes": true
+    },
+    {
+      "text": "peumch ce soir",
+      "yes": true
+    },
+    {
+      "text": "je peux me chauffer",
+      "yes": true
+    },
+    {
+      "text": "pas peumch",
+      "yes": false
+    }
+  ],
+  "proposal": [
+    {
+      "text": "Qui est chaud pour une bière demain soir ?",
+      "proposal": true
+    },
+    {
+      "text": "Ça vous dit ?",
+      "proposal": true
+    },
+    {
+      "text": "Ciné samedi soir",
+      "proposal": true
+    },
+    {
+      "text": "On se fait un resto ce week-end",
+      "proposal": true
+    },
+    {
+      "text": "On se fait un resto ce weekend",
+      "proposal": true
+    },
+    {
+      "text": "ce we ça vous tente",
+      "proposal": true
+    },
+    {
+      "text": "Ce soir on sort",
+      "proposal": true
+    },
+    {
+      "text": "ce midi sandwich",
+      "proposal": true
+    },
+    {
+      "text": "aujourd'hui on déjeune dehors",
+      "proposal": true
+    },
+    {
+      "text": "rdv 20h30 au bar",
+      "proposal": true
+    },
+    {
+      "text": "rdv à 20 h devant",
+      "proposal": true
+    },
+    {
+      "text": "on se retrouve à 20 h 30",
+      "proposal": true
+    },
+    {
+      "text": "apéro le 25/10",
+      "proposal": true
+    },
+    {
+      "text": "J'ai mangé une pizza",
+      "proposal": false
+    },
+    {
+      "text": "j'ai 100hommes",
+      "proposal": false
+    },
+    {
+      "text": "ok",
+      "proposal": false
+    },
+    {
+      "text": "",
+      "proposal": false
+    },
+    {
+      "text": "ce week end on sort",
+      "proposal": true
+    },
+    {
+      "text": "ce matin café",
+      "proposal": true
+    },
+    {
+      "text": "cet aprem ciné",
+      "proposal": true
+    },
+    {
+      "text": "cet après-midi on joue",
+      "proposal": true
+    },
+    {
+      "text": "midi sandwich",
+      "proposal": true
+    },
+    {
+      "text": "rdv 20:30",
+      "proposal": true
+    },
+    {
+      "text": "rdv 20.30",
+      "proposal": true
+    },
+    {
+      "text": "le 25 octobre apéro",
+      "proposal": true
+    },
+    {
+      "text": "le 3 février resto",
+      "proposal": true
+    },
+    {
+      "text": "On se voit le 12   décembre",
+      "proposal": true
+    },
+    {
+      "text": "j'ai 3 chats",
+      "proposal": false
+    },
+    {
+      "text": "il a 150 amis",
+      "proposal": false
+    }
+  ],
+  "yes_reaction": [
+    {
+      "emoji": "👍",
+      "yes": true
+    },
+    {
+      "emoji": "👍🏽",
+      "yes": true
+    },
+    {
+      "emoji": "❤️",
+      "yes": true
+    },
+    {
+      "emoji": "❤",
+      "yes": true
+    },
+    {
+      "emoji": "🙋‍♂️",
+      "yes": true
+    },
+    {
+      "emoji": "🙋🏻‍♀️",
+      "yes": true
+    },
+    {
+      "emoji": "☝️",
+      "yes": true
+    },
+    {
+      "emoji": "🔥",
+      "yes": true
+    },
+    {
+      "emoji": "🍻",
+      "yes": true
+    },
+    {
+      "emoji": "✅",
+      "yes": true
+    },
+    {
+      "emoji": "🙏🏾",
+      "yes": true
+    },
+    {
+      "emoji": "😂",
+      "yes": false
+    },
+    {
+      "emoji": "🎉",
+      "yes": false
+    },
+    {
+      "emoji": "👎",
+      "yes": false
+    },
+    {
+      "emoji": "😢",
+      "yes": false
+    },
+    {
+      "emoji": "💔",
+      "yes": false
+    },
+    {
+      "emoji": "😮",
+      "yes": false
+    },
+    {
+      "emoji": "👍😂",
+      "yes": false
+    }
+  ]
+}

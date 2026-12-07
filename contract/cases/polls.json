@@ -1,0 +1,41 @@
+{
+  "_comment": "Polls (docs/superpowers/specs/2026-10-17-polls-design.md), read by the server and every client. validation: question and answers as typed; ok and the answers kept (trimmed, empty ones dropped). Duplicates ignore case and repeated spaces. fallback: the body the server writes for older apps. closing: the line posted when a poll ends. voters: the footer count. results: votes per answer, the winners (indices, only once closed) and each bar's width (votes / the highest count, 0 when nobody voted).",
+  "validation": [
+    { "question": "Où dîner ?", "options": ["Pizza", "Sushis"], "ok": true, "kept": ["Pizza", "Sushis"] },
+    { "question": "  Où dîner ?  ", "options": ["  Pizza ", "", "Sushis", "   "], "ok": true, "kept": ["Pizza", "Sushis"] },
+    { "question": "", "options": ["Pizza", "Sushis"], "ok": false },
+    { "question": "   ", "options": ["Pizza", "Sushis"], "ok": false },
+    { "question": "Où dîner ?", "options": ["Pizza"], "ok": false },
+    { "question": "Où dîner ?", "options": ["Pizza", ""], "ok": false },
+    { "question": "Où dîner ?", "options": ["Pizza", "pizza"], "ok": false },
+    { "question": "Où dîner ?", "options": ["Pizza  au feu", "pizza au FEU"], "ok": false },
+    { "question": "Où dîner ?", "options": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"], "ok": true, "kept": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] },
+    { "question": "Où dîner ?", "options": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"], "ok": false },
+    { "question": "QUESTION_300", "options": ["Oui", "Non"], "ok": true, "kept": ["Oui", "Non"] },
+    { "question": "QUESTION_301", "options": ["Oui", "Non"], "ok": false },
+    { "question": "Où dîner ?", "options": ["OPTION_100", "Non"], "ok": true, "kept": ["OPTION_100", "Non"] },
+    { "question": "Où dîner ?", "options": ["OPTION_101", "Non"], "ok": false }
+  ],
+  "_placeholders": "QUESTION_n and OPTION_n stand for n times the letter « a ».",
+  "fallback": [
+    { "question": "Où dîner ?", "options": ["Pizza", "Sushis"], "body": "📊 Sondage : Où dîner ?\n• Pizza\n• Sushis\n(Mets Bije à jour pour voter.)" }
+  ],
+  "closing": [
+    { "question": "Où dîner ?", "votes": [["Pizza", 5], ["Sushis", 2]], "body": "Sondage terminé : « Où dîner ? » — Pizza l'emporte (5 votes)" },
+    { "question": "Où dîner ?", "votes": [["Pizza", 1], ["Sushis", 0]], "body": "Sondage terminé : « Où dîner ? » — Pizza l'emporte (1 vote)" },
+    { "question": "Où dîner ?", "votes": [["Pizza", 4], ["Sushis", 4]], "body": "Sondage terminé : « Où dîner ? » — égalité entre Pizza et Sushis (4 votes)" },
+    { "question": "Où dîner ?", "votes": [["Pizza", 2], ["Sushis", 2], ["Tacos", 2]], "body": "Sondage terminé : « Où dîner ? » — égalité entre Pizza, Sushis et Tacos (2 votes)" },
+    { "question": "Où dîner ?", "votes": [["Pizza", 0], ["Sushis", 0]], "body": "Sondage terminé : « Où dîner ? » — aucun vote" }
+  ],
+  "voters": [
+    { "count": 0, "label": "Aucun votant" },
+    { "count": 1, "label": "1 votant" },
+    { "count": 12, "label": "12 votants" }
+  ],
+  "results": [
+    { "votes": [5, 2, 0], "closed": false, "winners": [], "widths": [1.0, 0.4, 0.0] },
+    { "votes": [5, 2, 0], "closed": true, "winners": [0], "widths": [1.0, 0.4, 0.0] },
+    { "votes": [3, 3, 1], "closed": true, "winners": [0, 1], "widths": [1.0, 1.0, 0.3333] },
+    { "votes": [0, 0], "closed": true, "winners": [], "widths": [0.0, 0.0] }
+  ]
+}

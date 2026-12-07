@@ -1,0 +1,100 @@
+[
+  {
+    "name": "someone else's message: the author is left out, I am in the audience, me first then by name",
+    "me": "me",
+    "message": { "author_id": "lea", "seq": 10, "created_at": "2026-10-14T10:00:00Z" },
+    "members": [
+      { "user_id": "lea", "display_name": "Léa", "kind": "human", "last_read_seq": 10, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "tom", "display_name": "tom", "kind": "human", "last_read_seq": 12, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "ana", "display_name": "Ana", "kind": "human", "last_read_seq": 10, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "me", "display_name": "Zoé", "kind": "human", "last_read_seq": 11, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "bob", "display_name": "Bob", "kind": "human", "last_read_seq": 9, "joined_at": "2026-10-01T08:00:00Z" }
+    ],
+    "read": ["me", "ana", "tom"],
+    "unread": ["bob"]
+  },
+  {
+    "name": "my own message: I am the author, so not in the audience",
+    "me": "me",
+    "message": { "author_id": "me", "seq": 5, "created_at": "2026-10-14T10:00:00Z" },
+    "members": [
+      { "user_id": "me", "display_name": "Zoé", "kind": "human", "last_read_seq": 5, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "lea", "display_name": "Léa", "kind": "human", "last_read_seq": 4, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "tom", "display_name": "Tom", "kind": "human", "last_read_seq": 5, "joined_at": "2026-10-01T08:00:00Z" }
+    ],
+    "read": ["tom"],
+    "unread": ["lea"]
+  },
+  {
+    "name": "the AIs never count",
+    "me": "me",
+    "message": { "author_id": "me", "seq": 3, "created_at": "2026-10-14T10:00:00Z" },
+    "members": [
+      { "user_id": "me", "display_name": "Zoé", "kind": "human", "last_read_seq": 3, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "ia", "display_name": "ia", "kind": "bot", "last_read_seq": 3, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "iada", "display_name": "iada", "kind": "bot", "last_read_seq": 0, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "tom", "display_name": "Tom", "kind": "human", "last_read_seq": 2, "joined_at": "2026-10-01T08:00:00Z" }
+    ],
+    "read": [],
+    "unread": ["tom"]
+  },
+  {
+    "name": "someone who joined after the message is left out, even though the server starts them past it",
+    "me": "me",
+    "message": { "author_id": "me", "seq": 7, "created_at": "2026-10-14T10:00:00Z" },
+    "members": [
+      { "user_id": "me", "display_name": "Zoé", "kind": "human", "last_read_seq": 7, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "new", "display_name": "Nouveau", "kind": "human", "last_read_seq": 20, "joined_at": "2026-10-14T10:00:01Z" },
+      { "user_id": "tom", "display_name": "Tom", "kind": "human", "last_read_seq": 6, "joined_at": "2026-10-01T08:00:00Z" }
+    ],
+    "read": [],
+    "unread": ["tom"]
+  },
+  {
+    "name": "joined at the very moment of the message: in the audience",
+    "me": "me",
+    "message": { "author_id": "lea", "seq": 4, "created_at": "2026-10-14T10:00:00Z" },
+    "members": [
+      { "user_id": "lea", "display_name": "Léa", "kind": "human", "last_read_seq": 4, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "me", "display_name": "Zoé", "kind": "human", "last_read_seq": 3, "joined_at": "2026-10-14T10:00:00Z" }
+    ],
+    "read": [],
+    "unread": ["me"]
+  },
+  {
+    "name": "fractional seconds compare as instants, not as text",
+    "me": "me",
+    "message": { "author_id": "me", "seq": 2, "created_at": "2026-10-14T10:00:00.5Z" },
+    "members": [
+      { "user_id": "me", "display_name": "Zoé", "kind": "human", "last_read_seq": 2, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "before", "display_name": "Avant", "kind": "human", "last_read_seq": 2, "joined_at": "2026-10-14T10:00:00.25Z" },
+      { "user_id": "after", "display_name": "Après", "kind": "human", "last_read_seq": 2, "joined_at": "2026-10-14T10:00:00.75Z" },
+      { "user_id": "whole", "display_name": "Bob", "kind": "human", "last_read_seq": 1, "joined_at": "2026-10-14T10:00:00Z" }
+    ],
+    "read": ["before"],
+    "unread": ["whole"]
+  },
+  {
+    "name": "alone in the conversation: nobody to read it",
+    "me": "me",
+    "message": { "author_id": "me", "seq": 1, "created_at": "2026-10-14T10:00:00Z" },
+    "members": [
+      { "user_id": "me", "display_name": "Zoé", "kind": "human", "last_read_seq": 1, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "ia", "display_name": "ia", "kind": "bot", "last_read_seq": 1, "joined_at": "2026-10-01T08:00:00Z" }
+    ],
+    "read": [],
+    "unread": []
+  },
+  {
+    "name": "same name: ordered by user_id",
+    "me": "me",
+    "message": { "author_id": "me", "seq": 3, "created_at": "2026-10-14T10:00:00Z" },
+    "members": [
+      { "user_id": "me", "display_name": "Zoé", "kind": "human", "last_read_seq": 3, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "tom-2", "display_name": "Tom", "kind": "human", "last_read_seq": 3, "joined_at": "2026-10-01T08:00:00Z" },
+      { "user_id": "tom-1", "display_name": "tom", "kind": "human", "last_read_seq": 3, "joined_at": "2026-10-01T08:00:00Z" }
+    ],
+    "read": ["tom-1", "tom-2"],
+    "unread": []
+  }
+]

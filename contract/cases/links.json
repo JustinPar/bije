@@ -1,0 +1,23 @@
+[
+  { "input": "va sur www.exemple.fr", "links": [{ "text": "www.exemple.fr", "url": "https://www.exemple.fr" }] },
+  { "input": "exemple.fr/page?x=1, merci", "links": [{ "text": "exemple.fr/page?x=1", "url": "https://exemple.fr/page?x=1" }] },
+  { "input": "Site : Exemple.COM.", "links": [{ "text": "Exemple.COM", "url": "https://Exemple.COM" }] },
+  { "input": "L'adresse est exemple.fr.", "links": [{ "text": "exemple.fr", "url": "https://exemple.fr" }] },
+  { "input": "(voir exemple.fr)", "links": [{ "text": "exemple.fr", "url": "https://exemple.fr" }] },
+  { "input": "sous.domaine.exemple.org/a/b", "links": [{ "text": "sous.domaine.exemple.org/a/b", "url": "https://sous.domaine.exemple.org/a/b" }] },
+  { "input": "exemple.fr:8080/x", "links": [{ "text": "exemple.fr:8080/x", "url": "https://exemple.fr:8080/x" }] },
+  { "input": "**www.exemple.fr**", "links": [{ "text": "www.exemple.fr", "url": "https://www.exemple.fr" }] },
+  { "input": "www.exemple.fr\nexemple.com", "links": [{ "text": "www.exemple.fr", "url": "https://www.exemple.fr" }, { "text": "exemple.com", "url": "https://exemple.com" }] },
+  { "input": "[le site](https://exemple.fr) et www.autre.fr", "links": [{ "text": "le site", "url": "https://exemple.fr" }, { "text": "www.autre.fr", "url": "https://www.autre.fr" }] },
+  { "input": "https://exemple.fr/a", "links": [{ "text": "https://exemple.fr/a", "url": "https://exemple.fr/a" }] },
+  { "input": "fichier.txt v1.2 ok.bon node.js README.md", "links": [] },
+  { "input": "jean.dupont@exemple.fr", "links": [] },
+  { "input": "`www.exemple.fr`", "links": [] },
+  { "input": "www.exemple", "links": [] },
+  { "input": "localhost:8080", "links": [] },
+  { "input": "e.g. M.Dupont", "links": [] },
+  { "input": "café.fr", "links": [] },
+  { "input": "-exemple.fr", "links": [] },
+  { "input": "mon-site.fr", "links": [{ "text": "mon-site.fr", "url": "https://mon-site.fr" }] },
+  { "input": "bad-.fr", "links": [] }
+]

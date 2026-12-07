@@ -1,0 +1,6 @@
+{"period":"week","received":3,"given":1,"received_previous":2,"given_previous":0,
+ "fans":[{"user_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","count":3}],
+ "favorites":[{"user_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","count":1}],
+ "top_received_emoji":"😂","top_given_emoji":"❤️",
+ "star_message":{"message_id":"a0000000-0000-4000-8000-000000000005","conversation_id":"c0000000-0000-4000-8000-00000000000a","count":2,"body":"Je viens !","kind":"text"},
+ "crowns":["c0000000-0000-4000-8000-00000000000a"]}

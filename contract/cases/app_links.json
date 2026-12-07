@@ -1,0 +1,28 @@
+{
+  "comment": "Links of the server that open a screen of the app (universal links on the iPhone and the Mac, verified links on Android, a link touched in a message). `bijou`: the Bijou opened (lowercase id), null: the browser takes the link. Only a link of the session's server: same scheme, host (any case) and port.",
+  "links": [
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": "0f1e2d3c-4b5a-4968-8776-655443322110" },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b/0F1E2D3C-4B5A-4968-8776-655443322110", "bijou": "0f1e2d3c-4b5a-4968-8776-655443322110" },
+    { "server": "https://bije.pariente.org", "url": "https://BIJE.Pariente.org/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": "0f1e2d3c-4b5a-4968-8776-655443322110" },
+    { "server": "https://bije.pariente.org/", "url": "https://bije.pariente.org/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": "0f1e2d3c-4b5a-4968-8776-655443322110" },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b/0f1e2d3c-4b5a-4968-8776-655443322110/", "bijou": "0f1e2d3c-4b5a-4968-8776-655443322110" },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b/0f1e2d3c-4b5a-4968-8776-655443322110?depuis=agenda#haut", "bijou": "0f1e2d3c-4b5a-4968-8776-655443322110" },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org:443/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": "0f1e2d3c-4b5a-4968-8776-655443322110" },
+    { "server": "http://localhost:8080", "url": "http://localhost:8080/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": "0f1e2d3c-4b5a-4968-8776-655443322110" },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b/", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b/pas-un-id", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b/0f1e2d3c4b5a49688776655443322110", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b/0f1e2d3c-4b5a-4968-8776-65544332211z", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/b/0f1e2d3c-4b5a-4968-8776-655443322110/modifier", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/c/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/invite/9f86d081884c7d65", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org/bijoux/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://autre.example/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org.autre.example/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "http://bije.pariente.org/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "https://bije.pariente.org:8443/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": null },
+    { "server": "http://localhost:8080", "url": "https://bije.pariente.org/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": null },
+    { "server": "https://bije.pariente.org", "url": "webcal://bije.pariente.org/b/0f1e2d3c-4b5a-4968-8776-655443322110", "bijou": null }
+  ]
+}

@@ -1,0 +1,17 @@
+[Unit]
+Description=Bije: preload gemma4:31b into Ollama at boot
+Wants=network-online.target ollama.service
+After=network-online.target ollama.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+DynamicUser=yes
+Environment=OLLAMA_URL=http://127.0.0.1:11434
+Environment=BIJE_MODEL=gemma4:31b
+Environment=BIJE_NUM_CTX=16384
+ExecStart=/usr/local/bin/ollama-warmup
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

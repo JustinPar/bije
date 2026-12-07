@@ -1,0 +1,72 @@
+{
+  "_doc": "Surnom et titre par conversation (#261, spec docs/superpowers/specs/2026-10-21-nickname-title-design.md). validate: replayed by the server (PUT /conversations/{id}/nickname); 'result' is what is stored, 'error' means 400 bad_request. Only the server replays validate (clients show its refusal). display: replayed by every client's « name in this conversation » function. mentions: replayed by the server and every client (names = members' display names first, then their nicknames; the longest match wins, a display name wins a tie).",
+  "validate": [
+    { "name": "trimmed nickname and title", "me": "rob", "nickname": "  Le Baron  ", "title": " Mec incroyable ", "result": { "nickname": "Le Baron", "title": "Mec incroyable" } },
+    { "name": "empty strings remove both", "me": "rob", "nickname": "   ", "title": "", "result": { "nickname": null, "title": null } },
+    { "name": "nulls remove both", "me": "rob", "nickname": null, "title": null, "result": { "nickname": null, "title": null } },
+    { "name": "title alone", "me": "justin", "nickname": null, "title": "Papa d'Albert", "result": { "nickname": null, "title": "Papa d'Albert" } },
+    { "name": "nickname equal to my own name (any case) means no nickname", "me": "rob", "nickname": "ROB", "title": null, "result": { "nickname": null, "title": null } },
+    { "name": "32 characters is the longest nickname", "me": "rob", "nickname": "Le Grand Baron de la Raclette !!", "title": null, "result": { "nickname": "Le Grand Baron de la Raclette !!", "title": null } },
+    { "name": "33 characters is too long", "me": "rob", "nickname": "Le Grand Baron de la Raclette !!!", "title": null, "error": true },
+    { "name": "30 characters is the longest title", "me": "rob", "nickname": null, "title": "Reine du fromage fondu, toujou", "result": { "nickname": null, "title": "Reine du fromage fondu, toujou" } },
+    { "name": "31 characters is too long for a title", "me": "rob", "nickname": null, "title": "Reine du fromage fondu, toujour", "error": true },
+    { "name": "length counts characters, not bytes", "me": "rob", "nickname": "éééééééééééééééééééééééééééééééé", "title": null, "result": { "nickname": "éééééééééééééééééééééééééééééééé", "title": null } },
+    { "name": "no @ in a nickname", "me": "rob", "nickname": "Le @Baron", "title": null, "error": true },
+    { "name": "@ is fine in a title", "me": "rob", "nickname": null, "title": "Fan de @ia", "result": { "nickname": null, "title": "Fan de @ia" } },
+    { "name": "no control character", "me": "rob", "nickname": "Le\nBaron", "title": null, "error": true },
+    { "name": "another member's real name is taken (any case)", "me": "rob", "nickname": "justin", "title": null, "error": true },
+    { "name": "another member's nickname is taken (any case)", "me": "rob", "nickname": "LA REINE", "title": null, "error": true },
+    { "name": "an AI name is reserved", "me": "rob", "nickname": "IA", "title": null, "error": true },
+    { "name": "a nickname starting with an AI name would call it", "me": "rob", "nickname": "IA Boss", "title": null, "error": true },
+    { "name": "an AI name inside a word is fine", "me": "rob", "nickname": "Iannis", "title": null, "result": { "nickname": "Iannis", "title": null } },
+    { "name": "no invisible character (zero-width space)", "me": "rob", "nickname": "Justin\u200b", "title": null, "error": true },
+    { "name": "no direction override in a title", "me": "rob", "nickname": null, "title": "Mec \u202eincroyable", "error": true },
+    { "name": "a deleted account's name is reserved", "me": "rob", "nickname": "Compte supprimé", "title": null, "error": true },
+    { "name": "starting with another member's real name then a space would take its mentions", "me": "rob", "nickname": "Justin tu", "title": null, "error": true },
+    { "name": "starting with another member's real name then punctuation (any case)", "me": "rob", "nickname": "JUSTIN!", "title": null, "error": true },
+    { "name": "another member's real name then a final dot", "me": "rob", "nickname": "Justin.", "title": null, "error": true },
+    { "name": "starting with another member's nickname then a space", "me": "rob", "nickname": "La Reine Mère", "title": null, "error": true },
+    { "name": "starting with another member's real name with a hyphen inside", "me": "rob", "nickname": "Marie-Charlotte II", "title": null, "error": true },
+    { "name": "another member's name inside a longer word is fine", "me": "rob", "nickname": "Justine", "title": null, "result": { "nickname": "Justine", "title": null } },
+    { "name": "another member's name then a dot inside a word is fine", "me": "rob", "nickname": "Justin.fr", "title": null, "result": { "nickname": "Justin.fr", "title": null } },
+    { "name": "a prefix of another member's name is fine: the longer name wins its mentions", "me": "rob", "nickname": "Marie", "title": null, "result": { "nickname": "Marie", "title": null } },
+    { "name": "starting with my own name is fine", "me": "rob", "nickname": "Rob le Baron", "title": null, "result": { "nickname": "Rob le Baron", "title": null } },
+    { "name": "no soft hyphen", "me": "rob", "nickname": "Jus\u00adtin", "title": null, "error": true },
+    { "name": "no combining grapheme joiner", "me": "rob", "nickname": "Le\u034fBaron", "title": null, "error": true },
+    { "name": "no Mongolian vowel separator", "me": "rob", "nickname": "Le\u180eBaron", "title": null, "error": true },
+    { "name": "no Hangul filler", "me": "rob", "nickname": "\u3164Le Baron", "title": null, "error": true },
+    { "name": "a name outside the group is free", "me": "rob", "nickname": "Gérard", "title": null, "result": { "nickname": "Gérard", "title": null } }
+  ],
+  "validate_members": [
+    { "user_id": "rob", "display_name": "Rob", "nickname": null },
+    { "user_id": "justin", "display_name": "Justin", "nickname": null },
+    { "user_id": "marie", "display_name": "Marie-Charlotte", "nickname": "La Reine" }
+  ],
+  "display": [
+    { "name": "nickname and title", "display_name": "Rob", "nickname": "Le Baron", "title": "Mec incroyable",
+      "primary": "Le Baron", "real": "@Rob", "text": "Le Baron @Rob", "member_subtitle": "@Rob · Mec incroyable" },
+    { "name": "nickname only", "display_name": "Rob", "nickname": "Le Baron", "title": null,
+      "primary": "Le Baron", "real": "@Rob", "text": "Le Baron @Rob", "member_subtitle": "@Rob" },
+    { "name": "title only", "display_name": "Justin", "nickname": null, "title": "Papa d'Albert",
+      "primary": "Justin", "real": null, "text": "Justin", "member_subtitle": "Papa d'Albert" },
+    { "name": "neither", "display_name": "Marie", "nickname": null, "title": null,
+      "primary": "Marie", "real": null, "text": "Marie", "member_subtitle": null },
+    { "name": "real name with a space", "display_name": "Marie Claire", "nickname": "Mamie", "title": null,
+      "primary": "Mamie", "real": "@Marie Claire", "text": "Mamie @Marie Claire", "member_subtitle": "@Marie Claire" }
+  ],
+  "mentions": [
+    { "name": "real name, as the @ menu writes it", "text": "On compte sur toi @Rob !", "mentioned": ["rob"] },
+    { "name": "nickname typed by hand, any case, with a space", "text": "@le baron tu viens ?", "mentioned": ["rob"] },
+    { "name": "nickname ending a sentence", "text": "Merci @Le Baron.", "mentioned": ["rob"] },
+    { "name": "longest wins: a longer nickname beats a shorter one", "text": "@Le Baron Rouge arrive", "mentioned": ["ana"] },
+    { "name": "a display name wins a tie with a nickname", "text": "Salut @Mamie", "mentioned": ["mamie"] },
+    { "name": "both names of one person count once", "text": "@Rob alias @Le Baron", "mentioned": ["rob"] },
+    { "name": "not a word boundary", "text": "@Le Baronne", "mentioned": [] }
+  ],
+  "mentions_members": [
+    { "user_id": "rob", "display_name": "Rob", "nickname": "Le Baron" },
+    { "user_id": "ana", "display_name": "Ana", "nickname": "Le Baron Rouge" },
+    { "user_id": "mamie", "display_name": "Mamie", "nickname": null },
+    { "user_id": "claire", "display_name": "Marie Claire", "nickname": "Mamie" }
+  ]
+}

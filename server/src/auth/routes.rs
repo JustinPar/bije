@@ -1,0 +1,736 @@
+use axum::{
+    extract::{Path, State},
+    http::{
+        header::{HeaderName, SET_COOKIE},
+        HeaderValue, StatusCode,
+    },
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::{
+    auth::{extractor::{AuthUser, SESSION_COOKIE}, generate_token, hash_password, hash_token, verify_password},
+    db::is_unique_violation,
+    dto::{double_option, UserDto, USER_COLUMNS},
+    error::{AppError, AppResult, ErrorCode},
+    state::AppState,
+};
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct RegisterReq {
+    pub invite_code: String,
+    pub display_name: String,
+    pub password: String,
+    #[serde(default)]
+    pub device_name: Option<String>,
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct LoginReq {
+    pub display_name: String,
+    pub password: String,
+    #[serde(default)]
+    pub device_name: Option<String>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct SessionResp {
+    pub token: String,
+    pub user: UserDto,
+    pub device_id: Uuid,
+}
+
+pub fn validate_display_name(name: &str) -> AppResult<String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err(AppError::bad_request("display_name must be 1 to 40 characters"));
+    }
+    // '@' is reserved for mentions; control characters would break notifications and prompts.
+    if name.contains('@') || name.chars().any(char::is_control) {
+        return Err(AppError::bad_request("display_name contains invalid characters"));
+    }
+    // Reserved for deleted accounts, the AI personas and the system account: nobody may pass for one.
+    if name.to_lowercase() == DELETED_NAME.to_lowercase()
+        || crate::ai::personas::is_reserved_name(name)
+        || crate::system_user::is_reserved_name(name)
+    {
+        return Err(AppError::bad_request("display_name already taken"));
+    }
+    Ok(name.to_string())
+}
+
+pub fn validate_password(password: &str) -> AppResult<()> {
+    if password.chars().count() < 8 {
+        return Err(AppError::bad_request("password must be at least 8 characters"));
+    }
+    Ok(())
+}
+
+async fn create_device(db: &PgPool, user_id: Uuid, name: Option<String>) -> AppResult<(Uuid, String)> {
+    let token = generate_token();
+    let device_id = Uuid::new_v4();
+    sqlx::query("INSERT INTO devices (id, user_id, name, session_token_hash) VALUES ($1, $2, $3, $4)")
+        .bind(device_id)
+        .bind(user_id)
+        .bind(name)
+        .bind(hash_token(&token))
+        .execute(db)
+        .await?;
+    Ok((device_id, token))
+}
+
+async fn fetch_user(db: &PgPool, id: Uuid) -> AppResult<UserDto> {
+    let user = sqlx::query_as::<_, UserDto>(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = $1"))
+        .bind(id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| AppError::not_found("user not found"))?;
+    Ok(user)
+}
+
+#[utoipa::path(
+    post,
+    path = "/auth/register",
+    operation_id = "register",
+    tag = "Auth",
+    summary = r#"Sign up with an invitation"#,
+    description = r#"Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    responses(
+        (status = 201, description = r#"Account created."#, body = crate::auth::routes::SessionResp),
+        (status = 400, description = r#"`invalid_invite`: unknown, expired or used up code; `bad_request`: name or password refused, name taken."#, body = crate::error::ErrorBody),
+        (status = 429, description = r#"`rate_limited`."#, body = crate::error::ErrorBody),
+    ),
+    security(()),
+)]
+pub async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq>) -> AppResult<(StatusCode, Json<SessionResp>)> {
+    let name = validate_display_name(&req.display_name)?;
+    validate_password(&req.password)?;
+    let password = req.password.clone();
+    let password_hash = tokio::task::spawn_blocking(move || hash_password(&password))
+        .await
+        .map_err(AppError::internal)??;
+
+    let mut tx = state.db.begin().await?;
+    let invite: Option<(i32,)> = sqlx::query_as(
+        "SELECT uses_left FROM invites WHERE code = $1 AND uses_left > 0 AND expires_at > now() FOR UPDATE",
+    )
+    .bind(&req.invite_code)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if invite.is_none() {
+        return Err(AppError::new(ErrorCode::InvalidInvite, "invite is invalid, expired or exhausted"));
+    }
+
+    let user_id = Uuid::new_v4();
+    let inserted = sqlx::query("INSERT INTO users (id, display_name, password_hash, kind) VALUES ($1, $2, $3, 'human')")
+        .bind(user_id)
+        .bind(&name)
+        .bind(&password_hash)
+        .execute(&mut *tx)
+        .await;
+    match inserted {
+        Ok(_) => {}
+        Err(e) if is_unique_violation(&e) => return Err(AppError::bad_request("display_name already taken")),
+        Err(e) => return Err(e.into()),
+    }
+    sqlx::query("UPDATE invites SET uses_left = uses_left - 1 WHERE code = $1")
+        .bind(&req.invite_code)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+
+    let (device_id, token) = create_device(&state.db, user_id, req.device_name).await?;
+    let user = fetch_user(&state.db, user_id).await?;
+    Ok((StatusCode::CREATED, Json(SessionResp { token, user, device_id })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/auth/login",
+    operation_id = "login",
+    tag = "Auth",
+    summary = r#"Sign in"#,
+    description = r#"Every sign-in creates a new device and its token. The token does not expire: it works until the device is signed out or revoked. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    responses(
+        (status = 200, description = r#"Signed in."#, body = crate::auth::routes::SessionResp),
+        (status = 401, description = r#"`invalid_credentials`: wrong name or password (the same for an unknown name)."#, body = crate::error::ErrorBody),
+        (status = 429, description = r#"`rate_limited`."#, body = crate::error::ErrorBody),
+    ),
+    security(()),
+)]
+pub async fn login(State(state): State<AppState>, Json(req): Json<LoginReq>) -> AppResult<Json<SessionResp>> {
+    let row: Option<(Uuid, Option<String>)> =
+        sqlx::query_as("SELECT id, password_hash FROM users WHERE lower(display_name) = lower($1) AND kind = 'human' AND deleted_at IS NULL")
+            .bind(req.display_name.trim())
+            .fetch_optional(&state.db)
+            .await?;
+    let invalid = || AppError::new(ErrorCode::InvalidCredentials, "invalid name or password");
+    let (user_id, hash) = row.ok_or_else(invalid)?;
+    let hash = hash.ok_or_else(invalid)?;
+    let password = req.password.clone();
+    let ok = tokio::task::spawn_blocking(move || verify_password(&password, &hash))
+        .await
+        .map_err(AppError::internal)?;
+    if !ok {
+        return Err(invalid());
+    }
+    let (device_id, token) = create_device(&state.db, user_id, req.device_name).await?;
+    let user = fetch_user(&state.db, user_id).await?;
+    Ok(Json(SessionResp { token, user, device_id }))
+}
+
+/// The web's answer to a sign-in: the token travels in the cookie, never in the body.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct WebSessionResp {
+    pub user: UserDto,
+    pub device_id: Uuid,
+}
+
+type CookieHeader = [(HeaderName, HeaderValue); 1];
+
+fn session_cookie(token: &str) -> CookieHeader {
+    let value = format!("{SESSION_COOKIE}={token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=31536000");
+    [(SET_COOKIE, HeaderValue::from_str(&value).expect("hex token"))]
+}
+
+fn cleared_session_cookie() -> CookieHeader {
+    let value = format!("{SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0");
+    [(SET_COOKIE, HeaderValue::from_str(&value).expect("static cookie"))]
+}
+
+#[utoipa::path(
+    post,
+    path = "/auth/web/register",
+    operation_id = "webRegister",
+    tag = "Auth",
+    summary = r#"Sign up (browser)"#,
+    description = r#"Like `POST /auth/register`, but the token goes into the `bije_session` cookie (HttpOnly) instead of the body. Every write authenticated by this cookie must then send `X-Bije-Client: web`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    responses(
+        (status = 201, description = r#"Account created, cookie set."#, body = crate::auth::routes::WebSessionResp, headers(("Set-Cookie" = String, description = r#"`bije_session=<token>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=31536000`."#))),
+        (status = 400, description = r#"Like `POST /auth/register`."#, body = crate::error::ErrorBody),
+        (status = 429, description = r#"`rate_limited`."#, body = crate::error::ErrorBody),
+    ),
+    security(()),
+)]
+pub async fn web_register(State(state): State<AppState>, Json(req): Json<RegisterReq>)
+    -> AppResult<(StatusCode, CookieHeader, Json<WebSessionResp>)> {
+    let (status, Json(session)) = register(State(state), Json(req)).await?;
+    let cookie = session_cookie(&session.token);
+    Ok((status, cookie, Json(WebSessionResp { user: session.user, device_id: session.device_id })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/auth/web/login",
+    operation_id = "webLogin",
+    tag = "Auth",
+    summary = r#"Sign in (browser)"#,
+    description = r#"Like `POST /auth/login`, the token in the `bije_session` cookie. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    responses(
+        (status = 200, description = r#"Signed in, cookie set."#, body = crate::auth::routes::WebSessionResp, headers(("Set-Cookie" = String, description = r#"`bije_session=<token>; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=31536000`."#))),
+        (status = 401, description = r#"`invalid_credentials`."#, body = crate::error::ErrorBody),
+        (status = 429, description = r#"`rate_limited`."#, body = crate::error::ErrorBody),
+    ),
+    security(()),
+)]
+pub async fn web_login(State(state): State<AppState>, Json(req): Json<LoginReq>)
+    -> AppResult<(CookieHeader, Json<WebSessionResp>)> {
+    let Json(session) = login(State(state), Json(req)).await?;
+    let cookie = session_cookie(&session.token);
+    Ok((cookie, Json(WebSessionResp { user: session.user, device_id: session.device_id })))
+}
+
+/// Who the cookie (or the header) signs in: the web asks at load time whether to show the sign-in.
+#[utoipa::path(
+    get,
+    path = "/auth/web/session",
+    operation_id = "getWebSession",
+    tag = "Auth",
+    summary = r#"Current session"#,
+    description = r#"Who is signed in: the site calls it when it loads."#,
+    responses(
+        (status = 200, description = r#"A valid session."#, body = crate::auth::routes::WebSessionResp),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn web_session(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<WebSessionResp>> {
+    let user = fetch_user(&state.db, auth.user_id).await?;
+    Ok(Json(WebSessionResp { user, device_id: auth.device_id }))
+}
+
+/// Also clears the web's cookie; the apps ignore the header.
+#[utoipa::path(
+    post,
+    path = "/auth/logout",
+    operation_id = "logout",
+    tag = "Auth",
+    summary = r#"Sign out"#,
+    description = r#"Deletes the calling device: its token stops working, it gets no more notifications."#,
+    responses(
+        (status = 204, description = r#"Signed out."#, headers(("Set-Cookie" = String, description = r#"`bije_session=; …; Max-Age=0`: clears the browser's cookie (apps ignore it)."#))),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn logout(State(state): State<AppState>, auth: AuthUser) -> AppResult<(StatusCode, CookieHeader)> {
+    sqlx::query("DELETE FROM devices WHERE id = $1").bind(auth.device_id).execute(&state.db).await?;
+    Ok((StatusCode::NO_CONTENT, cleared_session_cookie()))
+}
+
+/// Exactly one of the three: an iPhone or a Mac sends `apns_token`, Android `fcm_token` (#74), the web
+/// its push subscription `web_push` (#70).
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct PushTokenReq {
+    #[serde(default)]
+    pub apns_token: Option<String>,
+    #[serde(default)]
+    pub fcm_token: Option<String>,
+    #[serde(default)]
+    pub web_push: Option<serde_json::Value>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/devices/push-token",
+    operation_id = "setPushToken",
+    tag = "Devices",
+    summary = r#"Get notifications"#,
+    description = r#"Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser)."#,
+    responses(
+        (status = 204, description = r#"Done."#),
+        (status = 400, description = r#"`bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service."#, body = crate::error::ErrorBody),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn push_token(State(state): State<AppState>, auth: AuthUser, Json(req): Json<PushTokenReq>) -> AppResult<StatusCode> {
+    let web_push = match req.web_push {
+        None => None,
+        Some(value) => {
+            let sub: crate::push::webpush::Subscription = serde_json::from_value(value)
+                .map_err(|_| AppError::bad_request("web_push must be {endpoint, keys: {p256dh, auth}}"))?;
+            let sub = sub.validate(state.config.web_push_allow_any_endpoint).map_err(AppError::bad_request)?;
+            Some(sub.to_column())
+        }
+    };
+    let (column, token) = match (req.apns_token.as_deref(), req.fcm_token.as_deref(), web_push.as_deref()) {
+        (Some(t), None, None) => ("apns_token", t.trim()),
+        (None, Some(t), None) => ("fcm_token", t.trim()),
+        (None, None, Some(t)) => ("web_push", t),
+        _ => return Err(AppError::bad_request("send exactly one of apns_token, fcm_token and web_push")),
+    };
+    if token.is_empty() {
+        return Err(AppError::bad_request(format!("{column} is empty")));
+    }
+    // A token belongs to one installed app: my device row of a previous session on the same phone
+    // (a logout that never reached the server) loses it, so the phone gets each push once.
+    //
+    // APNs and FCM: only my own rows. Clearing another account's would let anyone who learnt a token
+    // cut its pushes, and the iPhone and Android apps drop a previous account's pushes (the token is
+    // renewed at logout, and only conversations of the signed-in account are shown).
+    //
+    // Web Push: every other row, whoever owns it. The service worker shows every push it gets, so a
+    // subscription left on a previous account's row (cookies cleared without signing out, then
+    // someone else signs in on the same browser) would show that account's messages to the new one.
+    // The value carries the subscription's secret keys (p256dh, auth), so only the browser holding
+    // the subscription can send it: nobody can cut someone else's pushes with it.
+    let only_mine = column != "web_push";
+    let mut tx = state.db.begin().await?;
+    sqlx::query(&format!(
+        "UPDATE devices SET {column} = NULL WHERE {column} = $2 AND id <> $1 AND (NOT $4 OR user_id = $3)"
+    ))
+    .bind(auth.device_id)
+    .bind(token)
+    .bind(auth.user_id)
+    .bind(only_mine)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(&format!("UPDATE devices SET {column} = $2 WHERE id = $1"))
+        .bind(auth.device_id)
+        .bind(token)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The calling device gets no more push: its tokens and Web Push subscription go (the web, when the
+/// browser unsubscribed).
+#[utoipa::path(
+    delete,
+    path = "/devices/push-token",
+    operation_id = "deletePushToken",
+    tag = "Devices",
+    summary = r#"Stop notifications"#,
+    description = r#"Removes the calling device's APNs, FCM and Web Push tokens."#,
+    responses(
+        (status = 204, description = r#"Done."#),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn delete_push_token(State(state): State<AppState>, auth: AuthUser) -> AppResult<StatusCode> {
+    sqlx::query("UPDATE devices SET apns_token = NULL, fcm_token = NULL, web_push = NULL WHERE id = $1")
+        .bind(auth.device_id)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct WebPushKey {
+    /// The server's VAPID public key (uncompressed P-256, base64url): `pushManager.subscribe`'s `applicationServerKey`.
+    pub public_key: String,
+}
+
+/// The VAPID public key the browser subscribes with (`pushManager.subscribe`'s `applicationServerKey`).
+#[utoipa::path(
+    get,
+    path = "/devices/web-push-key",
+    operation_id = "getWebPushKey",
+    tag = "Devices",
+    summary = r#"The server's Web Push key"#,
+    description = r#"The VAPID public key (RFC 8292) a browser subscribes with. It stays the same across restarts."#,
+    responses(
+        (status = 200, description = r#"The key."#, body = crate::auth::routes::WebPushKey),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+        (status = 503, description = r#"`web_push_unavailable`: the server has no key."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn web_push_key(State(state): State<AppState>, _auth: AuthUser) -> AppResult<Json<WebPushKey>> {
+    match &state.web_push_key {
+        Some(key) => Ok(Json(WebPushKey { public_key: key.clone() })),
+        None => Err(AppError::new(crate::error::ErrorCode::WebPushUnavailable, "this server has no Web Push key")),
+    }
+}
+
+crate::text_enum! {
+    /// `app`: Bije on a phone, a Mac or a browser, or a script; `agent`: an AI agent connected over MCP.
+    pub enum DeviceKind { App = "app", Agent = "agent" } else App
+}
+
+#[derive(sqlx::FromRow)]
+pub struct DeviceRow {
+    pub id: Uuid,
+    pub name: Option<String>,
+    pub kind: DeviceKind,
+    pub has_push: bool,
+    pub created_at: OffsetDateTime,
+    pub last_seen_at: OffsetDateTime,
+}
+
+/// A device of mine: an app's or a script's session, or an AI agent.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct DeviceDto {
+    pub id: Uuid,
+    /// The name given at sign-in (`device_name`).
+    #[schema(required = true)]
+    pub name: Option<String>,
+    pub kind: DeviceKind,
+    /// It gets notifications (APNs, FCM or Web Push).
+    pub has_push: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub last_seen_at: OffsetDateTime,
+    /// The device making the request.
+    pub current: bool,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct DeviceList {
+    /// Oldest first.
+    pub devices: Vec<DeviceDto>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct UserList {
+    /// Everyone, the AIs and `bije_app` included, by name regardless of case.
+    pub users: Vec<UserDto>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/devices",
+    operation_id = "listDevices",
+    tag = "Devices",
+    summary = r#"My devices"#,
+    description = r#"My sessions, AI agents included (`kind: agent`)."#,
+    responses(
+        (status = 200, description = r#"My devices."#, body = crate::auth::routes::DeviceList),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn list_devices(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<DeviceList>> {
+    let rows = sqlx::query_as::<_, DeviceRow>(
+        "SELECT id, name, kind, (apns_token IS NOT NULL OR fcm_token IS NOT NULL OR web_push IS NOT NULL) AS has_push, created_at, last_seen_at
+         FROM devices WHERE user_id = $1 ORDER BY created_at",
+    )
+    .bind(auth.user_id)
+    .fetch_all(&state.db)
+    .await?;
+    let devices = rows
+        .into_iter()
+        .map(|row| DeviceDto {
+            current: row.id == auth.device_id,
+            id: row.id,
+            name: row.name,
+            kind: row.kind,
+            has_push: row.has_push,
+            created_at: row.created_at,
+            last_seen_at: row.last_seen_at,
+        })
+        .collect();
+    Ok(Json(DeviceList { devices }))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/devices/{device_id}",
+    operation_id = "revokeDevice",
+    tag = "Devices",
+    summary = r#"Revoke a device"#,
+    description = r#"Its token stops working at once. Revoking oneself is allowed. For an AI agent, it also cuts its refresh."#,
+    params(
+        ("device_id", description = r#"Id of the device."#),
+    ),
+    responses(
+        (status = 204, description = r#"Done."#),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+        (status = 404, description = r#"`not_found`: not one of my devices."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn revoke_device(State(state): State<AppState>, auth: AuthUser, Path(device_id): Path<Uuid>) -> AppResult<StatusCode> {
+    let res = sqlx::query("DELETE FROM devices WHERE id = $1 AND user_id = $2")
+        .bind(device_id)
+        .bind(auth.user_id)
+        .execute(&state.db)
+        .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::not_found("device not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/users",
+    operation_id = "listUsers",
+    tag = "Users",
+    summary = r#"Every user"#,
+    description = r#"Everyone, the AIs (`kind: bot`) and `bije_app` (`kind: system`) included. Recognise them by `kind`, never by id."#,
+    responses(
+        (status = 200, description = r#"The list."#, body = crate::auth::routes::UserList),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn list_users(State(state): State<AppState>, _auth: AuthUser) -> AppResult<Json<UserList>> {
+    let users = sqlx::query_as::<_, UserDto>(&format!("SELECT {USER_COLUMNS} FROM users ORDER BY lower(display_name)"))
+        .fetch_all(&state.db)
+        .await?;
+    Ok(Json(UserList { users }))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct UpdateMeReq {
+    #[serde(default)]
+    pub display_name: Option<String>,
+    /// Absent: unchanged. `null`: remove the avatar. A uuid: set it.
+    #[serde(default, deserialize_with = "double_option")]
+    pub avatar_media_id: Option<Option<Uuid>>,
+    /// Absent: unchanged. `null`: back to the default bubbles. An object: set (validated).
+    #[serde(default, deserialize_with = "double_option")]
+    pub message_style: Option<Option<crate::style::MessageStyleReq>>,
+}
+
+#[utoipa::path(
+    patch,
+    path = "/users/me",
+    operation_id = "updateMe",
+    tag = "Users",
+    summary = r#"Edit my profile"#,
+    description = r#"Name, photo, bubble style. An absent field is unchanged; `avatar_media_id: null` removes the photo, `message_style: null` goes back to the default bubbles. A change emits `user.updated` for everyone."#,
+    responses(
+        (status = 200, description = r#"My profile."#, body = crate::dto::UserDto),
+        (status = 400, description = r#"`bad_request`: name refused or taken, a media that is not a still image I uploaded, an invalid style or a contrast under 4.5."#, body = crate::error::ErrorBody),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn update_me(State(state): State<AppState>, auth: AuthUser, Json(req): Json<UpdateMeReq>) -> AppResult<Json<UserDto>> {
+    // Validate everything before writing anything.
+    let name = req.display_name.as_deref().map(validate_display_name).transpose()?;
+    let style = match &req.message_style {
+        Some(Some(requested)) => Some(Some(crate::style::validate(requested)?)),
+        Some(None) => Some(None),
+        None => None,
+    };
+    if name.is_none() && req.avatar_media_id.is_none() && style.is_none() {
+        return Ok(Json(fetch_user(&state.db, auth.user_id).await?));
+    }
+
+    let mut tx = crate::events::begin(&state.db).await?;
+    if let Some(Some(media_id)) = req.avatar_media_id {
+        crate::authz::require_own_still_media(&mut tx, media_id, auth.user_id).await?;
+    }
+    if let Some(name) = &name {
+        let res = sqlx::query("UPDATE users SET display_name = $2 WHERE id = $1")
+            .bind(auth.user_id)
+            .bind(name)
+            .execute(&mut *tx)
+            .await;
+        match res {
+            Ok(_) => {}
+            Err(e) if is_unique_violation(&e) => return Err(AppError::bad_request("display_name already taken")),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    if let Some(avatar) = req.avatar_media_id {
+        sqlx::query("UPDATE users SET avatar_media_id = $2 WHERE id = $1")
+            .bind(auth.user_id)
+            .bind(avatar)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(style) = &style {
+        let (bubble, text, font) = match style {
+            Some(s) => (Some(s.bubble_color.as_str()), Some(s.text_color.as_str()), Some(s.font.as_str())),
+            None => (None, None, None),
+        };
+        sqlx::query("UPDATE users SET bubble_color = $2, text_color = $3, font = $4 WHERE id = $1")
+            .bind(auth.user_id)
+            .bind(bubble)
+            .bind(text)
+            .bind(font)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let user = sqlx::query_as::<_, UserDto>(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = $1"))
+        .bind(auth.user_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    crate::events::emit(&mut tx, None, crate::events::EventType::UserUpdated, &serde_json::json!({ "user": user })).await?;
+    tx.commit().await?;
+    crate::events::poke_everyone(&state);
+    Ok(Json(user))
+}
+
+/// The name every deleted account takes; their past messages stay, under this author.
+pub const DELETED_NAME: &str = "Compte supprimé";
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct DeleteMeReq {
+    pub password: String,
+}
+
+/// Deletes the caller's account (#86), like WhatsApp: the messages already sent stay readable by the
+/// other members, under « Compte supprimé ». Everything else of the account goes: name, password,
+/// avatar, style, groups (left as by `DELETE /conversations/{id}/members/…`), devices (every session
+/// and push token, the AI agents too), pending agent authorizations, quick reactions, settings, AI requests, and
+/// the photos no message or group uses.
+#[utoipa::path(
+    delete,
+    path = "/users/me",
+    operation_id = "deleteMe",
+    tag = "Users",
+    summary = r#"Delete my account"#,
+    description = r#"For good. My messages stay readable by the others, under « Compte supprimé ». Every device of mine goes, I leave my groups (their ownership passes on), the name becomes free."#,
+    responses(
+        (status = 204, description = r#"Account deleted."#, headers(("Set-Cookie" = String, description = r#"`bije_session=; …; Max-Age=0`: clears the browser's cookie (apps ignore it)."#))),
+        (status = 401, description = r#"`invalid_credentials`: wrong password, nothing is deleted."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req): Json<DeleteMeReq>) -> AppResult<(StatusCode, CookieHeader)> {
+    let hash: Option<String> = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(auth.user_id)
+        .fetch_one(&state.db)
+        .await?;
+    let hash = hash.ok_or_else(|| AppError::new(ErrorCode::InvalidCredentials, "invalid password"))?;
+    let password = req.password.clone();
+    let ok = tokio::task::spawn_blocking(move || verify_password(&password, &hash))
+        .await
+        .map_err(AppError::internal)?;
+    if !ok {
+        return Err(AppError::new(ErrorCode::InvalidCredentials, "invalid password"));
+    }
+
+    let mut tx = crate::events::begin(&state.db).await?;
+    let groups: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT m.conversation_id FROM members m JOIN conversations c ON c.id = m.conversation_id
+         WHERE m.user_id = $1 AND c.kind = 'group'",
+    )
+    .bind(auth.user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    // Bijoux first, while the account is still in their discussions: hand over or cancel what it owns.
+    let cancelled = crate::bijoux::discussion::on_account_deleted(&mut tx, auth.user_id).await?;
+    for &id in &groups {
+        crate::conversations::leave_group(&mut tx, id, auth.user_id).await?;
+    }
+    // A discussion whose owner left by the usual rule (last organizer gone): its Bijou follows, unless it was just
+    // cancelled for want of an organizer (or earlier): a cancelled Bijou keeps its owner.
+    sqlx::query(
+        "UPDATE bijoux b SET owner_id = c.owner_user_id FROM conversations c
+         WHERE c.id = b.conversation_id AND b.owner_id = $1 AND c.owner_user_id IS NOT NULL AND b.cancelled_at IS NULL",
+    )
+    .bind(auth.user_id)
+    .execute(&mut *tx)
+    .await?;
+    for table in ["devices", "member_quick_reactions", "member_settings", "ai_requests", "oauth_codes"] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE user_id = $1")).bind(auth.user_id).execute(&mut *tx).await?;
+    }
+    // The direct conversations keep their member row: its private choices go back to their defaults too.
+    sqlx::query("UPDATE members SET auto_save_photos = NULL WHERE user_id = $1").bind(auth.user_id).execute(&mut *tx).await?;
+    sqlx::query(
+        "UPDATE users SET display_name = $2, password_hash = NULL, avatar_media_id = NULL, bubble_color = NULL,
+                text_color = NULL, font = NULL, quick_reactions = NULL, show_others_styles = DEFAULT,
+                auto_save_photos = DEFAULT,
+                auto_save_videos = DEFAULT,
+                deleted_at = now()
+         WHERE id = $1",
+    )
+    .bind(auth.user_id)
+    .bind(DELETED_NAME)
+    .execute(&mut *tx)
+    .await?;
+    let unused: Vec<(String, String)> = sqlx::query_as(
+        "DELETE FROM media md WHERE md.owner_id = $1
+           AND NOT EXISTS (SELECT 1 FROM messages WHERE media_id = md.id)
+           AND NOT EXISTS (SELECT 1 FROM conversations WHERE avatar_media_id = md.id)
+           AND NOT EXISTS (SELECT 1 FROM users WHERE avatar_media_id = md.id)
+           AND NOT EXISTS (SELECT 1 FROM bijoux WHERE banner_media_id = md.id)
+         RETURNING md.path, md.thumb_path",
+    )
+    .bind(auth.user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let user = fetch_user_in(&mut tx, auth.user_id).await?;
+    crate::events::emit(&mut tx, None, crate::events::EventType::UserUpdated, &serde_json::json!({ "user": user })).await?;
+    tx.commit().await?;
+
+    crate::events::poke_everyone(&state);
+    if let Err(error) = crate::bijoux::discussion::notify_cancelled(&state, auth.user_id, &cancelled).await {
+        tracing::warn!(%error, "bijou cancellations not notified");
+    }
+    for &id in &groups {
+        crate::events::poke_conversation(&state, id).await;
+        if let Err(error) = crate::stats::recompute_king(&state, id).await {
+            tracing::warn!(%error, conversation_id = %id, "king recompute failed");
+        }
+    }
+    // The rows are gone: a file left behind is only logged.
+    for (path, thumb) in unused {
+        for key in [path, thumb] {
+            if let Err(error) = state.media.delete(&key).await {
+                tracing::warn!(%error, key, "media file not deleted");
+            }
+        }
+    }
+    Ok((StatusCode::NO_CONTENT, cleared_session_cookie()))
+}
+
+async fn fetch_user_in(conn: &mut sqlx::PgConnection, id: Uuid) -> AppResult<UserDto> {
+    Ok(sqlx::query_as::<_, UserDto>(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = $1"))
+        .bind(id)
+        .fetch_one(conn)
+        .await?)
+}

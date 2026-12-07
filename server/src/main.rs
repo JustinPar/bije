@@ -1,0 +1,118 @@
+use std::{sync::Arc, time::Duration};
+
+use bijsender::{
+    app,
+    config::{self, Config},
+    db, health, shutdown,
+    state::AppState,
+};
+use tokio::net::TcpListener;
+use tracing_subscriber::EnvFilter;
+
+fn init_tracing() {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt().with_env_filter(filter).json().init();
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    // Before anything else: deploy/remote/release.sh runs it to check a new binary on the server.
+    if std::env::args().nth(1).as_deref() == Some("version") {
+        println!("{}", health::BUILD_ID);
+        return Ok(());
+    }
+    config::load_dotenv()?;
+    init_tracing();
+    let config = Config::from_env()?;
+    let pool = db::connect(&config.database_url).await?;
+    db::migrate(&pool).await?;
+    bijsender::ai::personas::ensure_accounts(&pool).await?;
+    bijsender::system_user::ensure_account(&pool).await?;
+
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("invite") {
+        let uses: i32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
+        let days: i64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(7);
+        let code = bijsender::auth::create_invite(&pool, None, uses, days).await?;
+        println!("{}/invite/{code}", config.public_url.trim_end_matches('/'));
+        return Ok(());
+    }
+    // `server alert-group [<name or id> | off]`: the group of the disk alert (#187).
+    if args.get(1).map(String::as_str) == Some("alert-group") {
+        let name = (args.len() > 2).then(|| args[2..].join(" "));
+        println!("{}", bijsender::disk_alert::alert_group_command(&pool, name.as_deref()).await?);
+        return Ok(());
+    }
+    // `server release-group [<name or id> | off]`: the group where each new version's notes are posted.
+    if args.get(1).map(String::as_str) == Some("release-group") {
+        let name = (args.len() > 2).then(|| args[2..].join(" "));
+        println!("{}", bijsender::release_notes::release_group_command(&pool, name.as_deref()).await?);
+        return Ok(());
+    }
+
+    // Handlers installed before binding: a restart signal is never fatal from here on.
+    let signal = shutdown::signal();
+    // Cancelled with the first signal: the periodic jobs (jobs.rs) start no new pass.
+    let jobs_stop = bijsender::tasks::CancellationToken::new();
+    let stop = {
+        let jobs_stop = jobs_stop.clone();
+        async move {
+            signal.await;
+            jobs_stop.cancel();
+        }
+    };
+    let web_push_key = bijsender::push::webpush::key_from_config(&config);
+    let state = AppState {
+        web_push_key: web_push_key.as_ref().map(|k| k.public_key()),
+        db: pool,
+        config: Arc::new(config.clone()),
+        presence: Arc::new(bijsender::presence::InMemoryPresence::default()),
+        media: Arc::new(bijsender::media::LocalMediaStore::new(config.media_dir.clone())),
+        ai: bijsender::ai::build_provider(&config)?,
+        transcriber: bijsender::transcription::build_transcriber(&config)?,
+        link_previews: Arc::new(bijsender::link_preview::Previewer::new(&config)),
+        oauth: Arc::new(bijsender::oauth::OAuthState::new(&config)),
+        gifs: Arc::new(bijsender::gifs::Gifs::new(&config)),
+        asks: Arc::default(),
+        push: Arc::new(bijsender::push::ProviderRouter {
+            apns: match &config.apns {
+                Some(cfg) => Arc::new(bijsender::push::apns::ApnsSender::new(cfg)?),
+                None => {
+                    tracing::warn!("APNS_KEY_PATH not set, no push to iPhone and Mac");
+                    Arc::new(bijsender::push::NoopPushSender)
+                }
+            },
+            fcm: match &config.fcm_service_account {
+                Some(path) => Arc::new(bijsender::push::fcm::FcmSender::new(path)?),
+                None => {
+                    tracing::warn!("FCM_SERVICE_ACCOUNT_PATH not set, no push to Android");
+                    Arc::new(bijsender::push::NoopPushSender)
+                }
+            },
+            web: match web_push_key {
+                Some(key) => Arc::new(bijsender::push::webpush::WebPushSender::new(key, config.web_push_subject.clone())?),
+                None => Arc::new(bijsender::push::NoopPushSender),
+            },
+        }),
+    };
+    if !state.gifs.enabled() {
+        tracing::warn!("KLIPY_API_KEY not set, no GIF search");
+    }
+    bijsender::jobs::spawn_all(&state, &jobs_stop);
+    app::spawn_release_announcement(state.clone());
+    let router = app::build_router(state, &jobs_stop);
+    let listener = TcpListener::bind(config.bind_addr).await?;
+    tracing::info!(
+        addr = %config.bind_addr,
+        version = health::BUILD_ID,
+        started_at = health::started_at(),
+        apns_sandbox = ?config.apns.as_ref().map(|a| a.sandbox),
+        ai_proxy = config.ai_proxy.is_some(),
+        ai_token = config.ai_token.is_some(),
+        whisper = config.whisper_url.is_some(),
+        "listening"
+    );
+    shutdown::serve_with_shutdown(listener, router, stop, Duration::from_secs(config.shutdown_grace_secs)).await?;
+    tracing::info!("server stopped");
+    Ok(())
+}

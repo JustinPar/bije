@@ -1,0 +1,34 @@
+[Unit]
+Description=Bije: Whisper transcription of voice messages (whisper.cpp whisper-server, 127.0.0.1:8178, CPU)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/opt/bije-whisper/bin/whisper-server --host 127.0.0.1 --port 8178 -m /opt/bije-whisper/models/ggml-large-v3-turbo-q5_0.bin -t 16 -mc 0 -l auto --convert
+# --convert runs ffmpeg and writes a temporary WAV in the working directory.
+# No -d: it pads the audio with silence up to that length, and Whisper then invents « Merci. » lines
+# over the silence (and takes a minute per message). The 5:05 cap is enforced by the Bije server on upload.
+WorkingDirectory=/var/lib/bije-whisper
+StateDirectory=bije-whisper
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Loopback only: the gate on the same machine is the sole client, and nothing is fetched.
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=8G
+# Below Ollama's priority: a transcription can wait, an @ia answer is awaited.
+Nice=5
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,33 @@
+{
+  "sizes": [
+    { "bytes": 0, "label": "0 o" },
+    { "bytes": 820, "label": "820 o" },
+    { "bytes": 999, "label": "999 o" },
+    { "bytes": 1000, "label": "1 Ko" },
+    { "bytes": 1499, "label": "1 Ko" },
+    { "bytes": 1500, "label": "2 Ko" },
+    { "bytes": 12345, "label": "12 Ko" },
+    { "bytes": 999499, "label": "999 Ko" },
+    { "bytes": 999500, "label": "1,0 Mo" },
+    { "bytes": 1234567, "label": "1,2 Mo" },
+    { "bytes": 1250000, "label": "1,3 Mo" },
+    { "bytes": 9949999, "label": "9,9 Mo" },
+    { "bytes": 9950000, "label": "10 Mo" },
+    { "bytes": 10499999, "label": "10 Mo" },
+    { "bytes": 25000000, "label": "25 Mo" }
+  ],
+  "types": [
+    { "name": "rapport.pdf", "label": "PDF" },
+    { "name": "Compte rendu été 2026.PDF", "label": "PDF" },
+    { "name": "photo.jpeg", "label": "JPEG" },
+    { "name": "budget.xlsx", "label": "XLSX" },
+    { "name": "film.mp4", "label": "MP4" },
+    { "name": "archive.tar.gz", "label": "GZ" },
+    { "name": "notes", "label": "Fichier" },
+    { "name": ".bashrc", "label": "Fichier" },
+    { "name": "fin.", "label": "Fichier" },
+    { "name": "page.webarchive", "label": "Fichier" },
+    { "name": "a.b c", "label": "Fichier" },
+    { "name": "image.héic", "label": "Fichier" }
+  ]
+}

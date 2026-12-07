@@ -1,0 +1,95 @@
+package com.riento.bije
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.riento.bije.kit.presentation.AppLink
+import com.riento.bije.kit.session.InviteCode
+import com.riento.bije.kit.session.SessionController
+import com.riento.bije.push.MessageNotifications
+import com.riento.bije.ui.MainScreen
+import com.riento.bije.ui.onboarding.OnboardingActions
+import com.riento.bije.ui.onboarding.OnboardingScreen
+import com.riento.bije.ui.theme.BijeTheme
+
+class MainActivity : ComponentActivity() {
+    /** Code of an invite link that opened the app (`https://…/invite/<code>`). */
+    private var invite by mutableStateOf<String?>(null)
+
+    /** Conversation (and message), or Bijou, of a tapped notification, until the navigation has opened it. */
+    private var openConversation by mutableStateOf<MessageNotifications.Target?>(null)
+
+    private val services get() = (application as BijeApplication).services
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        invite = inviteOf(intent)
+        // A recreated activity (rotation) already went there.
+        if (savedInstanceState == null) openConversation = intent?.let(::conversationOf)
+        setContent {
+            BijeTheme {
+                // Test tags double as resource ids, so UI automation (adb, UI Automator) can find the fields.
+                Box(Modifier.semantics { testTagsAsResourceId = true }) {
+                    Root(services, invite, openConversation, onConversationOpened = { openConversation = null })
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        inviteOf(intent)?.let { invite = it }
+        conversationOf(intent)?.let { openConversation = it }
+    }
+
+    private fun inviteOf(intent: Intent?): String? = intent?.data?.toString()?.let(InviteCode::parse)
+
+    /**
+     * A notification's tap (`MessageNotifications`), a conversation or a Bijou, or a Bijou's link of the session's
+     * server (`AppLink`). Ignored without a session (a notification left from before a logout), and when Android
+     * relaunches it from the recent apps.
+     */
+    private fun conversationOf(intent: Intent): MessageNotifications.Target? {
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        val live = services.session.live.value ?: return null
+        if (intent.action == Intent.ACTION_VIEW) {
+            val link = intent.dataString?.let { AppLink.parse(it, live.serverUrl) }
+            return (link as? AppLink.Bijou)?.let { MessageNotifications.Target.Bijou(it.bijouId) }
+        }
+        return MessageNotifications.target(intent)
+    }
+}
+
+@Composable
+private fun Root(services: AppServices, invite: String?, openConversation: MessageNotifications.Target?, onConversationOpened: () -> Unit) {
+    val session = services.session
+    val phase by session.phase.collectAsStateWithLifecycle()
+    val live by session.live.collectAsStateWithLifecycle()
+    val current = live
+    if (phase == SessionController.Phase.ACTIVE && current != null) {
+        MainScreen(current, services, openConversation, onConversationOpened)
+    } else {
+        OnboardingScreen(
+            object : OnboardingActions {
+                override val serverUrl get() = session.serverUrl
+                override suspend fun register(serverUrl: String, invite: String, displayName: String, password: String) =
+                    session.register(serverUrl, invite, displayName, password, services.deviceName)
+                override suspend fun login(serverUrl: String, displayName: String, password: String) =
+                    session.login(serverUrl, displayName, password, services.deviceName)
+            },
+            initialInvite = invite,
+        )
+    }
+}

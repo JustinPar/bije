@@ -1,0 +1,31 @@
+{
+  "events": [],
+  "snapshot": {
+    "users": [
+      {"id":"00000000-0000-4000-8000-000000000001","display_name":"ia","avatar_media_id":null,"kind":"bot","bubble_color":null,"text_color":null,"font":null,"deleted":false},
+      {"id":"8a1f7c2e-3b4d-4e5f-9a6b-7c8d9e0f1a2b","display_name":"Léa","avatar_media_id":null,"kind":"human","bubble_color":"#1E3A5F","text_color":"#FFFFFF","font":"rounded","deleted":false},
+      {"id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","display_name":"Tom","avatar_media_id":"6f5e4d3c-2b1a-4f0e-9d8c-7b6a5f4e3d2c","kind":"human","bubble_color":null,"text_color":null,"font":null,"deleted":false}
+    ],
+    "conversations": [
+      {"id":"c0000000-0000-4000-8000-00000000000a","kind":"group","title":"Famille","avatar_media_id":null,"avatar_emoji":"👨‍👩‍👧","last_seq":2,"created_at":"2026-09-28T10:00:00.000001Z","quick_reactions":["👍","🎉"],"king_user_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","description":null,"ai_instructions":null,"owner_user_id":"8a1f7c2e-3b4d-4e5f-9a6b-7c8d9e0f1a2b","new_member_role":"admin","visibility":"private","ai_memory_enabled":false,"agents_blocked":false,"bijou_id":null},
+      {"id":"c0000000-0000-4000-8000-00000000000b","kind":"direct","title":null,"avatar_media_id":null,"avatar_emoji":null,"last_seq":1,"created_at":"2026-09-29T10:00:00Z","quick_reactions":null,"king_user_id":null,"description":null,"ai_instructions":null,"owner_user_id":null,"new_member_role":null,"visibility":"private","ai_memory_enabled":false,"agents_blocked":false,"bijou_id":null}
+    ],
+    "members": [
+      {"conversation_id":"c0000000-0000-4000-8000-00000000000a","user_id":"8a1f7c2e-3b4d-4e5f-9a6b-7c8d9e0f1a2b","role":"admin","joined_at":"2026-09-28T10:00:00.000001Z","last_read_seq":1,"muted_until":null,"marked_unread":false,"agents_blocked":false,"nickname":"Le Baron","title":"Mec incroyable"},
+      {"conversation_id":"c0000000-0000-4000-8000-00000000000a","user_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","role":"member","joined_at":"2026-09-28T10:00:00.000001Z","last_read_seq":2,"muted_until":"2026-10-01T10:00:00Z","marked_unread":false,"agents_blocked":false,"nickname":null,"title":null},
+      {"conversation_id":"c0000000-0000-4000-8000-00000000000a","user_id":"00000000-0000-4000-8000-000000000001","role":"member","joined_at":"2026-09-28T10:00:00.000001Z","last_read_seq":0,"muted_until":null,"marked_unread":false,"agents_blocked":false,"nickname":null,"title":null},
+      {"conversation_id":"c0000000-0000-4000-8000-00000000000b","user_id":"8a1f7c2e-3b4d-4e5f-9a6b-7c8d9e0f1a2b","role":"member","joined_at":"2026-09-29T10:00:00Z","last_read_seq":1,"muted_until":null,"marked_unread":false,"agents_blocked":false,"nickname":null,"title":null},
+      {"conversation_id":"c0000000-0000-4000-8000-00000000000b","user_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","role":"member","joined_at":"2026-09-29T10:00:00Z","last_read_seq":0,"muted_until":null,"marked_unread":false,"agents_blocked":false,"nickname":null,"title":null}
+    ],
+    "messages": [
+      {"id":"a0000000-0000-4000-8000-000000000001","conversation_id":"c0000000-0000-4000-8000-00000000000a","seq":1,"author_id":"8a1f7c2e-3b4d-4e5f-9a6b-7c8d9e0f1a2b","kind":"text","body":"Qui vient samedi ?","media_id":null,"reply_to_id":null,"client_id":"3f2e1d0c-9b8a-4765-8432-10fedcba9876","created_at":"2026-09-28T10:01:00.123Z","edited_at":null,"deleted_at":null,"voice":null,"link_preview":null,"file":null,"image":null,"video":null,"via_agent":false,"remind_at":null,"translation":null,"poll":null,"bijou":null},
+      {"id":"a0000000-0000-4000-8000-000000000002","conversation_id":"c0000000-0000-4000-8000-00000000000a","seq":2,"author_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","kind":"image","body":"","media_id":"7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d","reply_to_id":"a0000000-0000-4000-8000-000000000001","client_id":"4a3b2c1d-0e9f-4876-9543-210fedcba987","created_at":"2026-09-28T10:02:00Z","edited_at":"2026-09-28T10:03:00.5Z","deleted_at":null,"voice":null,"link_preview":null,"file":null,"image":{"mime":"image/jpeg","width":2048,"height":1536,"animated":false},"video":null,"via_agent":false,"remind_at":null,"translation":null,"poll":null,"bijou":null},
+      {"id":"a0000000-0000-4000-8000-000000000003","conversation_id":"c0000000-0000-4000-8000-00000000000b","seq":1,"author_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","kind":"text","body":"","media_id":null,"reply_to_id":null,"client_id":null,"created_at":"2026-09-29T10:05:00Z","edited_at":null,"deleted_at":"2026-09-29T10:06:00Z","voice":null,"link_preview":null,"file":null,"image":null,"video":null,"via_agent":false,"remind_at":null,"translation":null,"poll":null,"bijou":null}
+    ],
+    "reactions": [
+      {"message_id":"a0000000-0000-4000-8000-000000000001","user_id":"9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c","emoji":"👍","created_at":"2026-09-28T10:04:00Z"}
+    ]
+  },
+  "cursor": 57,
+  "has_more": false
+}

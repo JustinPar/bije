@@ -1,0 +1,36 @@
+{
+  "messages": [
+    {
+      "id": "a0000000-0000-4000-8000-000000000005",
+      "conversation_id": "c0000000-0000-4000-8000-00000000000a",
+      "seq": 4,
+      "author_id": "8a1f7c2e-3b4d-4e5f-9a6b-7c8d9e0f1a2b",
+      "kind": "text",
+      "body": "Je viens !",
+      "media_id": null,
+      "reply_to_id": "a0000000-0000-4000-8000-000000000001",
+      "client_id": "6c5d4e3f-2a1b-4c9d-8e7f-6a5b4c3d2e1f",
+      "created_at": "2026-09-30T15:00:00.25Z",
+      "edited_at": null,
+      "deleted_at": null,
+      "voice": null,
+      "link_preview": null,
+      "file": null,
+      "image": null,
+      "video": null,
+      "via_agent": false,
+      "remind_at": null,
+      "translation": null,
+      "poll": null,
+      "bijou": null
+    }
+  ],
+  "reactions": [
+    {
+      "message_id": "a0000000-0000-4000-8000-000000000005",
+      "user_id": "9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c",
+      "emoji": "👍",
+      "created_at": "2026-09-28T10:04:00Z"
+    }
+  ]
+}

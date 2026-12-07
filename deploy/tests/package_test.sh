@@ -1,0 +1,31 @@
+# shellcheck shell=bash # sourced by run.sh
+# Tests of deploy/package.sh on a fake dist directory (no build).
+PD="$TMP/dist"
+mkdir -p "$PD" "$TMP/x"
+printf '#!/bin/sh\necho 0123456789ab\n' > "$PD/server"
+chmod +x "$PD/server"
+echo 0123456789ab > "$PD/BUILD_ID"
+echo "build_id=0123456789ab" > "$PD/build-info.txt"
+mkdir -p "$PD/web/assets"
+echo '<!doctype html><title>Bije</title>' > "$PD/web/index.html"
+echo 'console.log(1)' > "$PD/web/assets/app-abc.js"
+
+check "package : archive créée" env DIST="$PD" "$DEPLOY_DIR/package.sh"
+A="$PD/bije-server-0123456789ab.tar.gz"
+check "package : archive présente" test -f "$A"
+check "package : somme présente" test -f "$A.sha256"
+check "package : somme valide" sh -c "cd '$PD' && shasum -a 256 -c --status bije-server-0123456789ab.tar.gz.sha256"
+check "package : somme au nom de fichier seul" grep -q '  bije-server-0123456789ab.tar.gz$' "$A.sha256"
+tar -xzf "$A" -C "$TMP/x"
+for f in server BUILD_ID build-info.txt release.sh autodeploy.sh lib.sh; do
+  check "package : $f dans l'archive" test -f "$TMP/x/$f"
+done
+check "package : server exécutable" test -x "$TMP/x/server"
+check "package : site web dans l'archive" test -f "$TMP/x/web/index.html"
+check "package : fichiers du site dans l'archive" test -f "$TMP/x/web/assets/app-abc.js"
+check "package : autodeploy.sh exécutable" test -x "$TMP/x/autodeploy.sh"
+check "package : pas de fichier ._ (métadonnées macOS)" test -z "$(find "$TMP/x" -name '._*')"
+echo 0123456789ab-dirty > "$PD/BUILD_ID"
+check_fails "package : refuse un build -dirty" env DIST="$PD" "$DEPLOY_DIR/package.sh"
+: > "$PD/BUILD_ID"
+check_fails "package : refuse un BUILD_ID vide" env DIST="$PD" "$DEPLOY_DIR/package.sh"

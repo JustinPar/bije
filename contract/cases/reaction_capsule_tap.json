@@ -1,0 +1,50 @@
+[
+  {
+    "name": "someone else's reaction: a tap puts the same one on for me",
+    "message": { "kind": "text", "status": "sent", "deleted": false },
+    "capsule": { "emoji": "👍", "mine": false },
+    "expect": { "removes": false }
+  },
+  {
+    "name": "a reaction I share: a tap takes mine off",
+    "message": { "kind": "text", "status": "sent", "deleted": false },
+    "capsule": { "emoji": "👍", "mine": true },
+    "expect": { "removes": true }
+  },
+  {
+    "name": "a photo: same as a text",
+    "message": { "kind": "image", "status": "sent", "deleted": false },
+    "capsule": { "emoji": "❤️", "mine": false },
+    "expect": { "removes": false }
+  },
+  {
+    "name": "a deleted message takes no reaction: the tap opens the list",
+    "message": { "kind": "text", "status": "sent", "deleted": true },
+    "capsule": { "emoji": "👍", "mine": false },
+    "expect": null
+  },
+  {
+    "name": "a deleted message, my own reaction: the list too (it removes mine there)",
+    "message": { "kind": "text", "status": "sent", "deleted": true },
+    "capsule": { "emoji": "👍", "mine": true },
+    "expect": null
+  },
+  {
+    "name": "a system line takes no reaction: the list",
+    "message": { "kind": "system", "status": "sent", "deleted": false },
+    "capsule": { "emoji": "👍", "mine": false },
+    "expect": null
+  },
+  {
+    "name": "a send still pending: the list",
+    "message": { "kind": "text", "status": "pending", "deleted": false },
+    "capsule": { "emoji": "👍", "mine": false },
+    "expect": null
+  },
+  {
+    "name": "a failed send: the list",
+    "message": { "kind": "text", "status": "failed", "deleted": false },
+    "capsule": { "emoji": "👍", "mine": false },
+    "expect": null
+  }
+]

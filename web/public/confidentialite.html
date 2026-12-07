@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/bije-logo.svg">
+<title>Bije · Confidentialité</title>
+<style>
+  :root { --text: #1d1d1f; --muted: #6e6e73; --bg: #ffffff; --link: #0a66c2; }
+  @media (prefers-color-scheme: dark) { :root { --text: #f5f5f7; --muted: #a1a1a6; --bg: #121212; --link: #6cb4ff; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.8rem; margin: 0 0 4px; }
+  h2 { font-size: 1.2rem; margin-top: 2em; }
+  .muted { color: var(--muted); }
+  a { color: var(--link); }
+  img { width: 56px; height: 56px; }
+</style>
+</head>
+<body>
+<main>
+<img src="/bije-logo.svg" alt="">
+<h1>Politique de confidentialité de Bije</h1>
+<p class="muted">Dernière mise à jour : 14 octobre 2026</p>
+
+<p>Bije est une messagerie privée, sur invitation, pour un cercle de famille et d'amis. Elle est gérée à titre
+personnel et non commercial par Justin Pariente, responsable du traitement. Contact : <a href="mailto:bije@pariente.org">bije@pariente.org</a>.</p>
+
+<p>En bref : Bije ne contient ni publicité, ni pistage, ni outil de mesure d'audience. Tes données ne sont ni
+vendues, ni utilisées à d'autres fins que de faire fonctionner la messagerie.</p>
+
+<h2>Données traitées</h2>
+<ul>
+  <li><strong>Compte</strong> : ton nom, ton mot de passe (conservé uniquement sous forme chiffrée irréversible, Argon2), ta photo de profil.</li>
+  <li><strong>Contenu</strong> : tes messages, photos, réactions, réponses, le style de tes bulles, tes réactions rapides, et ta position de lecture dans chaque conversation.</li>
+  <li><strong>Appareils</strong> : le nom de chaque appareil connecté, sa date de dernière connexion, un jeton de session et, si tu acceptes les notifications, le jeton de notification fourni par Apple. Un agent IA que tu connectes (voir plus bas) compte comme un appareil.</li>
+  <li><strong>Technique</strong> : ton adresse IP est utilisée, en mémoire seulement, pour limiter les tentatives de connexion abusives. L'hébergeur peut la conserver dans ses journaux techniques.</li>
+  <li><strong>Sur ton appareil</strong> : l'app garde une copie de tes conversations pour fonctionner hors ligne. Elle est effacée quand tu te déconnectes ou supprimes l'app.</li>
+</ul>
+<p>L'appareil photo et la photothèque ne servent qu'à envoyer les photos que tu choisis.</p>
+
+<h2>L'IA de Bije</h2>
+<p>Quand quelqu'un écrit <code>@ia</code> dans un groupe, jusqu'aux 40 derniers messages de la conversation sont envoyés
+au modèle d'IA pour qu'il réponde. Quand tu demandes un résumé, les messages non lus de la conversation lui sont
+envoyés. Le modèle tourne sur un ordinateur personnel de l'administrateur, joint par une connexion chiffrée : l'IA de
+Bije ne transmet aucun message à un fournisseur d'IA tiers. Les demandes et les réponses de l'IA sont conservées dans
+un journal sur le serveur, pour corriger les erreurs.</p>
+
+<h2>Les agents IA que tu connectes toi-même</h2>
+<p>Tu peux brancher ton propre assistant (Claude, ChatGPT, Cursor…) sur ton compte, en ajoutant l'adresse
+<code>https://bije.pariente.org/mcp</code> dans cet assistant. Rien ne se fait sans toi : une page de Bije te demande
+ton nom et ton mot de passe, et te dit ce que l'agent pourra faire. Ce choix est le tien, et il a des conséquences :</p>
+<ul>
+  <li><strong>Ce que l'agent lit part chez son fournisseur</strong> (Anthropic, OpenAI…) : tes conversations, y compris
+  les messages des autres membres, tes non-lus et tes recherches. Ces données relèvent alors des règles de ce
+  fournisseur, pas de celles de Bije.</li>
+  <li>Si tu lui permets d'écrire, <strong>ses messages paraissent sous ton nom</strong>, avec la mention « via l'IA de … »
+  pour que les autres sachent qu'un agent les a écrits, et en nombre limité (3 par heure dans une conversation, 20 par jour). Il peut aussi
+  réagir et marquer tes conversations comme lues. Il ne peut ni modifier ni supprimer de message, ni gérer les groupes.</li>
+  <li>L'agent apparaît dans Réglages → Appareils connectés, sous le nom « Agent IA · … » : le déconnecter coupe son accès
+  immédiatement.</li>
+  <li>Réciproquement, <strong>l'agent d'un autre membre peut lire ce que tu écris dans vos conversations communes</strong> et
+  le transmettre à son fournisseur, sauf dans celles qui bloquent les agents IA externes (réglage d'un admin, ou de l'un
+  de vous deux dans une conversation à deux). Bije ne te prévient pas quand un membre a connecté un agent.</li>
+</ul>
+
+<h2>La mémoire de l'IA</h2>
+<p>La « mémoire de l'IA » est désactivée par défaut, dans chaque groupe. Seul un admin du groupe peut l'activer (ou la
+désactiver), et tous les membres voient dans la conversation qu'il l'a fait. Une fois activée, l'IA lit les messages du groupe (et, si l'admin
+le demande, jusqu'aux 2 000 derniers messages déjà échangés) et retient en quelques lignes ce qui compte : faits et goûts
+des membres, sujets en cours, ambiance du groupe. Elle a pour consigne de ne jamais noter la santé, les opinions politiques
+ou religieuses d'une personne, l'orientation sexuelle, des coordonnées, des mots de passe ou des codes. Tous les membres
+du groupe voient ce qu'elle retient, dans les infos du groupe ; personne ne peut le modifier à la main. La mémoire est
+stockée sur le serveur, comme les messages, et n'est envoyée qu'au modèle d'IA de Bije, jamais à un service tiers.</p>
+<p>Pour lui faire oublier quelque chose, écris-lui dans le groupe, par exemple « @ia oublie que je pars au Japon » : un
+souvenir sur une personne ne s'oublie qu'à la demande de cette personne ou d'un admin. L'oubli est définitif, et l'IA ne
+réapprend pas ce souvenir en relisant les mêmes messages : quand l'IA traite ta demande d'oubli, ta demande et sa réponse ne sont plus lues par la mémoire (si l'IA ne répond pas, par exemple quand la limite de réponses de l'IA du groupe est atteinte, rien n'est oublié et ta demande n'est pas écartée).
+L'IA te répond dans la conversation (par exemple « C'est oublié : ton voyage au Japon ») ; cette réponse reste visible
+dans le groupe comme un message. Le journal technique n'en garde pas le texte au moment où elle est écrite et la mémoire ne la lit pas, mais, comme tout message du groupe, elle peut figurer dans l'historique envoyé à l'IA pour une mention ou un résumé ultérieur, que le journal technique conserve. Quand un message
+est supprimé, les souvenirs qui en venaient sont effacés ou réécrits sans lui. Sont aussi effacés automatiquement : les
+souvenirs sur un membre qui quitte le groupe ou supprime son compte, et toute la mémoire du groupe quand un admin la
+désactive. Le journal technique de l'IA ne contient ni le texte des mises à jour de la mémoire, ni la mémoire elle-même,
+et il ne garde pas le texte de la ligne oubliée au moment de l'oubli.</p>
+
+<h2>La recherche de GIF</h2>
+<p>La recherche de GIF passe par Klipy, un service tiers. Le serveur de Bije l'interroge à ta place : Klipy reçoit le
+texte que tu cherches et l'adresse du serveur de Bije, jamais ton nom, ton compte, ton appareil, ton adresse IP ni la
+conversation. Les aperçus sont lus par le serveur de Bije, pas par ton appareil. Quand tu envoies un GIF, le serveur en
+garde une copie, qui suit les règles des photos (visible des membres de la conversation, supprimée avec le message ou
+le compte), et signale à Klipy que ce GIF a été envoyé, avec le texte de la recherche, sans rien sur toi.</p>
+<p>La recherche n'applique aucun filtre de contenu : elle peut montrer des GIF choquants ou réservés aux adultes. Le
+texte des recherches n'est ni écrit sur disque ni journalisé par Bije ; il reste au plus une heure en mémoire (cache).</p>
+
+<h2>Où sont les données</h2>
+<ul>
+  <li>Le serveur et la base de données sont hébergés par alwaysdata, en France.</li>
+  <li>Les notifications passent par le service de notifications d'Apple (APNs). Elles contiennent le nom de l'expéditeur, le nom de la conversation et un aperçu du message.</li>
+  <li>Les échanges entre l'app et le serveur sont chiffrés (HTTPS).</li>
+</ul>
+
+<h2>Durée de conservation</h2>
+<p>Les données sont conservées tant que ton compte existe. Un message supprimé n'est plus visible de personne : son
+texte est effacé et sa photo n'est plus accessible. Les copies déjà envoyées à l'IA restent dans son journal. Un
+appareil déconnecté perd sa session et son jeton de notification.</p>
+
+<h2>Supprimer ton compte</h2>
+<p>Dans l'app ou sur le site, Réglages → « Supprimer mon compte », avec ton mot de passe. La suppression est
+immédiate et définitive :</p>
+<ul>
+  <li>ton nom, ton mot de passe, ta photo de profil, le style de tes bulles et tes réactions rapides sont effacés ;</li>
+  <li>tous tes appareils sont déconnectés et leurs jetons de notification effacés, agents IA compris ;</li>
+  <li>tu quittes tous tes groupes ;</li>
+  <li>ce que la mémoire de l'IA retenait sur toi dans tes groupes est effacé ;</li>
+  <li>tes demandes à l'IA et ses réponses sont effacées de son journal ;</li>
+  <li>les messages que tu as déjà envoyés restent visibles des autres membres, sous le nom « Compte supprimé », comme dans les autres messageries.</li>
+</ul>
+
+<h2>Tes droits</h2>
+<p>Conformément au RGPD, tu peux demander l'accès à tes données, leur rectification ou leur effacement, y compris
+celui des messages que tu as envoyés, en écrivant à <a href="mailto:bije@pariente.org">bije@pariente.org</a>. Tu peux aussi
+adresser une réclamation à la CNIL (<a href="https://www.cnil.fr">cnil.fr</a>).</p>
+
+<h2>Contenus et comportements interdits</h2>
+<p>Bije n'accepte aucun contenu illégal, haineux, violent, à caractère sexuel impliquant des mineurs, ni aucun
+harcèlement. Un contenu ou un compte signalé est examiné sous 24 heures et peut être supprimé, et son auteur exclu.</p>
+
+<h2>Mineurs</h2>
+<p>Bije ne s'adresse pas aux enfants de moins de 13 ans.</p>
+
+<p class="muted">Aide : <a href="/support.html">page d'assistance</a>.</p>
+</main>
+</body>
+</html>

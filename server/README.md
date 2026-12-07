@@ -1,0 +1,270 @@
+# Bije (bijsender) — serveur
+
+## Lancer en local
+
+    cp .env.example .env
+    createdb bijsender
+    cargo run
+
+Les migrations s'appliquent au démarrage. Le serveur écoute sur `BIND_ADDR` (127.0.0.1:8080 par défaut).
+
+## Site web
+
+Le serveur sert aussi le client web (`web/dist`, construit par `npm run build` dans `web/`) : variable
+`WEB_DIR`, ou par défaut un dossier `web/` à côté de l'exécutable (c'est là que le paquet de mise en ligne
+le place). Sans ce dossier, pas de site, l'API répond comme avant. Les routes de l'API restent prioritaires ;
+une navigation de navigateur (`Accept: text/html`) vers une autre adresse reçoit `index.html`.
+
+Le site envoie les en-têtes de sécurité de `web::SECURITY_HEADERS` (#312) : CSP, `Referrer-Policy: no-referrer`,
+`X-Content-Type-Options: nosniff`, `Permissions-Policy` (micro seulement, pour les messages vocaux) et HSTS (le
+proxy d'alwaysdata force le HTTPS sans l'envoyer). Toutes les réponses, API comprise, portent `nosniff`.
+
+## Documentation de l'API
+
+`GET /openapi.json` : la description OpenAPI 3.1 de toute l'API, générée depuis le code par utoipa, avec
+`PUBLIC_URL` comme adresse et les exemples de `contract/fixtures/` intégrés ; lisible par n'importe quel site
+(`Access-Control-Allow-Origin: *`), pour un outil comme Swagger Editor, Scalar, Postman ou un générateur de client.
+`GET /docs/api` : la même description en page web, rendue par le serveur (`src/openapi/render.rs`), sans
+JavaScript ni ressource extérieure (CSP `default-src 'none'`). Les deux sont publics.
+
+Une route s'ajoute avec `#[utoipa::path(...)]` sur son handler (résumé, description, tag, réponses, sécurité ; les
+paramètres de chemin et le corps sont lus dans ses extracteurs, un `Query<T>` se déclare dans `params(T)`) et
+`.routes(routes!(handler))` dans `app.rs` : une route ajoutée avec `.route(…)` ne serait pas décrite, un test
+l'interdit. Les structures envoyées ou reçues dérivent `utoipa::ToSchema` ; dans une réponse, un champ `Option`
+toujours envoyé porte `#[schema(required = true)]`, et un champ `Option` omis quand il vaut `None`
+(`skip_serializing_if`) porte `#[schema(nullable = false)]` : il n'est jamais `null`, un test l'impose. Les textes de
+la description sont en anglais, comme le code. Ensuite : `UPDATE_OPENAPI=1 cargo test --lib openapi` régénère
+`contract/openapi.json`, puis `npm run api:types` dans `web/` les types du web. Les tests qui la gardent juste, et
+ceux des clients : `contract/README.md`.
+
+## Créer une invitation
+
+    cargo run -- invite 5 14     # 5 inscriptions, valable 14 jours
+
+Affiche le lien `PUBLIC_URL/invite/<code>`.
+
+## Derrière un proxy
+
+La limitation de `/auth/register` et `/auth/login` (10 essais, puis 1 toutes les 6 s) se fait par
+adresse client. Le proxy alwaysdata se connecte toujours depuis 127.0.0.1 et AJOUTE l'adresse réelle
+du client à la fin de `X-Forwarded-For` (`<valeur envoyée par le client>, <client réel>`) ; il ne
+pose pas `X-Real-IP`, qui est ignoré. Seule la dernière entrée de `X-Forwarded-For` est retenue
+(plusieurs lignes d'en-tête comptent comme une seule liste), et seulement si la connexion TCP vient
+du proxy local (127.0.0.0/8 ou ::1) ; sinon tous les en-têtes sont ignorés et l'adresse TCP sert de
+clé. Une dernière entrée illisible retombe sur l'adresse TCP. Les adresses IPv6 sont regroupées par /64.
+Chaque 429 de ces routes journalise sa clé au niveau info (`rate_limited key=<ip>`) : `deploy/verify.sh`
+s'en sert pour prouver en direct que la clé est bien le client et pas 127.0.0.1.
+
+## Migrations
+
+`db::migrate` tolère les migrations déjà appliquées par une release plus récente (`set_ignore_missing`),
+pour que le retour arrière redémarre. Règle : migrations additives uniquement, pas de DROP/RENAME dans
+la même release (voir `deploy/README.md`).
+
+## Santé et version
+
+- `GET /health` : base, IA, `version` (identifiant de build, `dev` en local) et `started_at`
+  (démarrage du processus). 503 si la base ne répond pas ; l'IA en panne donne `degraded`, pas une erreur.
+  Il interroge Ollama (2 s de délai) : un health check doit attendre au moins 3 s.
+- `GET /health/live` : répond dès que le processus sert, sans toucher la base ni l'IA
+  (commande de monitoring du Service alwaysdata).
+- `server version` : affiche l'identifiant de build, sans `.env` ni base.
+- Toutes les réponses JSON portent `Cache-Control: no-store` ; les médias gardent leur cache long `immutable`.
+
+## Arrêt
+
+SIGTERM, SIGHUP (envoyé par alwaysdata au redémarrage d'un Service) et SIGINT arrêtent proprement :
+plus de nouvelles connexions, les requêtes en cours et les tâches de fond (réponses `@ia`, push) se
+terminent pendant au plus `SHUTDOWN_GRACE_SECS` secondes (30 par défaut), puis le processus sort avec
+le code 0. Les WebSockets sont coupés ; les clients se reconnectent.
+
+## Tests
+
+    cargo test
+    cargo clippy --all-targets -- -D warnings
+
+Chaque test d'intégration crée une base `bijsender_test_*` sur `TEST_DATABASE_URL`
+(par défaut `postgres://localhost/postgres`). Nettoyage : `./scripts/drop-test-dbs.sh`.
+
+## Smoke test
+
+Serveur lancé (`cargo run`), puis `./scripts/smoke.sh`. Il a besoin de `curl`, `jq` et de `cargo`
+dans le `PATH` (il crée les invitations via `cargo run -- invite`). Il se termine par `SMOKE OK`.
+
+## Stats de réactions
+
+- `GET /conversations/{id}/leaderboard` (groupes ; 403 `not_member`, 404 pour une conversation à deux) :
+  `{"since", "entries": [{"user_id", "score"}], "king_user_id"}`. Score = réactions reçues depuis la
+  création du groupe (`since`), hors réactions sur ses propres messages, messages supprimés ou `system`, et hors bot.
+- La conversation porte `king_user_id` (roi courant, `null` sinon). Recalcul après chaque réaction et
+  toutes les 15 minutes ; un nouveau roi est annoncé par une ligne `system` au plus une fois par 24 h, sans push.
+- `GET /users/me/stats?period=week|month|all` (défaut `week`, mois civil à l'heure de Paris) : reçues,
+  données, période précédente (sauf `all`), fans, coups de cœur, emojis préférés, message star, couronnes.
+
+## Groupes publics
+
+- Une conversation de groupe porte `visibility` : `private` (défaut, entrée sur ajout par un admin) ou `public`.
+  Un message direct est toujours privé. Création avec `visibility`, changement par le propriétaire (`PATCH`), annoncé par
+  une ligne `system` sans push.
+- `GET /conversations/public` : tous les groupes publics (titre, photo, description, nombre de membres humains,
+  `is_member`), pour tout utilisateur connecté. `POST /conversations/{id}/join` : y entrer, comme un ajout par un
+  admin (404 si le groupe n'est pas public). On y entre avec le `new_member_role` du groupe ; qui rejoint un groupe sans propriétaire en devient propriétaire et admin.
+- La liste dit aussi, pour chacun, s'il est nouveau pour moi (`is_new` : devenu public depuis ma dernière visite,
+  enregistrée par `PUT /conversations/public/seen`), la date du dernier message, les messages de chacune des 8
+  dernières semaines (`activity`) et leur moyenne par mois. Événement `public_groups.changed` quand un groupe devient
+  public ou privé (pour tous) ou après une visite (pour moi seul).
+- Specs : `docs/superpowers/specs/2026-10-14-public-groups-design.md`, `…/2026-10-20-public-groups-discovery-design.md`.
+
+## Bijoux
+
+Des événements avec leur propre discussion (spec `docs/superpowers/specs/2026-10-20-bijoux-design.md`, issue #228,
+migration `0027_bijoux.sql`, code dans `server/src/bijoux/`). Contrat : section « Bijoux » de l'API écrite.
+
+- **Rappels** (`reminders.rs`) : une tâche d'une minute envoie « Demain » (18 h, heure de Paris, la veille, aux
+  invités sans réponse) et « Dans 2 h » (aux « Je participe » et « Peut-être »). Pas de rappel si le Bijou a été
+  créé trop tard ; un rappel hors de sa fenêtre est marqué fait sans être envoyé ; déplacer le Bijou les réarme.
+  L'heure de Paris (heure d'été de l'UE) est calculée à la main, sans crate de fuseaux.
+- **Détection** (`detect.rs`, `suggestions.rs`) : après un message texte, un filtre sans IA repère une réponse
+  courte positive (« chaud », « moi », ☝…) à une proposition, ou une réaction positive (👍, ❤️…) posée sur elle
+  depuis une app (`messages::toggle_reaction`, pas par un agent) ; l'IA (`AI_PROVIDER`, priorité basse) lit alors les 20
+  derniers messages et, si c'est une sortie, l'auteur de la proposition (lui seul) reçoit une suggestion. Sans IA,
+  aucune suggestion. Un candidat que l'IA n'a pas pu lire est réessayé chaque minute pendant 30 minutes. Cas de
+  test : `contract/cases/bijou_detection.json`.
+- **Agenda** (`feed.rs`) : `GET /agenda/{jeton}.ics` sert un fichier iCalendar écrit à la main (pas de crate), sans
+  connexion ; le jeton (64 caractères hexadécimaux, stocké en clair dans `users.calendar_feed_token`) se lit avec
+  `GET /me/calendar-feed` et se change avec `POST /me/calendar-feed/reset`. Exemple : `contract/fixtures/bijou_feed.ics`.
+- **Bannière** : `POST /media` avec `purpose=banner` (1600 px au plus, vignette carrée de 200 px).
+
+## IA
+
+`AI_PROVIDER=none` : messagerie complète, l'IA répond « indisponible » (résumé : 503).
+
+`AI_PROVIDER=ollama` : Ollama via `/api/chat`. Réglages :
+
+- `AI_URL` (défaut `http://localhost:11434`) : l'Ollama à joindre. En production, c'est la porte filtrante de tourllm (`http://100.64.0.10:11435`), jointe via Tailscale.
+- `AI_PROXY` (vide par défaut) : proxy HTTP utilisé **seulement** par le client Ollama. En production,
+  `http://127.0.0.1:8301`, le proxy du Service Tailscale. Les variables `HTTP_PROXY` / `ALL_PROXY` de
+  l'environnement sont ignorées ; APNs ne passe jamais par un proxy.
+- `AI_TOKEN` (vide par défaut) : secret de la porte devant Ollama (`deploy/home/`), envoyé en
+  `Authorization: Bearer`. En production, `AI_URL` vise la porte (port 11435) et ce secret est
+  obligatoire ; sans lui, rien n'est envoyé (Ollama local en direct). Il n'apparaît jamais dans les logs.
+- `AI_MODEL` (défaut `llama3.1:8b`, `gemma4:31b` en production) : le modèle doit être déjà présent côté Ollama.
+- `AI_NUM_CTX` (défaut 16384) : taille de contexte en tokens. Le défaut d'Ollama (4096) tronque les prompts longs sans prévenir.
+  Avec la mémoire de l'IA, 32 768 est recommandé : les 40 derniers messages tiennent à côté d'une mémoire pleine, et un
+  bloc de mise à jour porte au plus 24 000 caractères de messages (moins si le contexte est plus petit). Mesuré le 2026-10-15 sur la 4090 :
+  gemma4:31b occupe 23,8 Go à 32 768, 100 % sur le GPU. À vérifier de nouveau si le modèle change.
+- `AI_TIMEOUT_SECS` (défaut 120) : à augmenter pour un gros modèle sur une machine lente.
+- `AI_CONCURRENCY` (défaut 1) : nombre de requêtes IA simultanées.
+- `AI_QUEUE_TIMEOUT_SECS` (défaut 60) : attente maximale d'une place quand `AI_CONCURRENCY` requêtes tournent déjà.
+  Au-delà, une mention reçoit « Trop de demandes en même temps, réessaie plus tard. » et un résumé une erreur 504 `ai_timeout`.
+- « Demander à l'IA » (`POST /search/ask`) fait deux appels, chacun jusqu'à `AI_QUEUE_TIMEOUT_SECS` + `AI_TIMEOUT_SECS`
+  (360 s au pire avec les défauts), et les apps attendent la réponse 400 s. Relever ces deux variables au-delà de
+  2 × (60 + 120) s fera abandonner les apps avant que le serveur réponde : relever aussi le délai des clients.
+
+Le provider envoie `think: false` (pas de raisonnement, réponse seule) et `keep_alive: "30m"`
+(le modèle reste chargé en mémoire entre deux requêtes).
+
+## Messages vocaux
+
+Spec : `docs/superpowers/specs/2026-10-12-voice-messages-design.md` (#14).
+
+- `POST /media` avec `purpose=voice` : `.m4a` (AAC), 5 Mio et 5:05 au plus, stocké tel quel.
+- Transcription par une tâche de fond (`src/transcription/worker.rs`) qui appelle `whisper-server`
+  sur la tour par la porte Ollama : `WHISPER_URL` (ex. `http://<ip-tailscale>:11435/whisper/inference`),
+  même `AI_PROXY` et `AI_TOKEN`. Sans `WHISPER_URL`, les vocaux marchent sans transcription (`/health`
+  répond `"transcription": "off"`).
+- `WHISPER_TIMEOUT_SECS` (défaut 300) : environ 25 s par minute de vocal sur la tour.
+- `VOICE_AUDIO_RETENTION_DAYS` : vide ou 0 (défaut), les fichiers audio sont gardés ; sinon la tâche
+  quotidienne efface ceux des vocaux plus anciens (transcription et résumé gardés, `GET /media/{id}` → 410).
+- Médias orphelins (#147) : la tâche quotidienne efface ceux qu'aucun message, profil, groupe ou aperçu de lien
+  n'utilise, créés il y a plus de 24 h, puis journalise la taille de `media/` (aussi dans `/health`, `media_bytes`).
+- Alerte disque (#187) : `server alert-group <nom du groupe>` choisit le groupe (sans argument : le groupe
+  actuel ; `off` : plus d'alerte ; un id si plusieurs groupes portent ce nom). Au-dessus de `DISK_ALERT_GB`
+  (défaut 12, 0 : pas d'alerte) pour `DISK_ALERT_DIR` (défaut `$HOME`) plus la base (alwaysdata compte les deux), l'IA écrit dans ce groupe (notification
+  push comme pour tout message), puis une fois par semaine tant que l'espace reste au-dessus.
+- Fixture de test : `tests/fixtures/voice-2s.m4a` (et sa version fragmentée), générée par `say`,
+  `afconvert -f m4af -d aac@44100 -b 48000 -c 1` et `ffmpeg -movflags frag_keyframe+empty_moov`.
+
+## Aperçu des liens
+
+Sous un message qui contient un lien, le serveur ajoute une carte (image, site, titre, description) lue
+dans les balises OpenGraph de la page (#121). La page est récupérée en arrière-plan, avec un client protégé
+contre le SSRF : adresses IP publiques seulement (vérifiées après la résolution DNS et à chaque
+redirection ; 6to4, Teredo et NAT64 local refusés), ports 80 et 443, 3 redirections, 5 s, HTML lu
+jusqu'à `</head>` (2 Mio au plus), 5 Mio d'image (4096 px de côté, 64 Mio décodés au plus), 4 récupérations
+simultanées. Cache par URL dans `link_previews` : 7 jours, 1 heure après un échec. Un échec ne remplace
+jamais une carte déjà obtenue (elle reste, nouvel essai dans 1 heure) ; une image remplacée est supprimée.
+
+Charge bornée (constantes de `server/src/link_preview/mod.rs`) : au plus 32 récupérations en cours ou en
+attente sur tout le serveur (`MAX_PENDING_FETCHES`) et 20 nouvelles récupérations (URL absente du cache)
+par auteur et par minute (`FETCHES_PER_AUTHOR_PER_MINUTE`, en mémoire). Au-delà, le message n'a pas de
+carte, sans file d'attente.
+
+- `LINK_PREVIEWS_ENABLED` (défaut `true`) : `false` coupe la fonction (aucune requête sortante).
+- Les tests lèvent le filtre d'IP et de port (`link_previews_allow_private`, réglé seulement dans
+  `Config::for_tests`, #302) pour viser un faux site sur `127.0.0.1`. Aucune variable d'environnement.
+
+## Agents IA (MCP)
+
+Chacun peut brancher son propre agent (claude.ai, Claude Desktop, Claude Code, ChatGPT, Cursor…) sur son
+compte : le serveur est un serveur MCP distant à `{PUBLIC_URL}/mcp` (spec
+`docs/superpowers/specs/2026-10-14-mcp-agents-design.md`, contrat : section 10 de l'API).
+
+- **Brancher** : dans l'agent, ajouter l'adresse `https://bije.pariente.org/mcp` (claude.ai : Réglages →
+  Connecteurs → connecteur personnalisé ; Claude Code : `claude mcp add --transport http bije
+  https://bije.pariente.org/mcp`, puis `/mcp` pour se connecter). L'agent ouvre une page du serveur qui
+  demande le nom et le mot de passe Bije et propose l'écriture (case cochée). Ensuite, l'agent est un
+  appareil « Agent IA · … » de « Appareils connectés » : le révoquer coupe son accès.
+- **Outils** : lecture (`list_conversations`, `get_unread`, `read_messages`, `search_messages`, sans jamais
+  marquer comme lu) et écriture (`send_message`, `react`, `mark_read`), au nom de l'utilisateur. Les messages d'un agent portent `via_agent` (« via l'IA de … » dans les apps).
+  Limites pour tous les agents d'une personne, comptées en base (`agent_actions`, gardées un jour) : 3 messages
+  par heure dans une conversation, 5 conversations par heure, 20 messages par jour, 30 réactions par heure.
+  `@ia` répond à un message envoyé par un agent.
+- **Autorisation** : OAuth 2.1 intégré (PKCE S256 obligatoire, document de métadonnées du client ou
+  inscription dynamique, scopes `bije.read` et `bije.write`). Jeton d'accès `bije_at_…` d'une heure, jeton de
+  rafraîchissement qui change à chaque usage (90 jours). L'API REST refuse les jetons d'agent, `/mcp` refuse
+  ceux des apps.
+- **Protocole** : MCP `2026-07-28` (sans état) et les versions d'avant (`2025-11-25`, `2025-06-18`,
+  `2025-03-26`), réponses JSON seulement, sans SSE ni session.
+- `MCP_ENABLED` (défaut `true`) : `false` retire `/mcp`, `/oauth/*` et `/.well-known/oauth-*` (404).
+- Essayer en local : `PUBLIC_URL=http://localhost:8080 cargo run`, puis `npx @modelcontextprotocol/inspector`
+  sur `http://localhost:8080/mcp` (flux OAuth complet), ou Claude Code comme ci-dessus avec l'URL locale.
+
+## Recherche de GIF (Klipy, #13)
+
+Spec : `docs/superpowers/specs/2026-10-15-gif-design.md`. Les apps cherchent par `GET /gifs/trending` et
+`GET /gifs/search`, lisent les aperçus par `GET /gifs/preview/{id}` et envoient par `POST /media` `purpose=gif` :
+tout passe par le serveur, Klipy ne voit jamais l'utilisateur. Aucun filtre de contenu (`content_filter=off`) ;
+le serveur ne demande que du WebP (`format_filter=webp`), en français, 24 par page, sans `customer_id`.
+Le serveur ne journalise ni les textes cherchés ni les id (seulement les erreurs, sans leur URL).
+
+- `KLIPY_API_KEY` : la clé Klipy. Absente : `/gifs/*` et `purpose=gif` répondent 503 `gifs_unavailable`, le reste
+  marche. La clé de test permet 100 appels à l'API par heure (tendances, recherches, `items`, `share`) ; au-delà, 503
+  jusqu'à l'heure suivante, les pages en cache restent servies. La clé de production, gratuite et sans limite, se
+  demande sur le Partner Panel de Klipy si la clé de test ne suffit plus.
+- Les fichiers de Klipy (aperçus, GIF envoyés) ne sont lus que sur `KLIPY_FILE_HOST` (`static.klipy.com`), en HTTPS,
+  sans suivre de redirection (une redirection donne 503 `gifs_unavailable`).
+- Cache en mémoire (`server/src/gifs/cache.rs`) : tendances 10 min, recherches 1 h (texte replié en minuscules),
+  aperçus 1 h et 50 Mo. Un redémarrage le vide.
+- 60 recherches par minute et par utilisateur (`SEARCHES_PER_USER_PER_MINUTE`), 429 `rate_limited` au-delà.
+- `KLIPY_API_URL`, `KLIPY_FILE_HOST`, `KLIPY_ALLOW_PRIVATE` : **tests et e2e seulement** (un faux Klipy sur
+  `127.0.0.1`, voir `server/tests/common/klipy.rs`). Jamais en production : avec un `PUBLIC_URL` en `https`,
+  `KLIPY_ALLOW_PRIVATE=true` (comme `WEB_PUSH_ALLOW_ANY_ENDPOINT=true`) empêche le serveur de démarrer (#302).
+
+Les GIF et WebP animés envoyés par les apps (`purpose=message`) ne sont pas ré-encodés : 15 Mo (taille reçue),
+1 024 px de côté, 500 images et 400 millions de pixels au plus (`AnimatedLimits` dans `server/src/media/process.rs`).
+Le serveur retire leurs métadonnées sans toucher aux images : blocs EXIF et XMP d'un WebP, extensions de commentaire et
+d'application d'un GIF (sauf la boucle `NETSCAPE2.0` / `ANIMEXTS1.0`).
+
+## Push
+
+Sans `APNS_KEY_PATH`, les notifications sont désactivées. Variables : `APNS_KEY_PATH`, `APNS_KEY_ID`,
+`APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_SANDBOX`.
+
+- La clé `.p8` reste hors du dépôt, par exemple `~/.config/bije/AuthKey_<KEYID>.p8`.
+- `APNS_SANDBOX=true` pour une app lancée depuis Xcode, `false` pour TestFlight et l'App Store.
+  Attention : un environnement qui ne correspond pas au build fait répondre APNs `BadDeviceToken`, et le
+  serveur efface alors le token de l'appareil (log `warn` « clearing invalid apns token » avec l'id de
+  l'appareil). Sans push, pas de notification : vérifier ce réglage en premier.
+- Un appareil est considéré en ligne (donc sans push) seulement s'il a envoyé une trame WebSocket dans les
+  40 dernières secondes ; les clients envoient un `ping` toutes les 30 s.

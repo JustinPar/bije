@@ -1,0 +1,29 @@
+{
+  "messages": [
+    {
+      "id": "a0000000-0000-4000-8000-00000000000c",
+      "conversation_id": "c0000000-0000-4000-8000-00000000000a",
+      "seq": 11,
+      "author_id": "9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c",
+      "kind": "image",
+      "body": "La vue depuis le chalet",
+      "media_id": "d0000000-0000-4000-8000-00000000000c",
+      "reply_to_id": null,
+      "client_id": "1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a",
+      "created_at": "2026-09-30T16:20:00Z",
+      "edited_at": null,
+      "deleted_at": null,
+      "voice": null,
+      "link_preview": null,
+      "file": null,
+      "image": {"mime": "image/jpeg", "width": 1600, "height": 1200, "animated": false},
+      "video": null,
+      "via_agent": false,
+      "remind_at": null,
+      "translation": null,
+      "poll": null,
+      "bijou": null
+    }
+  ],
+  "next_before": null
+}

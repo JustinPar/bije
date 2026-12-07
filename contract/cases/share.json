@@ -1,0 +1,94 @@
+{
+  "initial_text": [
+    { "texts": [], "urls": ["https://exemple.fr/a"], "text": "https://exemple.fr/a" },
+    { "texts": ["Regarde ça"], "urls": ["https://exemple.fr/a"], "text": "Regarde ça\nhttps://exemple.fr/a" },
+    { "texts": ["Regarde https://exemple.fr/a"], "urls": ["https://exemple.fr/a"], "text": "Regarde https://exemple.fr/a" },
+    { "texts": ["  Bonjour \n"], "urls": [], "text": "Bonjour" },
+    { "texts": ["A", "A", " ", ""], "urls": [], "text": "A" },
+    { "texts": [], "urls": ["https://a.fr", " https://a.fr ", "", "https://b.fr"], "text": "https://a.fr\nhttps://b.fr" },
+    { "texts": ["Un", "Deux"], "urls": ["https://b.fr"], "text": "Un\nDeux\nhttps://b.fr" },
+    { "texts": [], "urls": [], "text": "" }
+  ],
+  "kinds": [
+    { "mime": "image/jpeg", "kind": "photo" },
+    { "mime": "image/png", "kind": "photo" },
+    { "mime": "IMAGE/GIF", "kind": "photo" },
+    { "mime": "image/webp", "kind": "photo" },
+    { "mime": "image/heic", "kind": "photo" },
+    { "mime": "image/heif", "kind": "photo" },
+    { "mime": "image/jpeg; charset=binary", "kind": "photo" },
+    { "mime": "image/svg+xml", "kind": "file" },
+    { "mime": "image/tiff", "kind": "file" },
+    { "mime": "video/quicktime", "kind": "video" },
+    { "mime": "video/mp4", "kind": "video" },
+    { "mime": "video/x-m4v", "kind": "video" },
+    { "mime": "Video/MP4; codecs=avc1", "kind": "video" },
+    { "mime": "video/webm", "kind": "file" },
+    { "mime": "video/x-msvideo", "kind": "file" },
+    { "mime": "application/pdf", "kind": "file" },
+    { "mime": "", "kind": "file" }
+  ],
+  "plans": [
+    { "name": "nothing", "text": "  ", "attachments": [], "messages": [] },
+    { "name": "text only", "text": " Regarde\nhttps://exemple.fr ", "attachments": [],
+      "messages": [{ "kind": "text", "body": "Regarde\nhttps://exemple.fr" }] },
+    { "name": "photo with caption", "text": "Les vacances", "attachments": [{ "name": "IMG_1.HEIC", "size": 4000000, "kind": "photo" }],
+      "messages": [{ "kind": "attachment", "index": 0, "caption": "Les vacances" }] },
+    { "name": "caption on the first only", "text": "Trois",
+      "attachments": [
+        { "name": "IMG_1.HEIC", "size": 4000000, "kind": "photo" },
+        { "name": "IMG_2.MOV", "size": 12000000, "kind": "video" },
+        { "name": "devis.pdf", "size": 1, "kind": "file" }
+      ],
+      "messages": [
+        { "kind": "attachment", "index": 0, "caption": "Trois" },
+        { "kind": "attachment", "index": 1, "caption": "" },
+        { "kind": "attachment", "index": 2, "caption": "" }
+      ] },
+    { "name": "photo of any size", "text": "", "attachments": [{ "name": "grande.jpg", "size": 60000000, "kind": "photo" }],
+      "messages": [{ "kind": "attachment", "index": 0, "caption": "" }] },
+    { "name": "a video is not limited by its size here: compressed, then checked (5 min, 100 Mo)", "text": "", "attachments": [{ "name": "IMG_3.MOV", "size": 200000000, "kind": "video" }],
+      "messages": [{ "kind": "attachment", "index": 0, "caption": "" }] },
+    { "name": "another video type is a file: 25 Mo at most", "text": "", "attachments": [{ "name": "clip.webm", "size": 25000001, "kind": "file" }],
+      "refusal": "« clip.webm » est trop gros : 25 Mo au plus." },
+    { "name": "first refused item wins", "text": "",
+      "attachments": [
+        { "name": "ok.pdf", "size": 10, "kind": "file" },
+        { "name": "notes.txt", "size": 0, "kind": "file" },
+        { "name": "IMG_0042.MOV", "size": 30000000, "kind": "video" }
+      ],
+      "refusal": "« notes.txt » est vide." },
+    { "name": "ten items", "text": "",
+      "attachments": [
+        { "name": "1.jpg", "size": 1, "kind": "photo" }, { "name": "2.jpg", "size": 1, "kind": "photo" },
+        { "name": "3.jpg", "size": 1, "kind": "photo" }, { "name": "4.jpg", "size": 1, "kind": "photo" },
+        { "name": "5.jpg", "size": 1, "kind": "photo" }, { "name": "6.jpg", "size": 1, "kind": "photo" },
+        { "name": "7.jpg", "size": 1, "kind": "photo" }, { "name": "8.jpg", "size": 1, "kind": "photo" },
+        { "name": "9.jpg", "size": 1, "kind": "photo" }, { "name": "10.jpg", "size": 1, "kind": "photo" }
+      ],
+      "messages": [
+        { "kind": "attachment", "index": 0, "caption": "" }, { "kind": "attachment", "index": 1, "caption": "" },
+        { "kind": "attachment", "index": 2, "caption": "" }, { "kind": "attachment", "index": 3, "caption": "" },
+        { "kind": "attachment", "index": 4, "caption": "" }, { "kind": "attachment", "index": 5, "caption": "" },
+        { "kind": "attachment", "index": 6, "caption": "" }, { "kind": "attachment", "index": 7, "caption": "" },
+        { "kind": "attachment", "index": 8, "caption": "" }, { "kind": "attachment", "index": 9, "caption": "" }
+      ] },
+    { "name": "eleven items", "text": "",
+      "attachments": [
+        { "name": "1.jpg", "size": 1, "kind": "photo" }, { "name": "2.jpg", "size": 1, "kind": "photo" },
+        { "name": "3.jpg", "size": 1, "kind": "photo" }, { "name": "4.jpg", "size": 1, "kind": "photo" },
+        { "name": "5.jpg", "size": 1, "kind": "photo" }, { "name": "6.jpg", "size": 1, "kind": "photo" },
+        { "name": "7.jpg", "size": 1, "kind": "photo" }, { "name": "8.jpg", "size": 1, "kind": "photo" },
+        { "name": "9.jpg", "size": 1, "kind": "photo" }, { "name": "10.jpg", "size": 1, "kind": "photo" },
+        { "name": "11.mov", "size": 99000000, "kind": "video" }
+      ],
+      "refusal": "10 photos, vidéos ou fichiers au plus." },
+    { "name": "text too long", "text_repeat": { "unit": "é", "count": 4001 }, "attachments": [],
+      "refusal": "Ce texte est trop long : 4 000 caractères au plus." },
+    { "name": "text at the limit, emoji count as one", "text_repeat": { "unit": "🙂", "count": 4000 }, "attachments": [],
+      "messages": [{ "kind": "text", "body_repeat": { "unit": "🙂", "count": 4000 } }] },
+    { "name": "caption too long", "text_repeat": { "unit": "a", "count": 4001 },
+      "attachments": [{ "name": "IMG_1.HEIC", "size": 4000000, "kind": "photo" }],
+      "refusal": "Ce texte est trop long : 4 000 caractères au plus." }
+  ]
+}

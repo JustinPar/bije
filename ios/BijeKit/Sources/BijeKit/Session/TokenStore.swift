@@ -1,0 +1,112 @@
+import Foundation
+import Security
+
+/// Where the session token lives. The app uses the Keychain; tests use memory.
+public protocol TokenStore: Sendable {
+    func token() -> String?
+    func save(_ token: String) throws
+    func clear()
+}
+
+public final class InMemoryTokenStore: TokenStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: String?
+
+    public init(_ token: String? = nil) {
+        value = token
+    }
+
+    public func token() -> String? { lock.withLock { value } }
+    public func save(_ token: String) throws { lock.withLock { value = token } }
+    public func clear() { lock.withLock { value = nil } }
+}
+
+public struct KeychainError: Error, Equatable {
+    public let status: OSStatus
+}
+
+/// Generic-password Keychain item, readable after first unlock (silent push syncs in background).
+///
+/// On the Mac the item lives in the data protection keychain (the iPhone's kind), the only one where an access group
+/// lets the share extension read the app's token. Builds made before it kept the token in the file-based login
+/// keychain: the app moves it over at its first read (#193).
+public final class KeychainTokenStore: TokenStore, @unchecked Sendable {
+    private let service: String
+    private let account = "session-token"
+    private let accessGroup: String?
+
+    /// `accessGroup`: nil for the app's default group (its own app identifier, where the app keeps the token);
+    /// the share extension names that same group (`$(AppIdentifierPrefix)com.riento.bije`) to read it.
+    public init(service: String = "com.riento.bije.session", accessGroup: String? = nil) {
+        self.service = service
+        self.accessGroup = accessGroup
+    }
+
+    private func query(legacy: Bool = false) -> [String: Any] {
+        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account]
+        #if os(macOS)
+        if legacy { return query }
+        query[kSecUseDataProtectionKeychain as String] = true
+        #endif
+        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
+        return query
+    }
+
+    public func token() -> String? {
+        if let token = read(query()) { return token }
+        #if os(macOS)
+        // The app only (the extension never owned a legacy item, and reading another's would prompt the user).
+        guard accessGroup == nil, let legacy = read(query(legacy: true)) else { return nil }
+        if (try? add(legacy, to: query())) != nil { SecItemDelete(query(legacy: true) as CFDictionary) }
+        return legacy
+        #else
+        return nil
+        #endif
+    }
+
+    public func save(_ token: String) throws {
+        do {
+            try add(token, to: query())
+        } catch let error as KeychainError {
+            #if os(macOS)
+            // A Mac build without the team's provisioning profile has no data protection keychain.
+            guard error.status == errSecMissingEntitlement else { throw error }
+            try add(token, to: query(legacy: true))
+            #else
+            throw error
+            #endif
+        }
+    }
+
+    public func clear() {
+        SecItemDelete(query() as CFDictionary)
+        #if os(macOS)
+        if accessGroup == nil { SecItemDelete(query(legacy: true) as CFDictionary) }
+        #endif
+    }
+
+    private func read(_ base: [String: Any]) -> String? {
+        var query = base
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Updates the item, else adds it.
+    private func add(_ token: String, to base: [String: Any]) throws {
+        let data = Data(token.utf8)
+        var status = SecItemUpdate(base as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var query = base
+            query[kSecValueData as String] = data
+            query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            status = SecItemAdd(query as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw KeychainError(status: status) }
+    }
+}

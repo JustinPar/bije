@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.riento.bije",
+      "sha256_cert_fingerprints": [
+        "92:06:2A:D5:FC:85:56:11:60:4A:E4:F8:BA:43:6F:BC:62:0C:30:F5:8F:4E:46:DE:22:7C:88:85:A5:08:3D:D1"
+      ]
+    }
+  }
+]

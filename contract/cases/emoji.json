@@ -1,0 +1,38 @@
+{
+  "queries": [
+    {"text": ":j", "query": "j"},
+    {"text": "salut :jo", "query": "jo"},
+    {"text": "salut:jo", "query": null},
+    {"text": "10:30", "query": null},
+    {"text": ":)", "query": null},
+    {"text": ":-)", "query": null},
+    {"text": ": ", "query": null},
+    {"text": ":", "query": null},
+    {"text": "ok :joy:", "query": null},
+    {"text": "a\n:fe", "query": "fe"},
+    {"text": "ligne :thumbs up", "query": null},
+    {"text": ":+1", "query": null},
+    {"text": ":_a", "query": null},
+    {"text": ":été", "query": "été"},
+    {"text": "super :D", "query": "D"},
+    {"text": "x :aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    {"text": "x :aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "query": null}
+  ],
+  "search": [
+    {"query": "joy", "emojis": ["😂", "😹", "🕹️"], "code": "joy"},
+    {"query": "j", "emojis": ["😂", "👹", "👺"], "code": "joy"},
+    {"query": "thumbs", "emojis": ["👍️", "👎️"], "code": "thumbsup"},
+    {"query": "t", "emojis": ["👍️", "🤔", "😫"], "code": "thumbsup"},
+    {"query": "coeur", "emojis": ["❤️", "🫀", "🩷"], "code": "heart"},
+    {"query": "cœur", "emojis": ["❤️"], "code": "heart"},
+    {"query": "COEUR", "emojis": ["❤️"], "code": "heart"},
+    {"query": "pouce", "emojis": ["👍️", "👎️"], "code": "+1"},
+    {"query": "feu", "emojis": ["🔥", "🌿"], "code": "fire"},
+    {"query": "fire", "emojis": ["🔥"], "code": "fire"},
+    {"query": "s", "emojis": ["😃", "😄", "😆"], "code": "smiley"},
+    {"query": "100", "emojis": ["💯"], "code": "100"},
+    {"query": "merci", "emojis": ["🙏"], "code": "pray"},
+    {"query": "t", "usage": {"🤔": 2, "😤": 5}, "emojis": ["😤", "🤔", "👍️"], "code": "triumph"},
+    {"query": "zzzz", "emojis": [], "code": null}
+  ]
+}

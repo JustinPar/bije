@@ -1,0 +1,35 @@
+{
+  "_doc": "Conversation avec soi-même, « Toi » (spec docs/superpowers/specs/2026-10-24-self-conversation-design.md). Replayed by the 3 clients: a conversation is « Toi » when its kind is direct and `me` is its only member (a group where `me` is alone is not). « Toi »: title « Toi », the user's own avatar, no presence nor typing line in its header; the row « Toi » (subtitle « Notes et rappels perso ») heads the people of Nouvelle conversation and posts POST /conversations {kind: direct, member_ids: [me]}.",
+  "me": "a0000000-0000-4000-8000-000000000001",
+  "title": "Toi",
+  "new_conversation_subtitle": "Notes et rappels perso",
+  "is_self": [
+    {
+      "kind": "direct",
+      "members": [
+        "a0000000-0000-4000-8000-000000000001"
+      ],
+      "is_self": true
+    },
+    {
+      "kind": "direct",
+      "members": [
+        "a0000000-0000-4000-8000-000000000001",
+        "a0000000-0000-4000-8000-000000000002"
+      ],
+      "is_self": false
+    },
+    {
+      "kind": "group",
+      "members": [
+        "a0000000-0000-4000-8000-000000000001"
+      ],
+      "is_self": false
+    },
+    {
+      "kind": "direct",
+      "members": [],
+      "is_self": false
+    }
+  ]
+}

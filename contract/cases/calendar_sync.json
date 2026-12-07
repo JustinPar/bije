@@ -1,0 +1,25 @@
+{
+  "_doc": "Bijou calendar sync (#255, spec 2026-10-21-bijou-calendar-sync-design.md). decide: what a device does with the calendar event it linked to a Bijou. link: the stored link (null: never added on this device). bijou: the Bijou in the local cache (null: gone, uninvited or 404). event_exists: the linked event is still in the calendar. Fingerprints are opaque strings compared for equality. web_banner: what the web Bijou page shows for a Bijou added from this browser.",
+  "decide": [
+    {"name": "never added", "link": null, "bijou": {"cancelled": false, "my_status": "going", "fingerprint": "a"}, "event_exists": false, "action": "none"},
+    {"name": "unchanged", "link": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": "going", "fingerprint": "a"}, "event_exists": true, "action": "none"},
+    {"name": "changed", "link": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": "going", "fingerprint": "b"}, "event_exists": true, "action": "update"},
+    {"name": "maybe keeps it", "link": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": "maybe", "fingerprint": "b"}, "event_exists": true, "action": "update"},
+    {"name": "invited, added before answering", "link": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": "invited", "fingerprint": "b"}, "event_exists": true, "action": "update"},
+    {"name": "no answer row (public Bijou)", "link": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": null, "fingerprint": "a"}, "event_exists": true, "action": "none"},
+    {"name": "declined", "link": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": "declined", "fingerprint": "a"}, "event_exists": true, "action": "delete"},
+    {"name": "cancelled", "link": {"fingerprint": "a"}, "bijou": {"cancelled": true, "my_status": "going", "fingerprint": "a"}, "event_exists": true, "action": "delete"},
+    {"name": "gone from the cache", "link": {"fingerprint": "a"}, "bijou": null, "event_exists": true, "action": "delete"},
+    {"name": "deleted by hand", "link": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": "going", "fingerprint": "b"}, "event_exists": false, "action": "forget"},
+    {"name": "deleted by hand, then cancelled", "link": {"fingerprint": "a"}, "bijou": {"cancelled": true, "my_status": "going", "fingerprint": "a"}, "event_exists": false, "action": "forget"},
+    {"name": "deleted by hand, Bijou gone", "link": {"fingerprint": "a"}, "bijou": null, "event_exists": false, "action": "forget"}
+  ],
+  "web_banner": [
+    {"name": "not added", "added": null, "bijou": {"cancelled": false, "my_status": "going", "fingerprint": "a"}, "banner": "none"},
+    {"name": "unchanged", "added": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": "going", "fingerprint": "a"}, "banner": "none"},
+    {"name": "changed", "added": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": "going", "fingerprint": "b"}, "banner": "changed"},
+    {"name": "cancelled", "added": {"fingerprint": "a"}, "bijou": {"cancelled": true, "my_status": "going", "fingerprint": "a"}, "banner": "remove"},
+    {"name": "declined", "added": {"fingerprint": "a"}, "bijou": {"cancelled": false, "my_status": "declined", "fingerprint": "b"}, "banner": "remove"},
+    {"name": "gone", "added": {"fingerprint": "a"}, "bijou": null, "banner": "remove"}
+  ]
+}

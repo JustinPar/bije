@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "440934018368",
+    "project_id": "bije-870eb",
+    "storage_bucket": "bije-870eb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:440934018368:android:0a55f08642393b9bf9dea5",
+        "android_client_info": {
+          "package_name": "com.riento.bije"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7q_mg1q67l_oU41_lm2OmkKaORMpMs1o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

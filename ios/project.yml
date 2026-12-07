@@ -1,0 +1,188 @@
+name: Bije
+options:
+  bundleIdPrefix: com.riento
+  deploymentTarget:
+    iOS: "17.0"
+    macOS: "14.0"
+  createIntermediateGroups: true
+  developmentLanguage: fr
+settings:
+  base:
+    DEVELOPMENT_TEAM: L4P667F5UD
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  BijeKit:
+    path: BijeKit
+  GRDB:
+    url: https://github.com/groue/GRDB.swift.git
+    from: "7.0.0"
+  Nuke:
+    url: https://github.com/kean/Nuke.git
+    from: "12.0.0"
+targets:
+  Bije:
+    type: application
+    # One target for the iPhone and the Mac (same bundle id: one App Store Connect record).
+    platform: auto
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: Bije
+    dependencies:
+      - package: BijeKit
+      - package: GRDB
+      - package: Nuke
+        product: Nuke
+      - package: Nuke
+        product: NukeUI
+      # « Partager » vers Bije (spec 2026-10-16-share-to-bije-design.md), in the iPhone and the Mac app (#193).
+      - target: BijeShare
+    info:
+      path: Bije/Info.plist
+      properties:
+        CFBundleDisplayName: Bije
+        CFBundleDevelopmentRegion: fr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        BijeServerURL: $(BIJE_SERVER_URL)
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.social-networking
+        UILaunchScreen: {}
+        UIBackgroundModes: [remote-notification]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSCameraUsageDescription: Bije utilise l'appareil photo pour envoyer des photos et des vidéos dans tes conversations.
+        NSMicrophoneUsageDescription: Bije utilise le micro pour enregistrer les messages vocaux et le son des vidéos que tu envoies.
+        NSCalendarsWriteOnlyAccessUsageDescription: Bije ajoute le Bijou à ton agenda.
+        # 📅 with full access: the event follows the Bijou (#255).
+        NSCalendarsFullAccessUsageDescription: Pour mettre l'événement à jour tout seul si le Bijou change.
+        NSPhotoLibraryAddUsageDescription: Bije enregistre dans Photos les photos et les vidéos de tes conversations que tu choisis d'enregistrer.
+        NSLocalNetworkUsageDescription: Bije se connecte à ton serveur sur le réseau local pendant les tests.
+        NSAppTransportSecurity:
+          # Plain HTTP to LAN addresses (e.g. a dev server on the Mac); public hosts still require HTTPS.
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            localhost:
+              NSExceptionAllowsInsecureHTTPLoads: true
+    entitlements:
+      path: Bije/Bije.entitlements
+      properties:
+        aps-environment: development
+        # Shared with BijeShare: the app leaves its conversation list there (ShareTargets). The Mac's group is in
+        # Bije-macOS.entitlements.
+        com.apple.security.application-groups: [group.com.riento.bije]
+        # A Bijou's link (`/b/<id>`) opens in the app: the server publishes /.well-known/apple-app-site-association
+        # (server/src/app_links.rs). The Associated Domains capability must be on the App ID (ios/README.md).
+        com.apple.developer.associated-domains: [applinks:bije.pariente.org]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.riento.bije
+        # The Mac app is sandboxed; its entitlements differ from the iPhone's (generated from `entitlements` above).
+        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: Bije/Bije-macOS.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Debug:
+          BIJE_SERVER_URL: http://localhost:8080
+        Release:
+          BIJE_SERVER_URL: https://bije.pariente.org
+  # The share extension: Bije in the system's share sheet, for a link, a text, photos, videos or files. It sends
+  # itself (BijeKit's ShareSender), with the app's token (Keychain group below) and the conversations the app wrote
+  # in the App Group (ShareTargets).
+  BijeShare:
+    type: app-extension
+    platform: auto
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: BijeShare
+      # Debug builds on the Mac keep the token in a file of the App Group (Mac only, compiled out elsewhere).
+      - path: Bije/App/DevFileTokenStore.swift
+    dependencies:
+      - package: BijeKit
+    info:
+      path: BijeShare/Info.plist
+      properties:
+        CFBundleDisplayName: Bije
+        CFBundleDevelopmentRegion: fr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The app keeps the token in its default Keychain group, its own app identifier: the extension reads it there.
+        BijeKeychainGroup: $(AppIdentifierPrefix)com.riento.bije
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            localhost:
+              NSExceptionAllowsInsecureHTTPLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            # A dictionary, never TRUEPREDICATE (refused by the App Store).
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 10
+              NSExtensionActivationSupportsMovieWithMaxCount: 10
+              NSExtensionActivationSupportsFileWithMaxCount: 10
+    entitlements:
+      path: BijeShare/BijeShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.riento.bije]
+        keychain-access-groups: [$(AppIdentifierPrefix)com.riento.bije]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.riento.bije.share
+        # Sandboxed on the Mac, with the team-prefixed App Group (the iPhone's entitlements are generated above).
+        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: BijeShare/BijeShare-macOS.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+  BijeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: BijeUITests
+    dependencies:
+      - target: Bije
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.riento.bije.uitests
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+  # The Mac's own UI tests (side panel, shortcuts, composer keys). Their own scheme: run them only
+  # when the Mac can be left alone, they drive its mouse and keyboard.
+  BijeMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: BijeMacUITests
+    dependencies:
+      - target: Bije
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.riento.bije.macuitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Bije
+schemes:
+  Bije:
+    build:
+      targets:
+        Bije: all
+        BijeUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - BijeUITests
+    archive:
+      config: Release
+  BijeMac:
+    build:
+      targets:
+        Bije: all
+        BijeMacUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - BijeMacUITests
