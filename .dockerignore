@@ -1,0 +1,15 @@
+# Only server/, contract/, web/, the release notes and the entrypoint go into the image: everything else stays out of the build context.
+*
+!server
+!contract
+!web
+!docs/notes-de-version.md
+!deploy/docker-entrypoint.sh
+server/target
+server/media
+server/secrets
+server/.env
+web/node_modules
+web/dist
+web/e2e/test-results
+web/playwright-report

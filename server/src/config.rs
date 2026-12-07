@@ -118,7 +118,8 @@ where
 
 /// Listen address. When alwaysdata runs the binary as a "User program" site it provides `IP`
 /// (an IPv6 address) and `PORT`: when both are set they win. Otherwise `BIND_ADDR`
-/// (an `ip:port`), default `127.0.0.1:8080`.
+/// (an `ip:port`). Otherwise `PORT` alone (Railway and most container hosts give only it): every
+/// interface, `0.0.0.0:PORT`. Default `127.0.0.1:8080`.
 pub fn resolve_bind_addr(ip: Option<&str>, port: Option<&str>, bind_addr: Option<&str>) -> anyhow::Result<SocketAddr> {
     let ip = ip.map(str::trim).filter(|s| !s.is_empty());
     let port = port.map(str::trim).filter(|s| !s.is_empty());
@@ -128,7 +129,12 @@ pub fn resolve_bind_addr(ip: Option<&str>, port: Option<&str>, bind_addr: Option
         let port: u16 = port.parse().with_context(|| format!("PORT `{port}` is not a port number"))?;
         return Ok(SocketAddr::new(ip, port));
     }
-    let raw = bind_addr.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("127.0.0.1:8080");
+    let bind_addr = bind_addr.map(str::trim).filter(|s| !s.is_empty());
+    if let (None, Some(port)) = (bind_addr, port) {
+        let port: u16 = port.parse().with_context(|| format!("PORT `{port}` is not a port number"))?;
+        return Ok(SocketAddr::from(([0, 0, 0, 0], port)));
+    }
+    let raw = bind_addr.unwrap_or("127.0.0.1:8080");
     raw.parse()
         .with_context(|| format!("BIND_ADDR `{raw}` must be ip:port, e.g. 127.0.0.1:8300 or [::]:8300"))
 }
@@ -166,8 +172,8 @@ impl Config {
             _ => None,
         };
         let (ip, port) = (env_nonempty("IP"), env_nonempty("PORT"));
-        if ip.is_some() != port.is_some() {
-            tracing::warn!("only one of IP / PORT is set: ignored, using BIND_ADDR");
+        if ip.is_some() && port.is_none() {
+            tracing::warn!("IP is set without PORT: ignored, using BIND_ADDR");
         }
         for name in removed_env_vars(|name| std::env::var_os(name).is_some()) {
             tracing::warn!("{name} is set but no longer read from the environment (tests only): ignored");
@@ -176,7 +182,7 @@ impl Config {
         let config = Self {
             database_url,
             bind_addr,
-            public_url: env_or("PUBLIC_URL", "http://localhost:8080"),
+            public_url: public_url_from_env(),
             media_dir: PathBuf::from(env_or("MEDIA_DIR", "./media")),
             web_dir: web_dir_from_env(),
             ai_provider: env_or("AI_PROVIDER", "none"),
@@ -208,7 +214,7 @@ impl Config {
             klipy_file_host: env_or("KLIPY_FILE_HOST", crate::gifs::klipy::FILE_HOST),
             klipy_allow_private: env_parse("KLIPY_ALLOW_PRIVATE", false)?,
             web_push_key_path: Some(PathBuf::from(env_or("WEB_PUSH_KEY_PATH", DEFAULT_WEB_PUSH_KEY_PATH))),
-            web_push_subject: env_nonempty("WEB_PUSH_SUBJECT").unwrap_or_else(|| env_or("PUBLIC_URL", "http://localhost:8080")),
+            web_push_subject: env_nonempty("WEB_PUSH_SUBJECT").unwrap_or_else(public_url_from_env),
             web_push_allow_any_endpoint: env_parse("WEB_PUSH_ALLOW_ANY_ENDPOINT", false)?,
         };
         config.check_test_only_switches()?;
@@ -288,6 +294,19 @@ impl Config {
 /// warning, so that a local debugging session is not misled.
 fn removed_env_vars(is_set: impl Fn(&str) -> bool) -> Vec<&'static str> {
     ["LINK_PREVIEWS_ALLOW_PRIVATE"].into_iter().filter(|name| is_set(name)).collect()
+}
+
+/// `PUBLIC_URL`; else, on Railway, `https://` + the domain it gives the service (`RAILWAY_PUBLIC_DOMAIN`), so a
+/// one-click deployment needs no address typed in; else `http://localhost:8080`.
+fn public_url_from_env() -> String {
+    public_url_from(env_nonempty("PUBLIC_URL").as_deref(), env_nonempty("RAILWAY_PUBLIC_DOMAIN").as_deref())
+}
+
+pub fn public_url_from(public_url: Option<&str>, railway_domain: Option<&str>) -> String {
+    let trimmed = |v: Option<&str>| v.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+    trimmed(public_url)
+        .or_else(|| trimmed(railway_domain).map(|domain| format!("https://{domain}")))
+        .unwrap_or_else(|| "http://localhost:8080".into())
 }
 
 /// `WEB_DIR`, else `web/` next to the executable (where the release archive puts it), if it holds
@@ -379,6 +398,22 @@ mod tests {
         // Only one of the pair: ignored, BIND_ADDR is used.
         assert_eq!(resolve_bind_addr(Some("::1"), None, Some("127.0.0.1:8300")).unwrap(), "127.0.0.1:8300".parse::<SocketAddr>().unwrap());
         assert_eq!(resolve_bind_addr(None, Some("9000"), Some("127.0.0.1:8300")).unwrap(), "127.0.0.1:8300".parse::<SocketAddr>().unwrap());
+    }
+
+    /// Railway and most container hosts give `PORT` alone: every interface, on that port.
+    #[test]
+    fn port_alone_listens_on_every_interface() {
+        assert_eq!(resolve_bind_addr(None, Some("8080"), None).unwrap(), "0.0.0.0:8080".parse::<SocketAddr>().unwrap());
+        assert_eq!(resolve_bind_addr(Some(""), Some(" 3000 "), Some("")).unwrap(), "0.0.0.0:3000".parse::<SocketAddr>().unwrap());
+        assert!(resolve_bind_addr(None, Some("http"), None).is_err());
+    }
+
+    #[test]
+    fn public_url_falls_back_to_the_railway_domain() {
+        assert_eq!(public_url_from(Some("https://bije.example.org"), Some("x.up.railway.app")), "https://bije.example.org");
+        assert_eq!(public_url_from(None, Some("bije-production.up.railway.app")), "https://bije-production.up.railway.app");
+        assert_eq!(public_url_from(Some(" "), Some(" ")), "http://localhost:8080");
+        assert_eq!(public_url_from(None, None), "http://localhost:8080");
     }
 
     #[test]

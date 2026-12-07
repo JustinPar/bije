@@ -57,6 +57,28 @@ pub async fn create_invite(db: &PgPool, created_by: Option<Uuid>, uses: i32, day
     Ok(code)
 }
 
+/// A server without any account yet (a fresh deployment) needs a first invitation, without a shell to type
+/// `server invite`: at startup, when no human account exists, the one still valid from an earlier start, else a
+/// new one (1 use, 7 days). None once someone has signed up.
+pub async fn first_invite(db: &PgPool) -> AppResult<Option<String>> {
+    let has_human: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE kind = 'human' AND deleted_at IS NULL)")
+        .fetch_one(db)
+        .await?;
+    if has_human {
+        return Ok(None);
+    }
+    let kept: Option<String> = sqlx::query_scalar(
+        "SELECT code FROM invites WHERE created_by IS NULL AND uses_left > 0 AND expires_at > now() + interval '1 day'
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .fetch_optional(db)
+    .await?;
+    match kept {
+        Some(code) => Ok(Some(code)),
+        None => create_invite(db, None, 1, 7).await.map(Some),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
