@@ -284,6 +284,7 @@ Une faille de sécurité se signale en privé : [`SECURITY.md`](SECURITY.md).
 - Serveur : [`server/README.md`](server/README.md) — configuration, limites, santé, IA, push
 - App : [`ios/README.md`](ios/README.md) — build, tests, TestFlight, Xcode Cloud
 - App Android : [`android/README.md`](android/README.md), outillage, émulateur, tests, publication de l'APK
+- Héberger son propre serveur (Railway, Docker) : [`deploy/railway.md`](deploy/railway.md)
 - Déploiement : [`deploy/README.md`](deploy/README.md) — hébergement alwaysdata, Tailscale, déploiement,
   sauvegardes et restauration, constats sur la plateforme
 - Plans d'implémentation : `docs/superpowers/plans/` (terminés : `archive/`)

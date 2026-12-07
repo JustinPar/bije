@@ -6,7 +6,10 @@
     createdb bijsender
     cargo run
 
-Les migrations s'appliquent au démarrage. Le serveur écoute sur `BIND_ADDR` (127.0.0.1:8080 par défaut).
+Les migrations s'appliquent au démarrage. Le serveur écoute sur `IP` et `PORT` quand les deux sont donnés (alwaysdata),
+sinon sur `BIND_ADDR`, sinon sur `0.0.0.0:PORT` quand seul `PORT` est donné (Railway, Docker), sinon sur
+`127.0.0.1:8080`. `PUBLIC_URL` vaut par défaut `https://` + `RAILWAY_PUBLIC_DOMAIN` sur Railway, sinon
+`http://localhost:8080`. Image Docker et Railway : [`deploy/railway.md`](../deploy/railway.md).
 
 ## Site web
 
@@ -42,6 +45,10 @@ ceux des clients : `contract/README.md`.
     cargo run -- invite 5 14     # 5 inscriptions, valable 14 jours
 
 Affiche le lien `PUBLIC_URL/invite/<code>`.
+
+Tant qu'aucun compte n'existe (un serveur neuf), le serveur écrit au démarrage une première invitation dans ses logs
+(`no account yet: open this first invitation…`, 1 inscription, 7 jours), la même à chaque redémarrage tant qu'elle n'a
+pas servi.
 
 ## Derrière un proxy
 

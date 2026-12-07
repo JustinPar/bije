@@ -50,6 +50,14 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    // A fresh server (no account yet, e.g. a one-click Railway deployment): the first invitation, in the logs.
+    if let Some(code) = bijsender::auth::first_invite(&pool).await? {
+        tracing::warn!(
+            link = %format!("{}/invite/{code}", config.public_url.trim_end_matches('/')),
+            "no account yet: open this first invitation to create one (1 use, 7 days)"
+        );
+    }
+
     // Handlers installed before binding: a restart signal is never fatal from here on.
     let signal = shutdown::signal();
     // Cancelled with the first signal: the periodic jobs (jobs.rs) start no new pass.
