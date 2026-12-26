@@ -22,6 +22,10 @@ describe('directory', () => {
   it('never offers the system account bije_app, nor to add it (#213)', () => {
     expect(addableUsers(users, 'me', new Set(['t'])).map((u) => u.id)).toEqual([BOT_USER_ID, 'v', 'a', 'l'])
   })
+  it('leaves out the people I blocked (#3)', () => {
+    expect(directory(users, 'me', 'direct', new Set(['l'])).map((u) => u.id)).toEqual(['a', 't'])
+    expect(addableUsers(users, 'me', new Set(['t']), new Set(['a'])).map((u) => u.id)).toEqual([BOT_USER_ID, 'v', 'l'])
+  })
 })
 
 describe('canCreateGroup', () => {
@@ -47,6 +51,9 @@ describe('groupTitleError', () => {
 })
 
 describe('groupActionError', () => {
+  it('an addition refused because the person blocked me (#3)', () => {
+    expect(groupActionError(new ApiError(403, 'blocked', 'x'), 'add')).toBe('Tu ne peux pas ajouter cette personne.')
+  })
   it('maps errors to French messages', () => {
     expect(groupActionError(new ApiError(0, 'network', 'x'), 'create')).toBe('Création impossible. Vérifie ta connexion internet.')
     expect(groupActionError(new ApiError(403, 'not_admin', 'x'), 'rename')).toBe('Seuls les admins du groupe peuvent le faire.')

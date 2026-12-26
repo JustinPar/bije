@@ -208,9 +208,19 @@ export class Api {
   login(display_name: string, password: string, device_name: string): Promise<WebSession> {
     return this.call('post', '/auth/web/login', { body: { display_name, password, device_name } })
   }
-  register(invite_code: string, display_name: string, password: string, device_name: string): Promise<WebSession> {
-    return this.call('post', '/auth/web/register', { body: { invite_code, display_name, password, device_name } })
+  /** `accepted_terms`: the box « J'accepte les conditions d'utilisation » was ticked (#3). */
+  register(invite_code: string, display_name: string, password: string, device_name: string, accepted_terms = true): Promise<WebSession> {
+    return this.call('post', '/auth/web/register', { body: { invite_code, display_name, password, device_name, accepted_terms } })
   }
+  /** Accepts the terms of use, once for the account (#3). 204. */
+  acceptTerms(): Promise<void> { return this.call('put', '/users/me/terms', {}) }
+  /** Reports a message to the server's operator (#3); `reason` up to 500 characters. 204; 400, 403 `not_member`, 404. */
+  reportMessage(messageId: Uuid, reason: string | null): Promise<void> {
+    return this.call('post', '/messages/{id}/report', { path: { id: messageId }, body: { reason } })
+  }
+  /** Blocks a person (#3), idempotent. 204; 400 for me or an account that is not a person. */
+  blockUser(userId: Uuid): Promise<void> { return this.call('put', '/users/{id}/block', { path: { id: userId } }) }
+  unblockUser(userId: Uuid): Promise<void> { return this.call('delete', '/users/{id}/block', { path: { id: userId } }) }
   logout(): Promise<void> { return this.call('post', '/auth/logout', {}) }
   /** Deletes my account for good (#86); 401 `invalid_credentials` on a wrong password. */
   deleteAccount(password: string): Promise<void> { return this.call('delete', '/users/me', { body: { password } }, { checksPassword: true }) }

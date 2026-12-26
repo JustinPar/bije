@@ -24,6 +24,8 @@ export interface MenuActions {
   translate: boolean
   /** « Masquer la traduction »: the message is translated for me. */
   hideTranslation: boolean
+  /** « Signaler » (#3): any message of someone else (the AI's and bije_app's too); system lines have no menu. */
+  report: boolean
 }
 
 /** `voiceTake`: the composer holds a voice take (recording or review), so nothing can be edited (#14).
@@ -45,6 +47,7 @@ export function menuActions(message: Message | null, me: string, voiceTake = fal
     closePoll: message.kind === 'poll' && !!message.poll && message.poll.closed_at === null && (mine || groupAdmin),
     translate: !translated && offersTranslation(message),
     hideTranslation: translated,
+    report: !mine,
   }
 }
 

@@ -25,10 +25,10 @@ describe('menuActions', () => {
     expect([mine.react, mine.reply, mine.delete, mine.edit, mine.copy]).toEqual([true, true, true, false, false])
   })
   it('offers everything on my text', () => {
-    expect(menuActions(message({}), 'me')).toEqual({ react: true, reply: true, copy: true, readBy: true, save: false, saveFile: false, edit: true, delete: true, closePoll: false, translate: true, hideTranslation: false })
+    expect(menuActions(message({}), 'me')).toEqual({ react: true, reply: true, copy: true, readBy: true, save: false, saveFile: false, edit: true, delete: true, closePoll: false, translate: true, hideTranslation: false, report: false })
   })
   it('offers reactions, reply, copy and « Qui a lu » on the message of someone else', () => {
-    expect(menuActions(message({ author_id: 'tom' }), 'me')).toEqual({ react: true, reply: true, copy: true, readBy: true, save: false, saveFile: false, edit: false, delete: false, closePoll: false, translate: true, hideTranslation: false })
+    expect(menuActions(message({ author_id: 'tom' }), 'me')).toEqual({ react: true, reply: true, copy: true, readBy: true, save: false, saveFile: false, edit: false, delete: false, closePoll: false, translate: true, hideTranslation: false, report: true })
   })
   it('has nothing to copy on a photo without caption', () => {
     expect(menuActions(message({ kind: 'image', body: '' }), 'me')?.copy).toBe(false)
@@ -46,7 +46,7 @@ describe('menuActions', () => {
   it('saves and edits the caption of an uploaded file', () => {
     const file = { name: 'rapport.pdf', size: 1_234_567, mime: 'application/pdf' }
     expect(menuActions(message({ kind: 'file', body: '', media_id: 'f1', file }), 'me')).toEqual(
-      { react: true, reply: true, copy: false, readBy: true, save: false, saveFile: true, edit: true, delete: true, closePoll: false, translate: false, hideTranslation: false })
+      { react: true, reply: true, copy: false, readBy: true, save: false, saveFile: true, edit: true, delete: true, closePoll: false, translate: false, hideTranslation: false, report: false })
     expect(menuActions(message({ kind: 'file', media_id: 'f1', file, author_id: 'tom' }), 'me')?.saveFile).toBe(true)
     expect(menuActions(message({ kind: 'file', media_id: null, file }), 'me')?.saveFile).toBe(false)
     expect(menuActions(message({ kind: 'file', media_id: 'f1', file: null }), 'me')?.saveFile).toBe(false)
@@ -54,12 +54,17 @@ describe('menuActions', () => {
   it('edits the caption of my video, saves it from the viewer only', () => {
     const video = { duration_ms: 42_000, width: 720, height: 1280, size: 1, mime: 'video/mp4', poster: true }
     expect(menuActions(message({ kind: 'video', body: '', media_id: 'v1', video }), 'me')).toEqual(
-      { react: true, reply: true, copy: false, readBy: true, save: false, saveFile: false, edit: true, delete: true, closePoll: false, translate: false, hideTranslation: false })
+      { react: true, reply: true, copy: false, readBy: true, save: false, saveFile: false, edit: true, delete: true, closePoll: false, translate: false, hideTranslation: false, report: false })
     expect(menuActions(message({ kind: 'video', media_id: 'v1', video, author_id: 'tom' }), 'me')?.edit).toBe(false)
   })
   it('offers no « Modifier » while the composer holds a voice take', () => {
-    expect(menuActions(message({}), 'me', true)).toEqual({ react: true, reply: true, copy: true, readBy: true, save: false, saveFile: false, edit: false, delete: true, closePoll: false, translate: true, hideTranslation: false })
+    expect(menuActions(message({}), 'me', true)).toEqual({ react: true, reply: true, copy: true, readBy: true, save: false, saveFile: false, edit: false, delete: true, closePoll: false, translate: true, hideTranslation: false, report: false })
     expect(menuActions(message({ kind: 'image', body: '' }), 'me', true)?.edit).toBe(false)
+  })
+  it("« Signaler »: anyone else's message, the AI's and bije_app's too, never mine (#3)", () => {
+    expect(menuActions(message({ author_id: 'ia' }), 'me')?.report).toBe(true)
+    expect(menuActions(message({ kind: 'poll', author_id: 'tom', poll: { question: 'Où ?', multiple: false, anonymous: false, allow_add: false, closes_at: null, closed_at: null, voter_count: 0, options: [] } }), 'me')?.report).toBe(true)
+    expect(menuActions(message({}), 'me')?.report).toBe(false)
   })
   it('has no menu on deleted, system or unsent messages', () => {
     expect(menuActions(message({ deleted_at: '2026-10-06T10:01:00Z' }), 'me')).toBeNull()

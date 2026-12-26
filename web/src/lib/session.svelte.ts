@@ -24,6 +24,7 @@ import { clearCalendarRecords } from './logic/calendarSync'
 import { SEARCH_PAGE_SIZE } from './logic/messageSearch'
 import type { AskSupport } from './logic/askAi'
 import { keepsTranslation } from './logic/privateTranslation'
+import { BLOCK_TEXT, blockedIds, sendRefusedByBlock } from './logic/blocking'
 
 /** How long a « écrit… » lasts without a new typing frame (contract §6: no stop event). */
 const TYPING_TTL_MS = 5_000
@@ -64,6 +65,10 @@ export class Session {
   settings: Settings | null = $state(null)
   /** Whether the server knows a choice per conversation (`conversations` in its settings; absent before 2026-10-20). */
   perConversationSettings = $state(false)
+  /** The people I blocked (#3), from my settings. */
+  readonly blocked: ReadonlySet<Uuid> = $derived(blockedIds(this.settings))
+  /** Direct conversations where a send was refused `blocked` (#3): « Tu ne peux pas écrire dans cette conversation. » */
+  writeRefused: Record<Uuid, true> = $state({})
   connected = $state(false)
   /** Set when the first sync is done: the list can show « aucune conversation » rather than nothing. */
   ready = $state(false)
@@ -158,6 +163,7 @@ export class Session {
     }, (item, error) => {
       // A usage error (400), or a « /traduire » the AI could not make (503, 504).
       if (item.kind === 'text' && [400, 503, 504].includes(error.status) && item.body.startsWith('/')) this.refusedCommand = { item, message: error.message, status: error.status }
+      if (sendRefusedByBlock(error)) this.writeRefused[item.conversation_id] = true
     }, (clientId, percent) => {
       if (percent === null) delete this.uploadProgress[clientId]
       else this.uploadProgress[clientId] = percent
@@ -395,8 +401,8 @@ export class Session {
     try {
       if (mine) await this.api.unsetReaction(messageId, emoji)
       else await this.api.setReaction(messageId, emoji)
-    } catch {
-      this.syncError = 'Réaction impossible'
+    } catch (e) {
+      this.syncError = sendRefusedByBlock(e) ? BLOCK_TEXT.cannotWrite : 'Réaction impossible'
     }
   }
 
@@ -1140,6 +1146,39 @@ export class Session {
     this.quick = await this.api.quickReactions().catch(() => this.quick)
   }
 
+  // Terms of use, reports and blocks (#3, docs/superpowers/specs/2026-12-26-report-block-design.md).
+
+  /** Accepts the terms of use; shown at once, the server's `settings.changed` follows. Throws the server's refusal. */
+  async acceptTerms(): Promise<void> {
+    await this.api.acceptTerms()
+    this.patchSettings({ terms_accepted: true })
+  }
+
+  /** Reports a message to the server's operator; `reason` trimmed, null for none. Throws the server's refusal. */
+  reportMessage(messageId: Uuid, reason: string | null): Promise<void> {
+    return this.api.reportMessage(messageId, reason)
+  }
+
+  /** Blocks or unblocks a person; shown at once once the server agreed. Throws the server's refusal. */
+  async setBlocked(userId: Uuid, block: boolean): Promise<void> {
+    if (block) await this.api.blockUser(userId)
+    else await this.api.unblockUser(userId)
+    const others = (this.settings?.blocked_user_ids ?? []).filter((id) => id !== userId)
+    this.patchSettings({ blocked_user_ids: block ? [...others, userId] : others })
+    if (!block) {
+      // Unblocked: the composer of our direct conversation comes back (a refusal there may have been my block).
+      for (const id of Object.keys(this.writeRefused)) {
+        if (this.data.conversations[id]?.kind === 'direct' && this.data.members[id]?.[userId]) delete this.writeRefused[id]
+      }
+    }
+  }
+
+  /** A change the server already made, shown before its `settings.changed` arrives. */
+  private patchSettings(changes: Partial<Settings>): void {
+    if (this.settings) this.settings = { ...this.settings, ...changes }
+    if (this.serverSettings) this.serverSettings = { ...this.serverSettings, ...changes }
+  }
+
   /** A failure (404 from an older server, offline) keeps what is there. */
   async loadSettings(): Promise<void> {
     let settings: Settings
@@ -1174,6 +1213,8 @@ export class Session {
   }
 
   private deliver(message: Message): void {
+    // A send went through (a retry once the block was lifted): the composer comes back.
+    if (this.writeRefused[message.conversation_id]) delete this.writeRefused[message.conversation_id]
     try {
       applyEvent(this.data, { id: 0, conversation_id: message.conversation_id, type: 'message.new', payload: { message } }, this.me.id)
       this.scheduleSave()

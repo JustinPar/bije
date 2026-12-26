@@ -9,10 +9,12 @@
   import { reactionChips, reactionEntries, reactionFilters } from '../lib/logic/reactions'
   import { memberNameIn } from '../lib/logic/memberName'
   import Avatar from './Avatar.svelte'
+  import { visibleReactions } from '../lib/logic/blocking'
 
   let { session, message, onClose }: { session: Session; message: Message; onClose: () => void } = $props()
 
-  const reactions = $derived(session.data.reactions[message.id] ?? [])
+  /** Without the reactions of the people I blocked (#3). */
+  const reactions = $derived(visibleReactions(session.data.reactions[message.id] ?? [], session.blocked))
   const filters = $derived(reactionFilters(reactionChips(reactions, session.me.id)))
   /** null: « Toutes ». */
   let selected = $state<string | null>(null)

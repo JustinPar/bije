@@ -36,7 +36,7 @@ function setup(answers: (Bijou[] | Error)[]) {
     if (answer instanceof Error) throw answer
     return answer
   })
-  const base = { me: ME, data, settings: null, perConversationSettings: false, quick: null, bijouRevision, conversationBijoux, leaderboard: async () => null }
+  const base = { me: ME, data, blocked: new Set(), writeRefused: {}, settings: null, perConversationSettings: false, quick: null, bijouRevision, conversationBijoux, leaderboard: async () => null }
   const session = new Proxy(base, { get: (target, key) => (key in target ? target[key as keyof typeof target] : () => undefined) }) as unknown as Session
   const onClose = vi.fn()
   render(ConversationInfo, { props: { session, conversationId: 'c', onClose } })

@@ -53,6 +53,9 @@
   import { AskAi, askShown, sourceLine, type AskState } from '../lib/logic/askAi'
   import AskAiCard from './AskAiCard.svelte'
   import { nearEnd } from './nearEnd'
+  import ReportSheet from './ReportSheet.svelte'
+  import { SvelteSet } from 'svelte/reactivity'
+  import { BLOCK_TEXT, blockError, blockLabel, canBlock, composerBlock, hidesMessage, unblockLabel, visibleReactions, withoutBlocked } from '../lib/logic/blocking'
 
   let { session, conversationId }: { session: Session; conversationId: string } = $props()
 
@@ -69,6 +72,18 @@
     selfChat ? '' : isGroup ? others.map((u) => nameOf(u.id).text).sort((a, b) => a.localeCompare(b, 'fr')).join(', ')
       : others[0] && session.online[others[0].id] ? 'en ligne' : '',
   )
+  /** The people I blocked (#3): their group messages behind a grey line, out of the mentions. */
+  const blocked = $derived(session.blocked)
+  /** Hidden messages shown once by a click: until the conversation is left. */
+  const revealed = new SvelteSet<string>()
+  $effect(() => {
+    void conversationId
+    return () => revealed.clear()
+  })
+  /** In a direct conversation where nobody can write, the composer gives way to why (#3). */
+  const writing = $derived(conversation ? composerBlock(conversation.kind, selfChat ? undefined : others[0], blocked, !!session.writeRefused[conversationId]) : { kind: 'open' as const })
+  /** The others I may mention: not the people I blocked. */
+  const mentionable = $derived(withoutBlocked(others, blocked))
   /** A member's name in this conversation (#261): `Le Baron @Rob` for a current member of a group with a nickname. */
   const nameOf = (userId: string) => memberNameIn(data, conversationId, userId)
   /** Every member, me included: mentions of me are highlighted too; nicknames after the real names (#261). */
@@ -139,6 +154,8 @@
   const groupAdmin = $derived(isGroup && data.members[conversationId]?.[me.id]?.role === 'admin')
   let editing = $state<Message | null>(null)
   let menu = $state<{ message: Message; x: number; y: number } | null>(null)
+  /** The message whose « Signaler » is open (#3). */
+  let reporting = $state<Message | null>(null)
   /** The message the emoji picker reacts to. */
   let picking = $state<Message | null>(null)
   /** « 🌐 Traduire en… »: the message whose language is being chosen. */
@@ -668,6 +685,22 @@
   }
 
   const menuActionsNow = $derived(menu ? menuActions(menu.message, me.id, voicePlayback.take !== 'idle', groupAdmin, session.savedMedia.has(menu.message.media_id), selfChat, !!data.privateTranslations[menu.message.id]) : null)
+  /** « Bloquer Max » or « Débloquer Max » in the menu: its author is a person I may block. */
+  const menuBlock = $derived.by(() => {
+    const author = menu ? data.users[menu.message.author_id] : undefined
+    if (!author || !canBlock(author, me.id)) return null
+    return blocked.has(author.id) ? unblockLabel(author.display_name) : blockLabel(author.display_name)
+  })
+
+  async function setBlocked(userId: string, block: boolean) {
+    error = null
+    try {
+      await session.setBlocked(userId, block)
+    } catch (e) {
+      error = blockError(e, block)
+    }
+  }
+
   const myReactions = $derived(
     new Set((menu ? data.reactions[menu.message.id] ?? [] : []).filter((r) => r.user_id === me.id).map((r) => r.emoji)),
   )
@@ -895,7 +928,12 @@
         {#if row.position.daySeparator}<p class="day">{row.position.daySeparator}</p>{/if}
         {#if divider?.aboveId === row.key}<p class="unread-bar">{divider.label}</p>{/if}
         <div data-row={row.key} class="row-wrap">
-          <Bubble {row} {session} {isGroup} names={mentionNames} {quick} onReply={startReply} onShowPhoto={(m) => (viewing = m)} onJump={jump} onMenu={openMenu} onReactions={(m) => (reactionsId = m.id)} onVoiceError={(m) => (error = m)} />
+          {#if row.type === 'message' && hidesMessage(row.message, blocked, isGroup, revealed)}
+            {@const hiddenId = row.message.id}
+            <button type="button" class="hidden-message" onclick={() => revealed.add(hiddenId)} data-testid="blocked-message">{BLOCK_TEXT.hiddenMessage}</button>
+          {:else}
+            <Bubble {row} {session} {isGroup} names={mentionNames} {quick} onReply={startReply} onShowPhoto={(m) => (viewing = m)} onJump={jump} onMenu={openMenu} onReactions={(m) => (reactionsId = m.id)} onVoiceError={(m) => (error = m)} />
+          {/if}
         </div>
       {/each}
     </div>
@@ -972,11 +1010,22 @@
   {#if gifOpen && !editing}
     <GifPanel load={(q, p, signal) => session.gifs(q, p, signal)} onPick={sendGif} onClose={() => { gifOpen = false; composer.focus() }} />
   {/if}
-  <Composer bind:this={composer} names={mentionCandidates(others)} botNames={mentionBotNames(others)} {nicknames} reply={replyPreview} editing={editPreview}
+  {#if writing.kind !== 'open'}
+    <div class="blocked-bar" data-testid="composer-blocked">
+      <span>{writing.text}</span>
+      {#if writing.kind === 'iBlocked'}
+        {@const userId = writing.userId}
+        <button type="button" class="button-plain" onclick={() => setBlocked(userId, false)} data-testid="composer-unblock">{BLOCK_TEXT.unblock}</button>
+      {/if}
+    </div>
+  {/if}
+  <div class="composer-wrap" hidden={writing.kind !== 'open'}>
+  <Composer bind:this={composer} names={mentionCandidates(mentionable)} botNames={mentionBotNames(mentionable)} {nicknames} reply={replyPreview} editing={editPreview}
     onSend={send} onPhoto={sendPhoto} onGif={() => (gifOpen = true)} onPoll={() => { pollQuestion = ''; pollOpen = true }} onBijou={() => (bijouForm = { suggestion: null })} onFile={sendFile} onVideo={sendVideo} onFileError={(m) => (error = m)} onVoice={sendVoice} onVoiceError={(m) => (error = m)} onTyping={() => { if (!selfChat) session.typingIn(conversationId) }} onCancelReply={() => (reply = null)}
     onCancelEdit={() => { editing = null; composer.focus() }}
     {suggestion} onDismissSuggestion={() => replySuggestions.dismiss(conversationId)} onDraftEmpty={(empty) => (draftEmpty = empty)}
     commands={session.commands} onShortcut={openShortcut} onReminder={scheduleReminder} />
+  </div>
   </div>
 
   {#if menu && menuActionsNow}
@@ -986,7 +1035,7 @@
       onReply={onTarget(startReply)}
       onCopy={onTarget(copy)}
       onReadBy={onTarget((m) => (readById = m.id))}
-      hasReactions={(data.reactions[menu.message.id] ?? []).length > 0} onReactions={onTarget((m) => (reactionsId = m.id))}
+      hasReactions={visibleReactions(data.reactions[menu.message.id] ?? [], blocked).length > 0} onReactions={onTarget((m) => (reactionsId = m.id))}
       gif={!!menu.message.image?.animated} onSave={onTarget((m) => saveMessagePhoto(m, session.savedMedia))}
       onSaveFile={onTarget((m) => saveMessageFile(m, session.savedMedia))}
       onEdit={onTarget(startEdit)}
@@ -995,7 +1044,15 @@
       onTranslate={onTarget((m) => void translate(m))}
       onTranslateTo={onTarget((m) => (translatingTo = m))}
       onHideTranslation={onTarget((m) => session.hideTranslation(m.id))}
+      onReport={onTarget((m) => (reporting = m))}
+      block={menuBlock} onBlock={onTarget((m) => void setBlocked(m.author_id, !blocked.has(m.author_id)))}
       onClose={() => (menu = null)} />
+  {/if}
+  {#if reporting}
+    {@const target = reporting}
+    {@const author = data.users[target.author_id]}
+    <ReportSheet {session} message={target} authorName={author?.display_name ?? 'cette personne'} blockable={canBlock(author, me.id) && !blocked.has(target.author_id)}
+      onDone={(text) => { reporting = null; notice = text }} onClose={() => (reporting = null)} />
   {/if}
   {#if translatingTo}
     {@const target = translatingTo}
@@ -1026,6 +1083,9 @@
 
 <style>
   .composer-area { position: relative; }
+  .blocked-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; padding: 14px 16px; border-top: 1px solid var(--border); color: var(--meta); font-size: 0.93em; text-align: center; }
+  .hidden-message { display: block; margin: 2px auto; padding: 5px 12px; border: 0; border-radius: 999px; background: var(--bubble-in); color: var(--meta); font: inherit; font-size: 0.85em; font-style: italic; }
+  .hidden-message:hover { background: var(--hover); }
   .summary-pill { display: flex; justify-content: center; align-items: center; gap: 4px; padding: 6px 16px 2px; }
   .pill { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 999px; padding: 7px 14px 7px 12px; background: var(--brand); color: #fff; font-weight: 600; font-size: 0.9em; box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 35%, transparent); }
   .pill:hover { background: color-mix(in srgb, var(--brand) 88%, #000); }

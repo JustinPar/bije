@@ -19,6 +19,8 @@
   import BijouxList from './BijouxList.svelte'
   import BijouView from './BijouView.svelte'
   import BijouComposer from './BijouComposer.svelte'
+  import TermsSheet from './TermsSheet.svelte'
+  import { needsTerms } from '../lib/logic/report'
 
   let { session, onSignOut, onAccountDeleted }: { session: Session; onSignOut: () => void; onAccountDeleted: () => void } = $props()
   let menuOpen = $state(false)
@@ -179,6 +181,7 @@
     <PublicGroups {session} onOpen={(id) => { publicGroupsOpen = false; open(id) }} onClose={() => (publicGroupsOpen = false)} />
   {/if}
 
+  {#if needsTerms(session.settings)}<TermsSheet {session} />{/if}
   {#if !guard.active}
     <div class="other-tab" role="dialog" aria-modal="true">
       <div class="card">

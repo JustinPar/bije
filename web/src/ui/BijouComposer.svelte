@@ -62,7 +62,7 @@
   const originName = $derived(originConversation ? titleOf(session.data, originConversation, session.me.id) : '')
   const originMembers = $derived(origin ? Object.keys(session.data.members[origin] ?? {}).filter((id) => id !== session.me.id) : [])
   /** People only: the AIs and bije_app are never invited. */
-  const people = $derived(directory(Object.values(session.data.users), session.me.id, 'direct'))
+  const people = $derived(directory(Object.values(session.data.users), session.me.id, 'direct', session.blocked))
   /** My groups (#248), not the origin conversation (its switch does it), without the people the switch invites. */
   const groups = $derived(inviteGroups(rows(session.data, [], session.me.id, new Date()), session.data.members, session.data.users, session.me.id,
     [origin], inviteAll ? originMembers : []))

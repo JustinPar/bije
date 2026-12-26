@@ -15,7 +15,7 @@
   let selected = $state<Uuid[]>([])
   let sending = $state(false)
   let error = $state<string | null>(null)
-  const people = $derived(directory(Object.values(session.data.users), session.me.id, 'direct'))
+  const people = $derived(directory(Object.values(session.data.users), session.me.id, 'direct', session.blocked))
   const answered = $derived(bijou.responses.map((r) => r.user_id))
   /** My groups but the Bijou's discussion, with the people who have not answered yet. */
   const groups = $derived(inviteGroups(rows(session.data, [], session.me.id, new Date()), session.data.members, session.data.users, session.me.id,

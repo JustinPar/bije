@@ -53,6 +53,7 @@ function setup(answers: SearchPage[], asks: (AskAnswer | Error)[] = []) {
     return answer
   })
   const base = {
+    blocked: new Set(), writeRefused: {},
     me: ME, data, outbox: [], online: {}, typing: {}, quick: null, settled: true, commands: [], refusedCommand: null,
     savedMedia: new SavedMedia('me'), showOthersStylesIn: () => true, loadOlder, searchMessages, markRead: vi.fn(async () => {}),
     askAi, askSupport: { search: true, ask: true },
