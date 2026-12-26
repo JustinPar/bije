@@ -59,8 +59,8 @@ final class ReportBlockTests: XCTestCase {
     }
 
     func testTheTermsPageIsOnTheServer() {
-        XCTAssertEqual(AppConfig.termsURL(for: URL(string: "https://bije.pariente.org")!).absoluteString,
-                       "https://bije.pariente.org/conditions.html")
+        XCTAssertEqual(AppConfig.termsURL(for: URL(string: "https://bije.example.org")!).absoluteString,
+                       "https://bije.example.org/conditions.html")
     }
 
     // MARK: Who and what
