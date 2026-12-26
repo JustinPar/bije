@@ -94,6 +94,12 @@ pub struct Config {
     /// Tests and e2e only (`WEB_PUSH_ALLOW_ANY_ENDPOINT`): any subscription endpoint, `http://127.0.0.1` included.
     /// Refused with an `https` `PUBLIC_URL` (#302).
     pub web_push_allow_any_endpoint: bool,
+    /// The person or association running this server (`OPERATOR_NAME`), named on the privacy, help and terms pages
+    /// (`legal.rs`). None: « l'exploitant de ce serveur ».
+    pub operator_name: Option<String>,
+    /// Their contact (`OPERATOR_CONTACT`): an e-mail address or a web address. None: the pages give no contact, and
+    /// the server warns at startup.
+    pub operator_contact: Option<String>,
 }
 
 pub const DEFAULT_WEB_PUSH_KEY_PATH: &str = "secrets/web-push-vapid.pem";
@@ -210,6 +216,8 @@ impl Config {
             web_push_key_path: Some(PathBuf::from(env_or("WEB_PUSH_KEY_PATH", DEFAULT_WEB_PUSH_KEY_PATH))),
             web_push_subject: env_nonempty("WEB_PUSH_SUBJECT").unwrap_or_else(|| env_or("PUBLIC_URL", "http://localhost:8080")),
             web_push_allow_any_endpoint: env_parse("WEB_PUSH_ALLOW_ANY_ENDPOINT", false)?,
+            operator_name: env_nonempty("OPERATOR_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            operator_contact: env_nonempty("OPERATOR_CONTACT").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
         };
         config.check_test_only_switches()?;
         Ok(config)
@@ -280,6 +288,8 @@ impl Config {
             web_push_key_path: None,
             web_push_subject: "http://localhost".into(),
             web_push_allow_any_endpoint: false,
+            operator_name: None,
+            operator_contact: None,
         }
     }
 }

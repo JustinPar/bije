@@ -187,7 +187,9 @@ check_remote_space() {
 }
 
 # render_env <db_password> <ai_token>: prints the production .env (uses REMOTE_ROOT DB_HOST DB_NAME DB_USER
-# OLLAMA_TS_IP and SHUTDOWN_GRACE_SECS, default 30; KLIPY_API_KEY (empty: no GIF search; never written to the repo)). The password is percent-encoded and the URL single-quoted
+# OLLAMA_TS_IP and SHUTDOWN_GRACE_SECS, default 30; KLIPY_API_KEY (empty: no GIF search; never written to the repo);
+# OPERATOR_NAME and OPERATOR_CONTACT (the operator on the legal pages; empty: none; single-quoted, so no `'` in them,
+# never written to the repo)). The password is percent-encoded and the URL single-quoted
 # (no `$` expansion by dotenvy). <ai_token> is the Ollama gate's secret (64 lowercase hex characters, printed by
 # deploy/home/install-ollama-gate.sh). Fails, printing nothing, when the encoding fails or the secret is malformed.
 render_env() {
@@ -197,6 +199,9 @@ render_env() {
   pw="$(printf '%s' "$1" | python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""))')" ||
     { echo "render_env : encodage du mot de passe impossible" >&2; return 1; }
   [ -n "$pw" ] || { echo "render_env : mot de passe vide" >&2; return 1; }
+  case "${OPERATOR_NAME:-}${OPERATOR_CONTACT:-}" in
+    *"'"*) echo "render_env : apostrophe droite (') dans OPERATOR_NAME ou OPERATOR_CONTACT : utiliser ’" >&2; return 1 ;;
+  esac
   cat <<EOF
 # Bije, production (alwaysdata). Écrit par deploy/bootstrap.sh. chmod 600. Jamais commité.
 DATABASE_URL='postgres://${DB_USER}:${pw}@${DB_HOST}:5432/${DB_NAME}'
@@ -227,5 +232,7 @@ AUTH_RATE_BURST=10
 AUTH_RATE_REFILL_SECS=6
 EVENT_RETENTION_DAYS=90
 KLIPY_API_KEY=${KLIPY_API_KEY:-}
+OPERATOR_NAME='${OPERATOR_NAME:-}'
+OPERATOR_CONTACT='${OPERATOR_CONTACT:-}'
 EOF
 }

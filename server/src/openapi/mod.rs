@@ -55,6 +55,7 @@ const PAGE_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 
         (name = "Bijoux", description = "Events: invitations, answers, discussion, calendar."),
         (name = "Sync", description = "The apps' state: a snapshot, then events."),
         (name = "Realtime", description = "The WebSocket: a change signal, presence, typing."),
+        (name = "Pages", description = "The operator's pages for a browser: privacy policy, help, terms of use."),
         (name = "App links", description = "Files read by Apple and Android to open links in the apps."),
         (name = "AI agents", description = "OAuth 2.1 and MCP, for the AI assistants users connect to their account."),
     ),

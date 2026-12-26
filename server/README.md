@@ -63,6 +63,30 @@ envoient les notifications push, mais ne réveillent pas les WebSocket du serveu
 le changement à leur prochaine synchronisation (la notification de la confirmation en déclenche une chez les
 modérateurs).
 
+## Pages de l'exploitant (confidentialité, assistance, conditions)
+
+`/confidentialite.html`, `/support.html` et `/conditions.html` sont des modèles (`server/legal/`), inclus dans le
+binaire et servis par des routes du serveur, avant le site web et même sans lui (#5, spec
+`docs/superpowers/specs/2026-12-26-app-store-prep-design.md`, section 2). Variables :
+
+- `OPERATOR_NAME` : qui exploite le serveur (personne ou association). Absente : « l'exploitant de ce serveur ».
+- `OPERATOR_CONTACT` : une adresse e-mail (lien `mailto:`) ou une adresse `https://…` (lien) ; autre chose s'affiche
+  tel quel. Absente : la phrase de contact disparaît et le serveur écrit un `warn` au démarrage.
+
+Dans `.env`, entre apostrophes droites : `OPERATOR_NAME='Prénom Nom'`. Les valeurs sont échappées pour le HTML.
+Marqueurs des modèles : `{{operator_name}}`, `{{operator_contact}}`, `{{server_url}}` (`PUBLIC_URL`), et les blocs
+`{{#name}}…{{/name}}`, `{{#contact}}…{{/contact}}` (gardés si la variable est réglée), `{{^contact}}…{{/contact}}`
+(gardé sinon). Tests : `cargo test --lib legal` et `cargo test --test legal_pages_test`.
+
+## Serveur de démonstration
+
+    cargo run -- demo-seed                    # comptes « Apple Review », « Camille », « Hugo », groupe « Les copains »…
+    cargo run -- demo-seed --reset-passwords  # nouveaux mots de passe pour les trois comptes
+
+Pour un serveur dédié à la démonstration (relecture de l'App Store), jamais la production. Idempotente ; affiche les
+mots de passe générés ; ne touche pas au groupe de modération. Mode d'emploi : `deploy/README.md`, section Serveur de
+démonstration.
+
 ## Derrière un proxy
 
 La limitation de `/auth/register` et `/auth/login` (10 essais, puis 1 toutes les 6 s) se fait par

@@ -118,6 +118,20 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    // `server demo-seed [--reset-passwords]`: the accounts and conversations of a demonstration server (App Store review).
+    if args.get(1).map(String::as_str) == Some("demo-seed") {
+        let reset = match args.get(2).map(String::as_str) {
+            None => false,
+            Some("--reset-passwords") => true,
+            Some(other) => anyhow::bail!("usage : server demo-seed [--reset-passwords] (reçu : {other})"),
+        };
+        let state = build_state(&config, pool)?;
+        let report = bijsender::demo::demo_seed_command(&state, reset).await?;
+        bijsender::tasks::wait_idle(Duration::from_secs(20)).await;
+        println!("{report}");
+        return Ok(());
+    }
+
     // Handlers installed before binding: a restart signal is never fatal from here on.
     let signal = shutdown::signal();
     // Cancelled with the first signal: the periodic jobs (jobs.rs) start no new pass.
@@ -134,6 +148,7 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!("KLIPY_API_KEY not set, no GIF search");
     }
     bijsender::moderation::warn_without_moderation_group(&state.db).await;
+    bijsender::legal::warn_without_operator(&config);
     bijsender::jobs::spawn_all(&state, &jobs_stop);
     app::spawn_release_announcement(state.clone());
     let router = app::build_router(state, &jobs_stop);

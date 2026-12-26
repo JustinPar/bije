@@ -22,7 +22,7 @@ Bije est sur invitation et ne sert qu'à un cercle de proches. Deux possibilité
 | 5.1.1(v) : une app où l'on crée un compte doit permettre de le supprimer depuis l'app | Supprimer son compte (serveur et tous les clients) | #86 |
 | 1.2 : contenu créé par les utilisateurs | Signaler un message, bloquer une personne, conditions d'utilisation acceptées à l'inscription | #3 (fait : spec `docs/superpowers/specs/2026-12-26-report-block-design.md`) |
 | 5.1.1(i) : politique de confidentialité accessible dans l'app | Liens « Confidentialité » et « Assistance » dans Réglages | #88 |
-| Fiche App Store | URL de confidentialité et d'assistance | ce dossier : `web/public/confidentialite.html` et `web/public/support.html` |
+| Fiche App Store | URL de confidentialité et d'assistance | site vitrine `site/` (GitHub Pages, #5) : `site/confidentialite.html` et `site/support.html` ; chaque serveur sert les siennes (`server/legal/`) |
 
 Responsable : Justin Pariente, contact bije@pariente.org. Une fois en production, les deux pages sont servies à :
 
@@ -89,15 +89,23 @@ Apple calcule l'âge minimum. La politique de confidentialité exclut les moins 
 
 ## 7. Compte de démonstration pour Apple
 
-Apple doit pouvoir se connecter sans invitation. Avant la soumission :
+Apple doit pouvoir se connecter sans invitation, sur un serveur de démonstration (spec
+`docs/superpowers/specs/2026-12-26-app-store-prep-design.md`, section 4), jamais sur l'instance de référence. Avant la
+soumission :
 
-1. Créer un compte « Apple Review » avec un mot de passe dédié, par une invitation (`deploy/README.md`, section
-   invitations).
-2. Le mettre dans un groupe de démonstration, par exemple avec un second compte de test et `ia`. Y écrire quelques
-   messages et une photo, pour qu'il y ait des non-lus à résumer.
-3. Vérifier que `@ia` répond, donc que la tour est allumée, pendant toute la relecture.
-4. Coller le nom et le mot de passe dans les notes de relecture (`fiche.md`).
-5. Après l'acceptation, garder le compte : Apple le réutilise à chaque mise à jour.
+1. Sur le serveur de démonstration (ses propres `OPERATOR_NAME` et `OPERATOR_CONTACT` réglés), lancer
+   `server demo-seed` (mode d'emploi : `deploy/README.md`, section Serveur de démonstration). La commande crée les
+   comptes fictifs « Apple Review », « Camille » et « Hugo » (conditions acceptées), le groupe « Les copains » avec
+   l'IA, une conversation à deux, des messages, des réactions et un sondage, et laisse des non-lus à « Apple Review »
+   pour le résumé. Elle affiche le mot de passe généré de chaque compte : le noter tout de suite (relancée, elle ne
+   les affiche plus ; `server demo-seed --reset-passwords` en génère de nouveaux).
+2. Avec le compte de l'exploitant (pas un compte de démonstration), créer le groupe de modération et le choisir :
+   `server moderation-group <groupe>`. `demo-seed` n'y touche pas.
+3. Si l'IA de ce serveur est branchée, vérifier que `@ia` répond, et qu'elle reste disponible pendant toute la
+   relecture. Sinon, l'IA répond « L'IA est hors ligne pour le moment » : le dire dans les notes de relecture.
+4. Coller dans les notes de relecture (`fiche.md`) l'adresse du serveur de démonstration, le nom « Apple Review » et
+   son mot de passe, sans les commiter (le dépôt est public).
+5. Après l'acceptation, garder le serveur et le compte : Apple les réutilise à chaque mise à jour.
 
 ## 8. Étapes, dans l'ordre
 

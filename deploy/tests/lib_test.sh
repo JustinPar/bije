@@ -64,6 +64,10 @@ check "render_env : audio gardé par défaut" grep -qx 'VOICE_AUDIO_RETENTION_DA
 check "render_env : seuil de l'alerte disque" grep -qx 'DISK_ALERT_GB=12' <<<"$ENV_OUT"
 check "render_env : pas de clé Klipy par défaut" grep -qx 'KLIPY_API_KEY=' <<<"$(unset KLIPY_API_KEY; render_env secret "$TOK")"
 check "render_env : clé Klipy reprise de l'environnement" grep -qx 'KLIPY_API_KEY=klipy-test-123' <<<"$(KLIPY_API_KEY=klipy-test-123 render_env secret "$TOK")"
+check "render_env : pas d'exploitant par défaut" grep -qx "OPERATOR_NAME=''" <<<"$(unset OPERATOR_NAME; render_env secret "$TOK")"
+check "render_env : exploitant repris de l'environnement" grep -qx "OPERATOR_NAME='Les Amis du Nord'" <<<"$(OPERATOR_NAME='Les Amis du Nord' render_env secret "$TOK")"
+check "render_env : contact repris de l'environnement" grep -qx "OPERATOR_CONTACT='contact@exemple.fr'" <<<"$(OPERATOR_CONTACT=contact@exemple.fr render_env secret "$TOK")"
+check_fails "render_env refuse une apostrophe droite dans l'exploitant" eval 'OPERATOR_NAME="L'"'"'Amicale" render_env secret "$TOK" >/dev/null 2>&1'
 
 check_fails "render_env échoue si l'encodage échoue (python3 absent)" eval 'PATH="$TMP/nopython:$PATH" render_env secret "$TOK" >/dev/null 2>&1'
 check "render_env échoue sans rien écrire" test -z "$(PATH="$TMP/nopython:$PATH" render_env secret "$TOK" 2>/dev/null)"
