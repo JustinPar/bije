@@ -129,7 +129,8 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         // The operator's pages (`legal.rs`): served before the web site, which no longer holds them.
         .routes(routes!(crate::legal::privacy))
         .routes(routes!(crate::legal::support))
-        .routes(routes!(crate::legal::terms));
+        .routes(routes!(crate::legal::terms))
+        .routes(routes!(crate::legal::logo));
     if mcp_enabled {
         // AI agents (docs/superpowers/specs/2026-10-14-mcp-agents-design.md).
         let (schemas, paths, mcp_route) = routes!(mcp::handle);

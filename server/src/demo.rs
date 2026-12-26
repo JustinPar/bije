@@ -1,8 +1,9 @@
 //! `server demo-seed`: the accounts and conversations of a demonstration server, for the App Store review
 //! (`docs/superpowers/specs/2026-12-26-app-store-prep-design.md`, section 4). Three made-up people, a group with the
 //! AI, a direct conversation, messages, reactions, a poll, and unread messages for « Apple Review » to summarize.
-//! Run again, it creates nothing new; `--reset-passwords` gives each account a new password. The moderation group is
-//! left alone: the operator creates it with their own account (`server moderation-group`).
+//! Run again, it creates nothing new and completes what an interrupted run left out; `--reset-passwords` gives each
+//! account a new password and signs it out of every device. The moderation group is left alone: the operator creates
+//! it with their own account (`server moderation-group`).
 
 use axum::{extract::{Path, State}, http::StatusCode, Json};
 use rand::Rng;
@@ -54,6 +55,10 @@ async fn ensure_account(state: &AppState, name: &'static str, reset_password: bo
     let id = match existing {
         Some((_, kind)) if kind != "human" => anyhow::bail!("« {name} » existe déjà et n'est pas un compte de personne"),
         Some((id, _)) => {
+            if reset_password {
+                // The old password's sessions (and their notification tokens) go with it.
+                sqlx::query("DELETE FROM devices WHERE user_id = $1").bind(id).execute(&state.db).await?;
+            }
             sqlx::query(
                 "UPDATE users SET terms_accepted_at = coalesce(terms_accepted_at, now()),
                                   password_hash = coalesce($2, password_hash)
@@ -108,10 +113,17 @@ impl Writer<'_> {
         self.send(author, key, text_req(body)).await
     }
 
+    /// Skipped on a message deleted since (by moderation, say): a run again must not fail on it.
     async fn react(&self, user: Uuid, message: Uuid, emoji: &str) -> anyhow::Result<()> {
-        messages::toggle_reaction(self.state, user, message, emoji.to_string(), true, false).await?;
+        if !is_deleted(self.state, message).await? {
+            messages::toggle_reaction(self.state, user, message, emoji.to_string(), true, false).await?;
+        }
         Ok(())
     }
+}
+
+async fn is_deleted(state: &AppState, message: Uuid) -> anyhow::Result<bool> {
+    Ok(sqlx::query_scalar("SELECT deleted_at IS NOT NULL FROM messages WHERE id = $1").bind(message).fetch_one(&state.db).await?)
 }
 
 fn text_req(body: &str) -> SendMessageReq {
@@ -129,6 +141,8 @@ fn text_req(body: &str) -> SendMessageReq {
 
 /// « Les copains »: Camille, Hugo, Apple Review and the AI. Apple Review has read up to its own message; what follows
 /// stays unread.
+///
+/// Every step is idempotent (`client_id`, reactions, votes): run again, it adds only what is missing.
 async fn seed_group(state: &AppState, reviewer: Uuid, camille: Uuid, hugo: Uuid, conversation: Uuid) -> anyhow::Result<()> {
     let w = Writer { state, conversation };
     let welcome = w.text(camille, "1", "Salut tout le monde ! Bienvenue dans le groupe 🎉").await?;
@@ -177,6 +191,15 @@ async fn seed_group(state: &AppState, reviewer: Uuid, camille: Uuid, hugo: Uuid,
         .fetch_all(&state.db)
         .await?;
     for voter in [camille, hugo] {
+        // A vote already there (from an earlier run) is kept.
+        let voted: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM poll_votes WHERE message_id = $1 AND user_id = $2)")
+            .bind(poll)
+            .bind(voter)
+            .fetch_one(&state.db)
+            .await?;
+        if voted || options.len() < 2 || is_deleted(state, poll).await? {
+            continue;
+        }
         let _ = crate::polls::vote(State(state.clone()), as_user(voter), Path(poll), Json(VoteReq { option_ids: vec![options[1]] })).await?;
     }
     let booking = w.text(camille, "7", "J'ai voté ! Hugo, tu réserves ?").await?;
@@ -212,8 +235,9 @@ pub async fn demo_seed_command(state: &AppState, reset_passwords: bool) -> anyho
     let camille = ensure_account(state, FRIENDS[0], reset_passwords).await?;
     let hugo = ensure_account(state, FRIENDS[1], reset_passwords).await?;
 
-    let group = match find_group(state, reviewer.id).await? {
-        Some(_) => "déjà là",
+    // Filled on every run, not only at creation: a run again completes an interrupted one.
+    let (group_id, group) = match find_group(state, reviewer.id).await? {
+        Some(id) => (id, "déjà là"),
         None => {
             let ai = crate::ai::personas::PERSONAS[0].id;
             let (id, _) = create_conversation(state, camille.id, CreateConversationReq {
@@ -223,10 +247,10 @@ pub async fn demo_seed_command(state: &AppState, reset_passwords: bool) -> anyho
                 visibility: None,
             })
             .await?;
-            seed_group(state, reviewer.id, camille.id, hugo.id, id).await?;
-            "créé"
+            (id, "créé")
         }
     };
+    seed_group(state, reviewer.id, camille.id, hugo.id, group_id).await?;
     let (direct, created) = create_conversation(state, camille.id, CreateConversationReq {
         kind: "direct".into(),
         title: None,
@@ -234,9 +258,7 @@ pub async fn demo_seed_command(state: &AppState, reset_passwords: bool) -> anyho
         visibility: None,
     })
     .await?;
-    if created {
-        seed_direct(state, camille.id, direct).await?;
-    }
+    seed_direct(state, camille.id, direct).await?;
 
     let mut lines = vec![format!("Serveur de démonstration : {}", state.config.public_url.trim_end_matches('/'))];
     for account in [&reviewer, &camille, &hugo] {

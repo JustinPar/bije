@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="Politique de confidentialité de l'app Bije : l'app n'envoie tes données qu'au serveur Bije que tu choisis.">
+<meta name="description" content="Politique de confidentialité de l'app Bije : ce que tu saisis va au serveur Bije que tu choisis, sans publicité ni pistage.">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="bije-logo.svg">
 <link rel="stylesheet" href="style.css">
@@ -29,11 +29,13 @@ remplace pas la politique de ton serveur : lis aussi la sienne.</p>
 
 <h2>En bref</h2>
 <ul>
-  <li>L'éditeur de l'app ne collecte rien : il ne reçoit ni ton nom, ni tes messages, ni ton adresse IP, ni aucune
-  statistique d'usage.</li>
-  <li>L'app n'envoie de données qu'au <strong>serveur Bije que tu choisis</strong> (celui de ton lien d'invitation, ou
-  l'adresse que tu tapes à la connexion).</li>
-  <li>Ni publicité, ni pistage, ni outil d'analyse d'audience, ni rapport de plantage envoyé à un tiers.</li>
+  <li>Ce que tu saisis dans l'app (ton nom, tes messages, tes photos et vidéos, tes messages vocaux, tes fichiers) et
+  ce qu'il faut pour te connecter et te prévenir (l'identifiant de ton compte, le jeton de notification de ton
+  appareil) vont au <strong>serveur Bije que tu choisis</strong> : celui de ton lien d'invitation, ou l'adresse que tu
+  tapes à la connexion. Ces données ne servent qu'à faire fonctionner la messagerie.</li>
+  <li>L'exploitant de ce serveur est responsable de leur traitement et publie sa propre politique de confidentialité.
+  L'éditeur de l'app n'en reçoit aucune copie, sauf s'il exploite lui-même ce serveur.</li>
+  <li>Ni publicité, ni pistage, ni outil d'analyse d'audience ou de rapport de plantage fourni par un tiers.</li>
 </ul>
 
 <h2>Ton serveur, son exploitant</h2>
@@ -43,10 +45,19 @@ connectés sont stockés sur son serveur. Il publie sa propre politique de confi
 <code>&lt;serveur&gt;/confidentialite.html</code>, que l'app t'ouvre depuis ses réglages une fois connecté. Pour exercer
 tes droits (accès, rectification, effacement), adresse-toi à lui.</p>
 
+<h2>Les notifications</h2>
+<p>Si tu acceptes les notifications, ton appareil reçoit un jeton de notification, que l'app envoie à ton serveur.
+Pour te prévenir d'un nouveau message, ton serveur passe par le service de notifications d'Apple (APNs) sur iPhone et
+Mac, et par celui de Google (Firebase Cloud Messaging) sur Android. La notification contient le nom de l'expéditeur,
+celui de la conversation et un aperçu du message : elle transite donc par Apple ou Google. Pour obtenir ce jeton,
+l'app Android enregistre l'appareil auprès de Google (Firebase). Si tu refuses les notifications, rien de tout cela
+n'a lieu.</p>
+
 <h2>L'IA</h2>
 <ul>
-  <li><strong>L'IA intégrée</strong> (<code>@ia</code>, résumé des non-lus, mémoire de groupe) tourne chez l'exploitant
-  du serveur, là où il l'a installée. L'app ne parle jamais directement à un service d'IA.</li>
+  <li><strong>L'IA intégrée</strong> (<code>@ia</code>, résumé des non-lus, mémoire de groupe) est appelée par ton
+  serveur, avec le modèle que son exploitant a installé : sa politique de confidentialité dit où il tourne et ce qui
+  lui est envoyé. L'app ne parle jamais directement à un service d'IA.</li>
   <li><strong>Un agent IA que tu connectes toi-même</strong> à ton compte (Claude, ChatGPT, Cursor… par MCP) relève de
   son fournisseur : ce que l'agent lit part chez ce fournisseur, selon ses propres règles. Tu peux le déconnecter à tout
   moment dans Réglages → Appareils connectés.</li>
@@ -54,19 +65,21 @@ tes droits (accès, rectification, effacement), adresse-toi à lui.</p>
 
 <h2>Ce que l'app garde sur ton appareil</h2>
 <ul>
-  <li>Une copie de tes conversations et des photos déjà vues, pour fonctionner hors ligne et s'ouvrir vite.</li>
+  <li>Une copie de tes conversations et des photos, vidéos, messages vocaux et fichiers déjà ouverts, pour fonctionner
+  hors ligne et s'ouvrir vite.</li>
   <li>Le jeton de session qui te garde connecté, rangé dans le trousseau (iPhone et Mac) ou protégé par le Keystore
   d'Android, et l'adresse du dernier serveur utilisé.</li>
   <li>Tes réglages d'affichage.</li>
 </ul>
-<p>Pour tout effacer : déconnecte-toi (Réglages → Se déconnecter), ou supprime l'app.</p>
+<p>Te déconnecter (Réglages → Se déconnecter) efface de l'appareil les données de ton compte : conversations, copies
+des photos et fichiers, jeton de session. L'adresse du dernier serveur est gardée, pour la prochaine connexion.
+Supprimer l'app efface tout.</p>
 
 <h2>Autorisations</h2>
 <ul>
-  <li><strong>Notifications</strong> : si tu les acceptes, le jeton fourni par Apple ou Google est envoyé à ton serveur,
-  qui s'en sert pour te prévenir des nouveaux messages.</li>
+  <li><strong>Notifications</strong> : pour te prévenir des nouveaux messages (voir plus haut).</li>
   <li><strong>Appareil photo, photothèque, micro</strong> : seulement pour envoyer les photos, vidéos et messages
-  vocaux que tu choisis.</li>
+  vocaux que tu choisis, et enregistrer dans ta photothèque ceux que tu choisis d'enregistrer.</li>
   <li><strong>Calendrier</strong> (si tu l'actives) : pour ajouter à ton agenda les événements auxquels tu participes.</li>
 </ul>
 <p>L'app ne demande ni ta position, ni tes contacts.</p>

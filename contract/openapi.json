@@ -5548,6 +5548,31 @@
         ]
       }
     },
+    "/bije-logo.svg": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "summary": "Logo",
+        "description": "The Bije logo (SVG), shown by the privacy, help and terms pages and used as their icon, with or without the web site.",
+        "operationId": "logo",
+        "responses": {
+          "200": {
+            "description": "The logo.",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/.well-known/oauth-protected-resource": {
       "get": {
         "tags": [

@@ -39,6 +39,11 @@ async fn the_pages_name_the_operator_with_or_without_the_web_site() {
         assert!(privacy.contains("<code>https://chat.example.com/mcp</code>"));
         let support = app.get("/support.html").send().await.unwrap().text().await.unwrap();
         assert!(support.contains("Réponse sous 24 heures"));
+        assert!(privacy.contains(r#"<img src="/bije-logo.svg""#));
+        let logo = app.get("/bije-logo.svg").send().await.unwrap();
+        assert_eq!(logo.status(), 200, "the pages' logo, with or without the web site");
+        assert_eq!(logo.headers()["content-type"], "image/svg+xml");
+        assert_eq!(logo.bytes().await.unwrap(), bijsender::legal::LOGO);
     }
 }
 

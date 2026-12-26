@@ -21,6 +21,8 @@ use crate::{config::Config, state::AppState};
 pub const PRIVACY: &str = include_str!("../legal/confidentialite.html");
 pub const SUPPORT: &str = include_str!("../legal/support.html");
 pub const TERMS: &str = include_str!("../legal/conditions.html");
+/// The logo the pages show, from the binary like them: a server without the web site (`WEB_DIR`) serves it too.
+pub const LOGO: &[u8] = include_bytes!("../../docs/brand/bije-logo.svg");
 
 /// Without `OPERATOR_NAME`.
 pub const DEFAULT_OPERATOR_NAME: &str = "l'exploitant de ce serveur";
@@ -103,9 +105,35 @@ pub fn render(template: &str, operator: &Operator) -> String {
     let page = sections(template, "{{#name}}", "{{/name}}", name.is_some());
     let page = sections(&page, "{{#contact}}", "{{/contact}}", contact.is_some());
     let page = sections(&page, "{{^contact}}", "{{/contact}}", contact.is_none());
-    page.replace("{{operator_name}}", &escape_html(name.unwrap_or(DEFAULT_OPERATOR_NAME)))
-        .replace("{{operator_contact}}", &contact.map(contact_html).unwrap_or_default())
-        .replace("{{server_url}}", &escape_html(operator.server_url))
+    let values = [
+        ("{{operator_name}}", escape_html(name.unwrap_or(DEFAULT_OPERATOR_NAME))),
+        ("{{operator_contact}}", contact.map(contact_html).unwrap_or_default()),
+        ("{{server_url}}", escape_html(operator.server_url)),
+    ];
+    substitute(&page, &values)
+}
+
+/// Replaces each variable in one pass over the template: a value is never read again, so one holding `{{…}}`
+/// stays as written.
+fn substitute(template: &str, values: &[(&str, String)]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        match values.iter().find(|(marker, _)| tail.starts_with(marker)) {
+            Some((marker, value)) => {
+                out.push_str(value);
+                rest = &tail[marker.len()..];
+            }
+            None => {
+                out.push_str("{{");
+                rest = &tail[2..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A warning at startup: both variables are part of the installation (deploy/README.md).
@@ -180,6 +208,30 @@ pub async fn terms(State(state): State<AppState>) -> Response {
     page(&state, TERMS)
 }
 
+/// `GET /bije-logo.svg`.
+#[utoipa::path(
+    get,
+    path = "/bije-logo.svg",
+    operation_id = "logo",
+    tag = "Pages",
+    summary = r#"Logo"#,
+    description = r#"The Bije logo (SVG), shown by the privacy, help and terms pages and used as their icon, with or without the web site."#,
+    responses(
+        (status = 200, description = r#"The logo."#, body = String, content_type = "image/svg+xml"),
+    ),
+    security(()),
+)]
+pub async fn logo() -> Response {
+    let mut resp = LOGO.into_response();
+    let headers = resp.headers_mut();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("image/svg+xml"));
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    for (name, value) in crate::web::SECURITY_HEADERS {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    resp
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,6 +289,13 @@ mod tests {
         assert_eq!(contact_html("javascript:alert(1)"), "javascript:alert(1)", "no link for another scheme");
         assert_eq!(contact_html("\"><script>@x"), r#"<a href="mailto:&quot;&gt;&lt;script&gt;@x">&quot;&gt;&lt;script&gt;@x</a>"#);
         assert_eq!(contact_html("Par courrier, 1 rue X"), "Par courrier, 1 rue X");
+    }
+
+    #[test]
+    fn a_value_holding_a_marker_is_not_read_again() {
+        let op = Operator { name: Some("{{server_url}}"), contact: Some("{{operator_name}}"), server_url: "{{operator_contact}}" };
+        let html = render("{{operator_name}}|{{operator_contact}}|{{server_url}}|{{other}}", &op);
+        assert_eq!(html, "{{server_url}}|{{operator_name}}|{{operator_contact}}|{{other}}");
     }
 
     #[test]
