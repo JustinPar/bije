@@ -29,6 +29,7 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertEqual(created.conversation.newMemberRole, "member")
         XCTAssertEqual(created.conversation.avatarEmoji, "🏡", "a group's emoji in place of a photo")
         XCTAssertNil(created.conversation.avatarMediaId)
+        XCTAssertEqual(created.skippedMemberIds, [], "the people who blocked me, left out of a new group (#3)")
         let conversation = try Fixture.decode(ConversationDTO.self, "conversation")
         XCTAssertNotNil(conversation.avatarMediaId)
         XCTAssertNil(conversation.avatarEmoji, "a group with a photo has no emoji")
@@ -205,7 +206,9 @@ final class ContractFixturesTests: XCTestCase {
             conversations: [ConversationSettingsDTO(conversationId: famille, showOthersStyles: true)],
             autoSavePhotos: true,
             autoSavePhotosOverrides: [AutoSaveOverrideDTO(conversationId: famille, autoSavePhotos: false)],
-            autoSaveVideos: true))
+            autoSaveVideos: true,
+            termsAccepted: true,
+            blockedUserIds: [tom]))
     }
 
     /// « Médias, liens et fichiers » (2026-10-20): a page of the media tab, newest first.

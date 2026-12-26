@@ -124,6 +124,8 @@ public struct MessageRow: Identifiable, Equatable, Sendable {
     public var authorName: MemberName = .real("?")
     /// The message translated for me alone on this device (« Traduire »), nil when not; never on a deleted one.
     public var privateTranslation: PrivateTranslationRecord? = nil
+    /// A group message of someone I blocked (#3, `Blocking.masked`): drawn as a grey line until tapped.
+    public var hiddenAsBlocked: Bool = false
     public var id: String { message.stableId }
 }
 
@@ -585,8 +587,22 @@ public enum Queries {
     /// Never me, a deleted account nor the system account `bije_app` (#213).
     public static func directory(_ db: Database, me: String) throws -> [UserRecord] {
         func rank(_ user: UserRecord) -> Int { user.id == BotUser.id ? 0 : user.isBot ? 1 : 2 }
-        return try UserRecord.filter(Column("id") != me && Column("deleted") == false && Column("kind") != "system").fetchAll(db)
+        let users = try UserRecord.filter(Column("id") != me && Column("deleted") == false && Column("kind") != "system").fetchAll(db)
             .sorted { (rank($0), $0.displayName.lowercased()) < (rank($1), $1.displayName.lowercased()) }
+        // The people I blocked are never offered (#3).
+        return Blocking.offered(users, blocked: try blockedUserIds(db))
+    }
+
+    /// The people I blocked (#3), from my settings; empty before the server answered and with an older server.
+    public static func blockedUserIds(_ db: Database) throws -> Set<String> {
+        Set(try settings(db).blockedUserIds)
+    }
+
+    /// « Personnes bloquées »: the people I blocked, oldest first.
+    public static func blockedPeople(_ db: Database) throws -> [BlockedPerson] {
+        let ids = try settings(db).blockedUserIds
+        let users = Dictionary(uniqueKeysWithValues: try UserRecord.filter(keys: ids).fetchAll(db).map { ($0.id, $0) })
+        return BlockedPerson.list(ids, users: users)
     }
 
     /// My groups, most recent first, each with its members: « Conversations » in the choice of a Bijou's guests

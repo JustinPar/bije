@@ -183,6 +183,16 @@ struct ConversationView: View {
     @State private var detailsGeneration = 0
     /// The composer has the keyboard focus (the Mac's ⌘V sends an image only from there or from no field).
     @State private var composerFocused = false
+    /// The people I blocked (#3): their group messages are grey lines, the composer of our direct conversation closed.
+    @State private var blockedIds: Set<String> = []
+    /// The grey lines tapped open during this visit.
+    @State private var revealedIds: Set<String> = []
+    /// « Signaler » is open on this message.
+    @State private var reportTarget: ReportTarget?
+    /// « Merci, le message a été signalé. » for two seconds.
+    @State private var reportedNotice: String?
+    /// « Bloquer <nom> » from a message's menu asks first.
+    @State private var blockRequest: BlockRequest?
 
     private var positions: [BubblePosition] {
         MessageLayout.positions(newestFirst: rows.map {
@@ -363,6 +373,14 @@ struct ConversationView: View {
             }
             .macSheet(width: 360, height: 420)
         }
+        .sheet(item: $reportTarget) { target in
+            ReportSheet(target: target, submit: { reason, alsoBlock in
+                try await live.report(messageId: target.messageId, reason: reason,
+                                      alsoBlock: alsoBlock ? target.authorId : nil)
+            }, onReported: { reportedNotice = Blocking.reportedText })
+            .macSheet(width: 420, height: 420)
+        }
+        .blockConfirmation($blockRequest) { setBlocked(true, userId: $0.userId) }
         .sheet(item: $emojiPickerRow) { row in
             EmojiPickerSheet { emoji in
                 // A picker sets a reaction; it never removes one already there.
@@ -423,6 +441,7 @@ struct ConversationView: View {
         .microphoneDeniedAlert($microphoneDenied)
         .photoSavedBanner($photoSaved)
         .savedBanner($reminderNotice, systemImage: nil, identifier: "reminder.scheduled")
+        .savedBanner($reportedNotice, identifier: "report.done")
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             photoItem = nil
@@ -544,14 +563,24 @@ struct ConversationView: View {
             let me = live.me
             let id = conversationId
             let count = limit
-            let observation = ValueObservation.tracking { db in
-                try Queries.messagePage(db, conversationId: id, me: me, limit: count)
+            let observation = ValueObservation.tracking { db -> [MessageRow] in
+                let page = try Queries.messagePage(db, conversationId: id, me: me, limit: count)
+                // The people I blocked (#3): their group messages hidden, their reactions out.
+                let isGroup = try ConversationRecord.fetchOne(db, key: id)?.isGroup ?? false
+                return Blocking.masked(page, isGroup: isGroup, blocked: try Queries.blockedUserIds(db))
             }
             do {
                 for try await value in observation.values(in: live.store.reader) {
                     rows = value
                     rowsLimit = count
                 }
+            } catch {}
+        }
+        .task(id: conversationId) {
+            revealedIds = []
+            let observation = ValueObservation.tracking { db in try Queries.blockedUserIds(db) }.removeDuplicates()
+            do {
+                for try await value in observation.values(in: live.store.reader) { blockedIds = value }
             } catch {}
         }
         .task(id: conversationId) {
@@ -688,6 +717,9 @@ struct ConversationView: View {
         if row.message.kind == "system" {
             // No menu on a system line.
             SystemMessageRow(text: row.message.body).flippedForList()
+        } else if row.hiddenAsBlocked && !revealedIds.contains(row.id) {
+            // Someone I blocked, in a group (#3): shown once tapped, still blocked.
+            HiddenMessageRow { revealedIds.insert(row.id) }.flippedForList()
         } else {
             bubble(row, position)
         }
@@ -973,6 +1005,25 @@ struct ConversationView: View {
                 run(reportingTo: $error) { try await live.closePoll(messageId: message.id) }
             })
         }
+        // #3: report any message of someone else; block (or unblock) its author when a person.
+        if Blocking.canReport(row) {
+            actions.append(MessageMenuAction(kind: .report, title: Blocking.reportTitle, systemImage: "flag") {
+                openReport(row)
+            })
+        }
+        if !row.isMine, let author = row.author, Blocking.canBlock(author, me: live.me) {
+            let name = memberName(author.id, fallback: author.displayName)
+            if blockedIds.contains(author.id) {
+                actions.append(MessageMenuAction(kind: .block, title: Blocking.unblockTitle(name), systemImage: "hand.raised.slash") {
+                    setBlocked(false, userId: author.id)
+                })
+            } else {
+                actions.append(MessageMenuAction(kind: .block, title: Blocking.blockTitle(name), systemImage: "hand.raised",
+                                                 isDestructive: true) {
+                    blockRequest = BlockRequest(userId: author.id, name: name)
+                })
+            }
+        }
         if row.isMine {
             // Not while a voice take exists: the recording bar and the edit bar share the composer.
             if ["text", "image", "file", "video"].contains(message.kind), recorder.phase == .idle {
@@ -987,6 +1038,25 @@ struct ConversationView: View {
             })
         }
         return actions
+    }
+
+    /// « Signaler » on a message: « Bloquer aussi <nom> » for a person I have not blocked yet.
+    private func openReport(_ row: MessageRow) {
+        let authorId = row.message.authorId
+        reportTarget = ReportTarget(messageId: row.message.id, authorId: authorId,
+                                    authorName: memberName(authorId, fallback: row.author?.displayName ?? "Quelqu'un"),
+                                    offersBlock: Blocking.canBlock(row.author, me: live.me) && !blockedIds.contains(authorId))
+    }
+
+    private func setBlocked(_ blocked: Bool, userId: String) {
+        run(reportingTo: $error) { try await live.setBlocked(blocked, userId: userId) }
+    }
+
+    /// What takes the composer's place (#3): nothing, my block of the other person, or the server's refusal.
+    private var composerState: Blocking.ComposerState {
+        guard let details else { return .open }
+        return Blocking.composerState(isGroup: details.isGroup, other: details.isSelf ? nil : details.directPerson,
+                                      blocked: blockedIds, refused: live.writeRefusals.contains(conversationId))
     }
 
     /// A member's name in this conversation (`Le Baron @Rob`, #261), people who left by their real name
@@ -1254,7 +1324,7 @@ struct ConversationView: View {
     private var mentionSuggestions: [MentionComposer.Row] {
         guard details?.isGroup == true, editing == nil, commandAnchor == nil,
               let query = MentionComposer.query(in: draft) else { return [] }
-        let others = (details?.members ?? []).filter { $0.member.userId != live.me }
+        let others = Blocking.mentionable((details?.members ?? []).filter { $0.member.userId != live.me }, blocked: blockedIds)
         let menu = MentionComposer.menu(for: query, names: others.map(\.displayName), botNames: botNames,
                                         nicknames: mentionNicknames)
         return MentionComposer.rows(menu, unfolded: aiUnfolded)
@@ -1384,7 +1454,15 @@ struct ConversationView: View {
                                                onResults: { showingSearchResults = true })
                 }
             } else {
-                composerArea
+                switch composerState {
+                case .blockedByMe(let userId, let name):
+                    BlockedComposerBar(name: name) { setBlocked(false, userId: userId) }
+                case .cannotWrite:
+                    CannotWriteNotice()
+                    composerArea
+                case .open:
+                    composerArea
+                }
             }
         }
         .composerBarBackground()
@@ -1762,6 +1840,8 @@ struct ConversationView: View {
     }
 
     private func send() {
+        // A new try: a `blocked` refusal before says nothing about this one (#3).
+        live.writeRefusals.forget(conversationId)
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if let editing {
             // A caption (photo, file, video) may be emptied; a text may not.
@@ -2290,8 +2370,15 @@ struct ConversationView: View {
             return
         }
         #endif
+        let conversation = conversationId
         run(reportingTo: $error) {
-            try await live.toggleReaction(messageId: row.message.id, emoji: emoji, isMine: isMine)
+            do {
+                try await live.toggleReaction(messageId: row.message.id, emoji: emoji, isMine: isMine)
+            } catch let failure as APIError where failure.code == "blocked" {
+                // A direct conversation where one of us blocked the other (#3): the composer says so too.
+                live.writeRefusals.refused(conversation)
+                throw failure
+            }
             if haptic { Haptics.reaction() }
         }
     }

@@ -91,15 +91,16 @@ public final class SessionController {
     }
 
     /// `serverURL` is the « Serveur » field (or the default); it is normalized like the build setting.
+    /// `acceptedTerms`: « J'accepte les conditions d'utilisation » was ticked (#3).
     public func register(serverURL: URL, invite: String, displayName: String, password: String,
-                         deviceName: String?) async throws {
+                         deviceName: String?, acceptedTerms: Bool = false) async throws {
         guard let code = InviteCode.parse(invite) else { throw OnboardingError.invalidInvite }
         let server = try Self.normalized(serverURL)
         // No hooks: a 401 here is a wrong answer to this form, never a dead session.
         let api = dependencies.makeAPI(server, tokens, APIHooks())
         let session = try await api.register(RegisterRequest(
             inviteCode: code, displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines),
-            password: password, deviceName: deviceName))
+            password: password, deviceName: deviceName, acceptedTerms: acceptedTerms ? true : nil))
         try begin(session, serverURL: server)
     }
 

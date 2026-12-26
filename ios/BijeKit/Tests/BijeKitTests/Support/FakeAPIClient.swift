@@ -137,6 +137,17 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         try voidResult.get()
     }
 
+    func acceptTerms() async throws { record("acceptTerms"); try voidResult.get() }
+    func blockUser(id: String) async throws { record("block:\(id)"); try voidResult.get() }
+    func unblockUser(id: String) async throws { record("unblock:\(id)"); try voidResult.get() }
+    /// The reasons of `reportMessage`, in order.
+    private(set) var reportReasons: [String?] = []
+    func reportMessage(id: String, reason: String?) async throws {
+        record("report:\(id)")
+        lock.withLock { reportReasons.append(reason) }
+        try voidResult.get()
+    }
+
     func updateProfile(_ request: UpdateProfileRequest) async throws -> UserDTO {
         record("updateProfile")
         lock.withLock { profileRequests.append(request) }

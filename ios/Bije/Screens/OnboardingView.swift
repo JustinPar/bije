@@ -13,6 +13,8 @@ struct OnboardingView: View {
     @State private var password = ""
     @State private var server = ""
     @State private var showServer = false
+    /// « J'accepte les conditions d'utilisation » (#3): « Créer mon compte » waits for it.
+    @State private var acceptedTerms = false
     @State private var busy = false
     @State private var error: String?
 
@@ -75,6 +77,17 @@ struct OnboardingView: View {
                 }
             }
 
+            if mode == .register {
+                Section {
+                    Toggle(Blocking.termsCheckbox, isOn: $acceptedTerms)
+                        .accessibilityIdentifier("onboarding.terms")
+                    Link("Lire les conditions d'utilisation", destination: AppConfig.termsURL(for: typedServerURL))
+                        .font(.footnote)
+                        .linkCursor()
+                        .accessibilityIdentifier("onboarding.termsLink")
+                }
+            }
+
             if let error {
                 Section {
                     // Label-colored text: the Failure red is AA on white but not on dark cells.
@@ -102,7 +115,7 @@ struct OnboardingView: View {
                 }
                 .listRowBackground(Theme.Palette.primary)
                 .foregroundStyle(Theme.Palette.onBrand)
-                .disabled(busy)
+                .disabled(busy || (mode == .register && !acceptedTerms))
                 .macDefaultAction()
                 .accessibilityIdentifier("onboarding.submit")
             }
@@ -115,7 +128,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
                 .listRowBackground(Color.clear)   // a link under the form, not a field
                 .accessibilityIdentifier("onboarding.switch")
-                Link("Confidentialité", destination: AppConfig.privacyURL(for: AppConfig.normalizedServerURL(server) ?? session.serverURL))
+                Link("Confidentialité", destination: AppConfig.privacyURL(for: typedServerURL))
                     .font(.footnote)
                     .linkCursor()
                     .frame(maxWidth: .infinity)
@@ -125,6 +138,9 @@ struct OnboardingView: View {
         }
         .onAppear { if server.isEmpty { server = session.serverURL.absoluteString } }
     }
+
+    /// The « Serveur » field once normalized, else the default: where the legal pages are read.
+    private var typedServerURL: URL { AppConfig.normalizedServerURL(server) ?? session.serverURL }
 
     private func submit() async {
         error = nil
@@ -143,7 +159,7 @@ struct OnboardingView: View {
             switch mode {
             case .register:
                 try await session.register(serverURL: url, invite: invite, displayName: name, password: password,
-                                           deviceName: DeviceInfo.name)
+                                           deviceName: DeviceInfo.name, acceptedTerms: acceptedTerms)
             case .login:
                 try await session.login(serverURL: url, displayName: name, password: password,
                                         deviceName: DeviceInfo.name)
