@@ -1,5 +1,11 @@
 package com.riento.bije.ui.onboarding
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -94,6 +100,30 @@ class OnboardingScreenTest {
         compose.onNodeWithTag("onboarding.submit").performScrollTo().performClick()
         compose.waitUntil { fake.calls.isNotEmpty() }
         assertEquals(listOf("register:null:https://bije.example.org/invite/9f86d081884c7d65:Léa"), fake.calls)
+    }
+
+    /** #5: the terms beside the box are those of the invite link's server; the showcase site's for a bare code. */
+    @Test
+    fun termsLinkFollowsTheInviteLinksServer() {
+        val opened = mutableListOf<String>()
+        val handler = object : UriHandler { override fun openUri(uri: String) { opened += uri } }
+        var invite by mutableStateOf("https://bije.example.org/invite/9f86d081884c7d65")
+        compose.setContent {
+            BijeTheme { CompositionLocalProvider(LocalUriHandler provides handler) { OnboardingScreen(Fake(serverUrl = null), invite) } }
+        }
+        compose.onNodeWithTag("onboarding.termsLink").performScrollTo().performClick()
+        invite = "9f86d081884c7d65"
+        compose.waitForIdle()
+        compose.onNodeWithTag("onboarding.termsLink").performScrollTo().performClick()
+        compose.onNodeWithTag("onboarding.terms.link").performScrollTo().performClick()
+        assertEquals(
+            listOf(
+                "https://bije.example.org/conditions.html",
+                "https://justinpar.github.io/bije/conditions.html",
+                "https://justinpar.github.io/bije/conditions.html",
+            ),
+            opened,
+        )
     }
 
     /** #5: a bare code asks for the server. */

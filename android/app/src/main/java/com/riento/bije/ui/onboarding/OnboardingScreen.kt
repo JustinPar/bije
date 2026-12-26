@@ -172,8 +172,8 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                 )
             }
-            // No server is known before a login: the showcase site's pages (#5).
-            if (register) TermsCheckbox(acceptedTerms, { acceptedTerms = it }) { AppConfig.termsUrl(null) }
+            // The terms of the invite link's server, the one being joined; the showcase site's for a bare code (#5).
+            if (register) TermsCheckbox(acceptedTerms, { acceptedTerms = it }) { AppConfig.termsUrl(linkServer) }
             error?.let {
                 Row(
                     Modifier.fillMaxWidth().testTag("onboarding.error").semantics(mergeDescendants = true) {},
