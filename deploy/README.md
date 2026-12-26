@@ -406,6 +406,8 @@ Le Service relance le serveur quand il s'arrête. Le bouton « Redémarrer » en
 1. `deploy/bootstrap.sh` : dossiers, clé APNs, `shared/.env` (demande le mot de passe PostgreSQL).
 2. `deploy/deploy.sh stage` : construit, envoie et active la release sans redémarrer.
 3. Créer le Service « bije » (ci-dessus), puis `deploy/deploy.sh check`.
+4. Créer dans l'app un groupe qui ne contient que l'exploitant (et ses modérateurs), puis le choisir comme groupe de
+   modération : `server moderation-group '<nom>'` (voir « Signalements et exclusions »).
 
 ## Déployer
 
@@ -480,8 +482,11 @@ l'App Store). Les commandes se lancent sur le serveur, dans `~/bije/shared` (pou
     ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server delete-message <id du message>"
     ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server remove-user '<nom>'"
 
-`moderation-group` sans argument affiche le groupe actuel, `off` le retire ; sans groupe de modération, le groupe de
-l'alerte disque sert. Détails : `server/README.md`, section Modération.
+Choisir ce groupe fait partie de l'installation (le serveur écrit un `warn` à chaque démarrage tant qu'il ne l'est
+pas). Il ne doit contenir que l'exploitant (et ses modérateurs) : ses membres lisent les messages signalés. Aucun autre
+groupe ne le remplace, pas même celui de l'alerte disque ; sans lui, les signalements sont seulement enregistrés et
+écrits dans les logs. `moderation-group` sans argument affiche le groupe actuel, `off` le retire. Détails :
+`server/README.md`, section Modération.
 
 ## Vérifier
 

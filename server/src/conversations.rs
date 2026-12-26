@@ -506,7 +506,7 @@ pub async fn add_member_route(State(state): State<AppState>, auth: AuthUser, Pat
     };
     if let Some(bijou) = bijou {
         authz::require_member(&state.db, id, auth.user_id).await?;
-        require_not_blocked_by(&state, req.user_id, auth.user_id).await?;
+        // The block is checked there, once the right to invite is.
         crate::bijoux::discussion::invite_from_settings(&state, id, bijou, auth.user_id, req.user_id).await?;
         return Ok(StatusCode::NO_CONTENT);
     }

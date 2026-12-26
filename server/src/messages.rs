@@ -511,7 +511,7 @@ async fn update_and_emit(state: &AppState, update_sql: &str, id: Uuid, body: Opt
         (status = 200, description = r#"The message."#, body = crate::dto::MessageDto),
         (status = 400, description = r#"`not_editable`: a voice message, a poll, a Bijou card; `bad_request`: a deleted or `system` message, an empty or too long text."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`; `not_author`."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`; `not_author`; `blocked`: a direct conversation where one of us blocked the other."#, body = crate::error::ErrorBody),
         (status = 404, description = r#"`not_found`."#, body = crate::error::ErrorBody),
     ),
 )]
@@ -519,6 +519,7 @@ pub async fn edit(State(state): State<AppState>, auth: AuthUser, Path(id): Path<
     let current = load_message(&state.db, id).await?;
     authz::require_member(&state.db, current.conversation_id, auth.user_id).await?;
     authz::check_author(current.author_id, auth.user_id)?;
+    crate::moderation::require_not_blocked_in(&state.db, current.conversation_id, auth.user_id).await?;
     if current.deleted_at.is_some() {
         return Err(AppError::bad_request("message is deleted"));
     }

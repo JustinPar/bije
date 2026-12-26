@@ -107,7 +107,7 @@ async fn replay(state: &AppState, id: Uuid, creator: Uuid) -> AppResult<(StatusC
 }
 
 /// The people to invite: the ids asked for (unknown: 400) and, on request, the humans of the origin
-/// conversation. Only live humans, never the creator, each once.
+/// conversation. Only live humans, never the creator nor someone who blocked them, each once.
 async fn invitees(conn: &mut PgConnection, creator: Uuid, req: &CreateBijouReq) -> AppResult<Vec<Uuid>> {
     let known: Vec<(Uuid, bool)> = sqlx::query_as("SELECT id, kind = 'human' AND deleted_at IS NULL FROM users WHERE id = ANY($1)")
         .bind(&req.invite_user_ids)
@@ -129,9 +129,17 @@ async fn invitees(conn: &mut PgConnection, creator: Uuid, req: &CreateBijouReq) 
         .await?;
         out.extend(members);
     }
-    let mut seen = std::collections::HashSet::from([creator]);
-    out.retain(|id| seen.insert(*id));
+    // Whoever blocked the creator is left out, silently (#3).
+    seen_and_not_blocking(conn, creator, &mut out).await?;
     Ok(out)
+}
+
+/// Keeps each id once, never `me` nor someone who blocked `me`.
+async fn seen_and_not_blocking(conn: &mut PgConnection, me: Uuid, ids: &mut Vec<Uuid>) -> AppResult<()> {
+    let blockers = crate::moderation::blockers_of(&mut *conn, me).await?;
+    let mut seen = std::collections::HashSet::from([me]);
+    ids.retain(|id| !blockers.contains(id) && seen.insert(*id));
+    Ok(())
 }
 
 /// `POST /bijoux`: the Bijou, its discussion (the creator is its owner and goes) and the invitations, in one
@@ -142,13 +150,13 @@ async fn invitees(conn: &mut PgConnection, creator: Uuid, req: &CreateBijouReq) 
     operation_id = "createBijou",
     tag = "Bijoux",
     summary = r#"Create a Bijou"#,
-    description = r#"Creates the event, its discussion (a group I own), my « going » answer, the invitations (200 at most), then its card in `origin_conversation_id`. Title 1 to 80 characters, start between now and 2 years ahead, end 7 days later at most, place 200 and description 2000 characters at most."#,
+    description = r#"Creates the event, its discussion (a group I own), my « going » answer, the invitations (200 at most; people who blocked me are left out, silently), then its card in `origin_conversation_id`. Title 1 to 80 characters, start between now and 2 years ahead, end 7 days later at most, place 200 and description 2000 characters at most."#,
     responses(
         (status = 200, description = r#"This `client_id` was used already."#, body = crate::bijoux::BijouDto),
         (status = 201, description = r#"Created."#, body = crate::bijoux::BijouDto),
         (status = 400, description = r#"`bad_request`."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`: the origin conversation."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`: the origin conversation; `blocked`: the origin is a direct conversation where one of us blocked the other."#, body = crate::error::ErrorBody),
     ),
 )]
 pub async fn create(State(state): State<AppState>, auth: AuthUser, Json(req): Json<CreateBijouReq>) -> AppResult<(StatusCode, Json<BijouDto>)> {
@@ -179,6 +187,7 @@ pub async fn create(State(state): State<AppState>, auth: AuthUser, Json(req): Js
     let visibility = validate_visibility(req.visibility.as_deref())?;
     if let Some(origin) = req.origin_conversation_id {
         authz::require_member(&state.db, origin, me).await?;
+        crate::moderation::require_not_blocked_in(&state.db, origin, me).await?;
     }
 
     let mut tx = events::begin(&state.db).await?;
@@ -441,7 +450,7 @@ pub struct ShareReq {
     operation_id = "shareBijou",
     tag = "Bijoux",
     summary = r#"Share a Bijou in a conversation"#,
-    description = r#"Posts its card, when I may invite."#,
+    description = r#"Posts its card, when I may invite. With `invite_members`, people who blocked me are not invited, silently."#,
     params(
         ("id", description = r#"Id of the Bijou."#),
     ),
@@ -450,7 +459,7 @@ pub struct ShareReq {
         (status = 201, description = r#"The card."#, body = crate::dto::MessageDto),
         (status = 400, description = r#"`bad_request`: into its own discussion."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`; `forbidden`."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`; `forbidden`; `blocked`: a direct conversation where one of us blocked the other."#, body = crate::error::ErrorBody),
         (status = 404, description = r#"`not_found`: unknown or hidden."#, body = crate::error::ErrorBody),
         (status = 409, description = r#"`bijou_closed`: cancelled or over."#, body = crate::error::ErrorBody),
     ),
@@ -479,6 +488,7 @@ pub async fn share(
     }
     // On the transaction: a second pool connection under the global lock could starve the pool.
     authz::require_member(&mut *tx, req.conversation_id, me).await?;
+    crate::moderation::require_not_blocked_in(&mut *tx, req.conversation_id, me).await?;
     if !rules::can_invite(row.is_public(), row.guests_can_invite, &viewer) {
         return Err(AppError::new(ErrorCode::Forbidden, "you may not share this bijou"));
     }
@@ -494,10 +504,12 @@ pub async fn share(
             "SELECT m.user_id FROM members m JOIN users u ON u.id = m.user_id
              WHERE m.conversation_id = $1 AND u.kind = 'human' AND u.deleted_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM bijou_responses r WHERE r.bijou_id = $2 AND r.user_id = m.user_id)
+               AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = m.user_id AND b.blocked_id = $3)
              ORDER BY m.joined_at, m.user_id",
         )
         .bind(req.conversation_id)
         .bind(row.id)
+        .bind(me)
         .fetch_all(&mut *tx)
         .await?;
         for user in newcomers {
@@ -647,7 +659,7 @@ pub struct InviteReq {
     operation_id = "inviteToBijou",
     tag = "Bijoux",
     summary = r#"Invite"#,
-    description = r#"The organizers; for a public Bijou, whoever sees it; for a private one, the guests who did not answer no, when `guests_can_invite`. 200 people at most; someone who already answered, no included, is not invited again."#,
+    description = r#"The organizers; for a public Bijou, whoever sees it; for a private one, the guests who did not answer no, when `guests_can_invite`. 200 people at most; someone who already answered, no included, is not invited again, nor is someone who blocked me (silently)."#,
     params(
         ("id", description = r#"Id of the Bijou."#),
     ),
@@ -682,9 +694,13 @@ pub async fn invite(
     if let Some(unknown) = req.user_ids.iter().find(|id| !known.iter().any(|(k, _)| k == *id)) {
         return Err(AppError::bad_request(format!("unknown user {unknown}")));
     }
+    let mut people: Vec<Uuid> = req.user_ids.iter().copied().filter(|u| known.iter().any(|(k, human)| k == u && *human)).collect();
+    // Someone who blocked me is left out, silently (#3).
+    let blockers = crate::moderation::blockers_of(&mut *tx, me).await?;
     let mut seen = std::collections::HashSet::new();
+    people.retain(|u| !blockers.contains(u) && seen.insert(*u));
     let mut invited = Vec::new();
-    for user in req.user_ids.iter().copied().filter(|u| seen.insert(*u) && known.iter().any(|(k, human)| k == u && *human)) {
+    for user in people {
         let has_row: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM bijou_responses WHERE bijou_id = $1 AND user_id = $2)")
             .bind(row.id)
             .bind(user)

@@ -1,6 +1,7 @@
 //! Report a message, block a person, accept the terms of use, and the operator's commands that act on reports (#3,
 //! `docs/superpowers/specs/2026-12-26-report-block-design.md`). A report is posted by bije_app in the moderation
-//! group (`server moderation-group`), else in the disk alert's group, else only logged.
+//! group (`server moderation-group`), else only logged: that group is never replaced by another, since its members
+//! read the reported messages.
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -114,18 +115,23 @@ fn shorten(text: &str) -> String {
     }
 }
 
-/// What the operator reads of the message: its text, quoted and shortened, or its kind (« une photo »).
+/// What the operator reads of the message: its text, quoted and shortened, or its kind (« une photo »), followed by
+/// its caption when it has one (« une photo avec la légende « … » »).
 pub fn excerpt(message: &MessageDto) -> String {
     if message.deleted_at.is_some() {
         return "un message supprimé".into();
     }
-    match message.kind.as_str() {
-        "image" if message.image.as_ref().is_some_and(|i| i.0.animated) => "un GIF".into(),
-        "image" => "une photo".into(),
-        "voice" => "un message vocal".into(),
-        "video" => "une vidéo".into(),
-        "file" => "un fichier".into(),
-        _ => format!("«\u{a0}{}\u{a0}»", shorten(message.body.trim())),
+    let kind = match message.kind.as_str() {
+        "image" if message.image.as_ref().is_some_and(|i| i.0.animated) => "un GIF",
+        "image" => "une photo",
+        "voice" => "un message vocal",
+        "video" => "une vidéo",
+        "file" => "un fichier",
+        _ => return format!("«\u{a0}{}\u{a0}»", shorten(message.body.trim())),
+    };
+    match message.body.trim() {
+        "" => kind.into(),
+        caption => format!("{kind} avec la légende «\u{a0}{}\u{a0}»", shorten(caption)),
     }
 }
 
@@ -140,11 +146,18 @@ pub fn report_body(reporter: &str, author: &str, conversation: Option<&str>, exc
     format!("🚩 Signalement\u{a0}: {reporter} signale un message de {author} {place}\u{a0}: {excerpt}{reason}. Message n°\u{a0}{message_id}.")
 }
 
-/// Where bije_app writes to the operator: the moderation group, else the disk alert's group.
+/// Where bije_app writes to the operator: the moderation group, chosen with `server moderation-group`. No other group
+/// stands in for it: its members read the reported messages, so it holds only the operator and their moderators.
 pub async fn moderation_group(db: &PgPool) -> AppResult<Option<Uuid>> {
-    match group_setting::group(db, SETTING).await? {
-        Some(id) => Ok(Some(id)),
-        None => crate::disk_alert::alert_group(db).await,
+    group_setting::group(db, SETTING).await
+}
+
+/// At start-up: a `warn` when no moderation group is chosen (reports would only be logged).
+pub async fn warn_without_moderation_group(db: &PgPool) {
+    match moderation_group(db).await {
+        Ok(Some(_)) => {}
+        Ok(None) => tracing::warn!("no moderation group (server moderation-group <name>): reports are only logged"),
+        Err(error) => tracing::warn!(%error, "could not read the moderation group"),
     }
 }
 
@@ -186,10 +199,15 @@ pub async fn has_blocked<'e, E: sqlx::PgExecutor<'e>>(db: E, blocker: Uuid, bloc
         .await?)
 }
 
-/// 403 `blocked` when `user_id` acts in a direct conversation whose other member they blocked, or who blocked them.
-/// Groups are never affected.
-pub async fn require_not_blocked_in(db: &PgPool, conversation_id: Uuid, user_id: Uuid) -> AppResult<()> {
-    let blocked: bool = sqlx::query_scalar(
+/// The people who blocked `user`.
+pub async fn blockers_of<'e, E: sqlx::PgExecutor<'e>>(db: E, user: Uuid) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT blocker_id FROM blocks WHERE blocked_id = $1").bind(user).fetch_all(db).await?)
+}
+
+/// Whether `conversation_id` is a direct conversation whose other member `user_id` blocked, or who blocked them.
+/// Always false for a group.
+pub async fn is_blocked_in<'e, E: sqlx::PgExecutor<'e>>(db: E, conversation_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(
         "SELECT EXISTS (
            SELECT 1 FROM conversations c
            JOIN members o ON o.conversation_id = c.id AND o.user_id <> $2
@@ -199,8 +217,13 @@ pub async fn require_not_blocked_in(db: &PgPool, conversation_id: Uuid, user_id:
     .bind(conversation_id)
     .bind(user_id)
     .fetch_one(db)
-    .await?;
-    if blocked {
+    .await?)
+}
+
+/// 403 `blocked` when `user_id` acts in a direct conversation whose other member they blocked, or who blocked them.
+/// Groups are never affected. Takes the pool or, inside a transaction, its connection.
+pub async fn require_not_blocked_in<'e, E: sqlx::PgExecutor<'e>>(db: E, conversation_id: Uuid, user_id: Uuid) -> AppResult<()> {
+    if is_blocked_in(db, conversation_id, user_id).await? {
         return Err(AppError::new(ErrorCode::Blocked, "this conversation is blocked"));
     }
     Ok(())
@@ -210,12 +233,16 @@ async fn set_block(state: &AppState, me: Uuid, other: Uuid, on: bool) -> AppResu
     if other == me {
         return Err(AppError::bad_request("you cannot block yourself"));
     }
-    let kind: Option<String> =
-        sqlx::query_scalar("SELECT kind FROM users WHERE id = $1").bind(other).fetch_optional(&state.db).await?;
-    match kind.as_deref() {
+    let kind: Option<(String, bool)> = sqlx::query_as("SELECT kind, deleted_at IS NOT NULL FROM users WHERE id = $1")
+        .bind(other)
+        .fetch_optional(&state.db)
+        .await?;
+    match kind {
         None => return Err(AppError::not_found("user not found")),
-        Some("human") => {}
-        Some(_) => return Err(AppError::bad_request("only a person can be blocked")),
+        // Unblocking stays possible, to clear the list.
+        Some((_, true)) if on => return Err(AppError::bad_request("this account was deleted")),
+        Some((kind, _)) if kind != "human" => return Err(AppError::bad_request("only a person can be blocked")),
+        Some(_) => {}
     }
     let mut tx = events::begin(&state.db).await?;
     let sql = if on {
@@ -234,13 +261,13 @@ async fn set_block(state: &AppState, me: Uuid, other: Uuid, on: bool) -> AppResu
     operation_id = "blockUser",
     tag = "Users",
     summary = r#"Block a person"#,
-    description = r#"Idempotent. Neither of us can write or react in our direct conversation any more (403 `blocked`, its history stays), they cannot add me to a group, and I get no notification for their messages in groups. Private: the list is in my settings (`blocked_user_ids`, `settings.changed`), never shown to them. A person only: not the AI, its personas, bije_app."#,
+    description = r#"Idempotent. Neither of us can write, edit, react, vote, schedule a `/rappel` or share a Bijou in our direct conversation any more (403 `blocked`, its history stays), and a reminder pending there is not posted. They cannot add me to a group (403 `blocked`) and their Bijou invitations skip me silently. I get no notification for their messages in groups, nor for the reminders bije_app posts there for them. Private: the list is in my settings (`blocked_user_ids`, `settings.changed`), never shown to them. A person only, with an account: not the AI, its personas, bije_app, a deleted account."#,
     params(
         ("id", description = r#"Id of the person."#),
     ),
     responses(
         (status = 204, description = r#"Blocked."#),
-        (status = 400, description = r#"`bad_request`: myself, or an account that is not a person's."#, body = crate::error::ErrorBody),
+        (status = 400, description = r#"`bad_request`: myself, an account that is not a person's, a deleted account."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
         (status = 404, description = r#"`not_found`: unknown user."#, body = crate::error::ErrorBody),
     ),
@@ -353,8 +380,15 @@ pub async fn delete_message_command(state: &AppState, id: Uuid) -> anyhow::Resul
         .await?
         .rows_affected();
     let line = format!("✅ Message n°\u{a0}{id} retiré.");
-    post_to_moderators(state, line.clone()).await?;
+    confirm(state, &line).await;
     Ok(format!("{line} Signalements traités\u{a0}: {resolved}."))
+}
+
+/// A command's confirmation in the moderation group. The command has done its work: a failed post is only logged.
+async fn confirm(state: &AppState, line: &str) {
+    if let Err(error) = post_to_moderators(state, line.to_string()).await {
+        tracing::warn!(%error, %line, "confirmation not posted to the moderation group");
+    }
 }
 
 /// `server remove-user <name or id>`: deletes the account as `DELETE /users/me` would, marks the reports of its
@@ -379,7 +413,7 @@ pub async fn remove_user_command(state: &AppState, name: &str) -> anyhow::Result
     .await?
     .rows_affected();
     let line = format!("✅ Compte de {display_name} supprimé.");
-    post_to_moderators(state, line.clone()).await?;
+    confirm(state, &line).await;
     Ok(format!("{line} Signalements traités\u{a0}: {resolved}."))
 }
 

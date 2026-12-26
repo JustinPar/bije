@@ -133,6 +133,7 @@ async fn main() -> anyhow::Result<()> {
     if !state.gifs.enabled() {
         tracing::warn!("KLIPY_API_KEY not set, no GIF search");
     }
+    bijsender::moderation::warn_without_moderation_group(&state.db).await;
     bijsender::jobs::spawn_all(&state, &jobs_stop);
     app::spawn_release_announcement(state.clone());
     let router = app::build_router(state, &jobs_stop);

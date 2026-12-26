@@ -53,9 +53,12 @@ l'exploitant agit par ces commandes.
     cargo run -- delete-message <id>              # retire le message (« Message supprimé »), signalements traités
     cargo run -- remove-user <nom>                # supprime le compte comme DELETE /users/me, signalements traités
 
-Sans groupe de modération, les signalements vont dans le groupe de l'alerte disque (`alert-group`) ; sans l'un ni
-l'autre, ils sont seulement enregistrés (table `reports`) et écrits dans les logs (`warn`). `delete-message` et
-`remove-user` confirment dans ce groupe (« ✅ … »). Lancées à côté du serveur, ces deux commandes écrivent en base et
+Choisir le groupe de modération fait partie de l'installation. Ses membres lisent les messages signalés : il ne
+contient que l'exploitant (et ses éventuels modérateurs), jamais d'autres personnes. Aucun autre groupe ne le remplace
+(pas même celui de l'alerte disque) : sans lui, les signalements sont seulement enregistrés (table `reports`) et écrits
+dans les logs (`warn`), et le serveur le rappelle par un `warn` à chaque démarrage. `delete-message` et `remove-user`
+confirment dans ce groupe (« ✅ … ») ; si la confirmation ne peut pas y être postée, la commande réussit quand même
+(un `warn` dans les logs). Lancées à côté du serveur, ces deux commandes écrivent en base et
 envoient les notifications push, mais ne réveillent pas les WebSocket du serveur en marche : les apps ouvertes voient
 le changement à leur prochaine synchronisation (la notification de la confirmation en déclenche une chez les
 modérateurs).
