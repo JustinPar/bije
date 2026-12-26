@@ -56,7 +56,8 @@ Bije n'a pas de rôle d'administrateur du serveur : l'exploitant agit par la lig
   les logs (`warn`).
   - Le message : « 🚩 Signalement : Léa signale un message de Max dans « Les cousins » : « extrait… » (raison :
     « … »). Message n° `<id>`. » L'extrait fait 200 caractères au plus ; pour une photo, une vidéo ou un fichier,
-    son type.
+    son type. Dans une conversation à deux : « … dans leur conversation à deux : … ». Un second signalement du
+    même message par la même personne ne reposte rien.
   - Les membres de ce groupe reçoivent la notification habituelle : c'est le moyen de tenir les 24 h.
   - Le texte d'un message privé arrive ainsi chez l'exploitant : la politique de confidentialité le dit (« un message
     signalé est transmis à l'exploitant pour examen »).
@@ -75,8 +76,8 @@ Bije n'a pas de rôle d'administrateur du serveur : l'exploitant agit par la lig
   appareils. La liste n'est jamais montrée à la personne bloquée.
 - **Effets côté serveur** :
   - **Conversation à deux** : aucun des deux ne peut plus y écrire tant que le blocage dure, dans un sens comme dans
-    l'autre. `POST /conversations/{id}/messages` répond 403 `blocked`. Les réactions sont refusées de la même façon.
-    L'historique reste.
+    l'autre. `POST /conversations/{id}/messages` répond 403 `blocked`. Mettre une réaction
+    est refusé de la même façon (retirer une réaction déjà mise reste possible). L'historique reste.
     - Le message d'erreur ne dit pas qui a bloqué qui : chez l'un, l'app affiche « Tu as bloqué <nom>. Débloque-le
       pour lui écrire. » ; chez l'autre, « Tu ne peux pas écrire dans cette conversation. »
     - Créer la conversation à deux (`POST /conversations`, `direct`) reste possible : elle renvoie la conversation
@@ -104,8 +105,12 @@ Trois commandes, à côté de `server invite` :
   conversation, extrait, id du message).
 - `server delete-message <id>` : retire le message comme s'il était effacé par son auteur (« Message supprimé »), et
   marque traités ses signalements.
-- `server remove-user <nom>` : supprime le compte comme `DELETE /users/me` (appareils déconnectés, compte affiché
-  « Compte supprimé », nom libéré). Ses signalements en cours sont marqués traités.
+- `server remove-user <nom>` (ou son id) : supprime le compte comme `DELETE /users/me` (appareils déconnectés, compte
+  affiché « Compte supprimé », nom libéré). Les signalements en cours de ses messages sont marqués traités.
+
+Ces commandes tournent dans un processus à part du serveur : elles écrivent en base et envoient les notifications
+push (la commande attend leur envoi), mais ne réveillent pas les WebSocket du serveur en marche. Les apps ouvertes
+voient le message retiré ou le compte supprimé à leur prochaine synchronisation.
 
 `bije_app` confirme chaque action dans le groupe de modération (« ✅ Message n° … retiré. »). Une modération depuis
 l'app (rôle d'exploitant) est hors sujet ici : elle viendra si un serveur auto-hébergé en a besoin.
@@ -126,8 +131,8 @@ Ajouts seulement :
 
 Migration `0043_reports_blocks.sql` : `users.terms_accepted_at`, tables `reports` et `blocks`.
 
-Contrat écrit, `contract/fixtures/` (`report`, `settings` avec les nouveaux champs) et `contract/openapi.json`
-régénéré.
+Contrat écrit, `contract/fixtures/` (`settings` et `conversation_with_members` avec les nouveaux champs) et
+`contract/openapi.json` régénéré. Pas d'exemple `report` : la route répond 204, sans corps.
 
 ## Tests
 

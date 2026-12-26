@@ -26,6 +26,10 @@ pub struct RegisterReq {
     pub password: String,
     #[serde(default)]
     pub device_name: Option<String>,
+    /// `true`: the person ticked « J'accepte les conditions d'utilisation » (#3). Optional so that older apps still
+    /// sign up: without it the account is asked once, through `terms_accepted` in the settings.
+    #[serde(default)]
+    pub accepted_terms: Option<bool>,
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -97,7 +101,7 @@ async fn fetch_user(db: &PgPool, id: Uuid) -> AppResult<UserDto> {
     operation_id = "register",
     tag = "Auth",
     summary = r#"Sign up with an invitation"#,
-    description = r#"Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    description = r#"Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
     responses(
         (status = 201, description = r#"Account created."#, body = crate::auth::routes::SessionResp),
         (status = 400, description = r#"`invalid_invite`: unknown, expired or used up code; `bad_request`: name or password refused, name taken."#, body = crate::error::ErrorBody),
@@ -125,12 +129,16 @@ pub async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq
     }
 
     let user_id = Uuid::new_v4();
-    let inserted = sqlx::query("INSERT INTO users (id, display_name, password_hash, kind) VALUES ($1, $2, $3, 'human')")
-        .bind(user_id)
-        .bind(&name)
-        .bind(&password_hash)
-        .execute(&mut *tx)
-        .await;
+    let inserted = sqlx::query(
+        "INSERT INTO users (id, display_name, password_hash, kind, terms_accepted_at)
+         VALUES ($1, $2, $3, 'human', CASE WHEN $4 THEN now() END)",
+    )
+    .bind(user_id)
+    .bind(&name)
+    .bind(&password_hash)
+    .bind(req.accepted_terms == Some(true))
+    .execute(&mut *tx)
+    .await;
     match inserted {
         Ok(_) => {}
         Err(e) if is_unique_violation(&e) => return Err(AppError::bad_request("display_name already taken")),
@@ -652,19 +660,24 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
     if !ok {
         return Err(AppError::new(ErrorCode::InvalidCredentials, "invalid password"));
     }
+    delete_account(&state, auth.user_id).await?;
+    Ok((StatusCode::NO_CONTENT, cleared_session_cookie()))
+}
 
+/// Deletes the account as `DELETE /users/me` does, without its password check: also `server remove-user` (#3).
+pub async fn delete_account(state: &AppState, user_id: Uuid) -> AppResult<()> {
     let mut tx = crate::events::begin(&state.db).await?;
     let groups: Vec<Uuid> = sqlx::query_scalar(
         "SELECT m.conversation_id FROM members m JOIN conversations c ON c.id = m.conversation_id
          WHERE m.user_id = $1 AND c.kind = 'group'",
     )
-    .bind(auth.user_id)
+    .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
     // Bijoux first, while the account is still in their discussions: hand over or cancel what it owns.
-    let cancelled = crate::bijoux::discussion::on_account_deleted(&mut tx, auth.user_id).await?;
+    let cancelled = crate::bijoux::discussion::on_account_deleted(&mut tx, user_id).await?;
     for &id in &groups {
-        crate::conversations::leave_group(&mut tx, id, auth.user_id).await?;
+        crate::conversations::leave_group(&mut tx, id, user_id).await?;
     }
     // A discussion whose owner left by the usual rule (last organizer gone): its Bijou follows, unless it was just
     // cancelled for want of an organizer (or earlier): a cancelled Bijou keeps its owner.
@@ -672,14 +685,16 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
         "UPDATE bijoux b SET owner_id = c.owner_user_id FROM conversations c
          WHERE c.id = b.conversation_id AND b.owner_id = $1 AND c.owner_user_id IS NOT NULL AND b.cancelled_at IS NULL",
     )
-    .bind(auth.user_id)
+    .bind(user_id)
     .execute(&mut *tx)
     .await?;
+    // The people it blocked: a private list, gone with the account.
+    sqlx::query("DELETE FROM blocks WHERE blocker_id = $1").bind(user_id).execute(&mut *tx).await?;
     for table in ["devices", "member_quick_reactions", "member_settings", "ai_requests", "oauth_codes"] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE user_id = $1")).bind(auth.user_id).execute(&mut *tx).await?;
+        sqlx::query(&format!("DELETE FROM {table} WHERE user_id = $1")).bind(user_id).execute(&mut *tx).await?;
     }
     // The direct conversations keep their member row: its private choices go back to their defaults too.
-    sqlx::query("UPDATE members SET auto_save_photos = NULL WHERE user_id = $1").bind(auth.user_id).execute(&mut *tx).await?;
+    sqlx::query("UPDATE members SET auto_save_photos = NULL WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
     sqlx::query(
         "UPDATE users SET display_name = $2, password_hash = NULL, avatar_media_id = NULL, bubble_color = NULL,
                 text_color = NULL, font = NULL, quick_reactions = NULL, show_others_styles = DEFAULT,
@@ -688,7 +703,7 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
                 deleted_at = now()
          WHERE id = $1",
     )
-    .bind(auth.user_id)
+    .bind(user_id)
     .bind(DELETED_NAME)
     .execute(&mut *tx)
     .await?;
@@ -700,20 +715,20 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
            AND NOT EXISTS (SELECT 1 FROM bijoux WHERE banner_media_id = md.id)
          RETURNING md.path, md.thumb_path",
     )
-    .bind(auth.user_id)
+    .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
-    let user = fetch_user_in(&mut tx, auth.user_id).await?;
+    let user = fetch_user_in(&mut tx, user_id).await?;
     crate::events::emit(&mut tx, None, crate::events::EventType::UserUpdated, &serde_json::json!({ "user": user })).await?;
     tx.commit().await?;
 
-    crate::events::poke_everyone(&state);
-    if let Err(error) = crate::bijoux::discussion::notify_cancelled(&state, auth.user_id, &cancelled).await {
+    crate::events::poke_everyone(state);
+    if let Err(error) = crate::bijoux::discussion::notify_cancelled(state, user_id, &cancelled).await {
         tracing::warn!(%error, "bijou cancellations not notified");
     }
     for &id in &groups {
-        crate::events::poke_conversation(&state, id).await;
-        if let Err(error) = crate::stats::recompute_king(&state, id).await {
+        crate::events::poke_conversation(state, id).await;
+        if let Err(error) = crate::stats::recompute_king(state, id).await {
             tracing::warn!(%error, conversation_id = %id, "king recompute failed");
         }
     }
@@ -725,7 +740,7 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
             }
         }
     }
-    Ok((StatusCode::NO_CONTENT, cleared_session_cookie()))
+    Ok(())
 }
 
 async fn fetch_user_in(conn: &mut sqlx::PgConnection, id: Uuid) -> AppResult<UserDto> {

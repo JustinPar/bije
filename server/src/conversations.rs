@@ -36,6 +36,8 @@ pub struct CreateConversationReq {
 pub struct ConversationWithMembers {
     pub conversation: ConversationDto,
     pub members: Vec<MemberDto>,
+    /// Creating a group: the `member_ids` not added because they blocked me (#3). Empty otherwise.
+    pub skipped_member_ids: Vec<Uuid>,
 }
 
 fn validate_title(title: Option<&str>) -> AppResult<String> {
@@ -209,7 +211,7 @@ pub(crate) async fn add_member(conn: &mut events::EventTx, conversation_id: Uuid
     operation_id = "createConversation",
     tag = "Conversations",
     summary = r#"Create a conversation"#,
-    description = r#"A group: I become its owner and admin, `title` (1 to 80 characters) is required, `member_ids` may be empty and may hold AIs. A direct conversation: exactly one `member_ids` (my own id: the conversation with myself, « Toi »); idempotent, a pair has only one (200 when it exists)."#,
+    description = r#"A group: I become its owner and admin, `title` (1 to 80 characters) is required, `member_ids` may be empty and may hold AIs. People in `member_ids` who blocked me are not added and come back in `skipped_member_ids`. A direct conversation: exactly one `member_ids` (my own id: the conversation with myself, « Toi »); idempotent, a pair has only one (200 when it exists), even when one of us blocked the other (nobody can write in it then)."#,
     responses(
         (status = 200, description = r#"The direct conversation already existed."#, body = crate::conversations::ConversationWithMembers),
         (status = 201, description = r#"Created."#, body = crate::conversations::ConversationWithMembers),
@@ -232,7 +234,7 @@ async fn create_direct(state: &AppState, me: Uuid, member_ids: &[Uuid]) -> AppRe
         return Err(AppError::bad_request("a direct conversation needs exactly one other member"));
     };
     let (created, conversation, members) = find_or_create_direct(state, me, *other).await?;
-    Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(ConversationWithMembers { conversation, members })))
+    Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(ConversationWithMembers { conversation, members, skipped_member_ids: vec![] })))
 }
 
 /// The direct conversation of `me` and `other`, created when missing (`true`). `other == me`: the conversation with
@@ -292,10 +294,19 @@ async fn create_group(state: &AppState, me: Uuid, title: Option<&str>, member_id
     events::emit(&mut tx, Some(id), EventType::ConversationUpdated, &json!({ "conversation": conversation })).await?;
     add_member(&mut tx, id, me, "admin").await?;
     let role = conversation.new_member_role.map_or("admin", MemberRole::as_str);
+    let mut skipped_member_ids = Vec::new();
     for uid in member_ids {
-        if *uid != me {
-            add_member(&mut tx, id, *uid, role).await?;
+        if *uid == me {
+            continue;
         }
+        // Someone who blocked me is not added, and the answer says so.
+        if crate::moderation::has_blocked(&mut *tx, *uid, me).await? {
+            if !skipped_member_ids.contains(uid) {
+                skipped_member_ids.push(*uid);
+            }
+            continue;
+        }
+        add_member(&mut tx, id, *uid, role).await?;
     }
     let members = fetch_members(&mut tx, id).await?;
     tx.commit().await?;
@@ -304,7 +315,7 @@ async fn create_group(state: &AppState, me: Uuid, title: Option<&str>, member_id
     } else {
         events::poke_conversation(state, id).await;
     }
-    Ok((StatusCode::CREATED, Json(ConversationWithMembers { conversation, members })))
+    Ok((StatusCode::CREATED, Json(ConversationWithMembers { conversation, members, skipped_member_ids })))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -482,7 +493,7 @@ pub struct AddMemberReq {
         (status = 204, description = r#"Done."#),
         (status = 400, description = r#"`bad_request`: a direct conversation, an unknown or deleted user."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`; `not_admin`; `forbidden`: a Bijou I may not invite to."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`; `not_admin`; `forbidden`: a Bijou I may not invite to; `blocked`: the person blocked me."#, body = crate::error::ErrorBody),
         (status = 404, description = r#"`not_found`: a Bijou hidden from me."#, body = crate::error::ErrorBody),
         (status = 409, description = r#"`bijou_closed`: the Bijou is cancelled or over."#, body = crate::error::ErrorBody),
     ),
@@ -495,10 +506,12 @@ pub async fn add_member_route(State(state): State<AppState>, auth: AuthUser, Pat
     };
     if let Some(bijou) = bijou {
         authz::require_member(&state.db, id, auth.user_id).await?;
+        require_not_blocked_by(&state, req.user_id, auth.user_id).await?;
         crate::bijoux::discussion::invite_from_settings(&state, id, bijou, auth.user_id, req.user_id).await?;
         return Ok(StatusCode::NO_CONTENT);
     }
     authz::require_group_admin(&state.db, id, auth.user_id, "direct conversations have fixed members").await?;
+    require_not_blocked_by(&state, req.user_id, auth.user_id).await?;
     let mut tx = events::begin(&state.db).await?;
     let role: String = sqlx::query_scalar("SELECT new_member_role FROM conversations WHERE id = $1").bind(id).fetch_one(&mut *tx).await?;
     let added = add_member(&mut tx, id, req.user_id, &role).await?;
@@ -510,6 +523,15 @@ pub async fn add_member_route(State(state): State<AppState>, auth: AuthUser, Pat
         events::poke_conversation(&state, id).await;
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// 403 `blocked` when `person` blocked `me`: I cannot add them to a group (#3). Checked once I may act there, so the
+/// code tells nothing to someone who may not.
+async fn require_not_blocked_by(state: &AppState, person: Uuid, me: Uuid) -> AppResult<()> {
+    if crate::moderation::has_blocked(&state.db, person, me).await? {
+        return Err(AppError::new(ErrorCode::Blocked, "this person blocked you"));
+    }
+    Ok(())
 }
 
 /// After `add_member`: the « X a rejoint la conversation » line and the conversation bundle for the newcomer.
@@ -587,7 +609,7 @@ pub async fn join(State(state): State<AppState>, auth: AuthUser, Path(id): Path<
     if joined.is_some() {
         events::poke_conversation(&state, id).await;
     }
-    Ok(Json(ConversationWithMembers { conversation, members }))
+    Ok(Json(ConversationWithMembers { conversation, members, skipped_member_ids: vec![] }))
 }
 
 #[utoipa::path(

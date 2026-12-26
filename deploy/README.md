@@ -470,6 +470,19 @@ Pas d'invitation dans l'app : depuis le Mac,
 affiche `https://bije.pariente.org/invite/<code>`, à envoyer ; le lien ou le code se colle dans l'écran
 d'accueil de l'app.
 
+### Signalements et exclusions (#3)
+
+Un message signalé dans l'app est posté par bije_app dans le groupe de modération, à examiner sous 24 h (règle de
+l'App Store). Les commandes se lancent sur le serveur, dans `~/bije/shared` (pour son `.env`) :
+
+    ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server moderation-group 'Modération'"
+    ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server reports"
+    ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server delete-message <id du message>"
+    ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server remove-user '<nom>'"
+
+`moderation-group` sans argument affiche le groupe actuel, `off` le retire ; sans groupe de modération, le groupe de
+l'alerte disque sert. Détails : `server/README.md`, section Modération.
+
 ## Vérifier
 
 - `deploy/verify.sh` (depuis le Mac, ~7 min) : santé, `Cache-Control`, agents IA (métadonnées OAuth, 401 de `/mcp`), envoi de 20 Mio, envoi d'un vocal et attente de sa transcription (60 s au plus ;

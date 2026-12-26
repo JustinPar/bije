@@ -152,7 +152,9 @@ pub async fn new_message_except(state: &AppState, message: &MessageDto, skip: &[
          JOIN users u ON u.id = m.user_id AND u.kind = 'human'
          JOIN devices d ON d.user_id = m.user_id
                        AND (d.apns_token IS NOT NULL OR d.fcm_token IS NOT NULL OR d.web_push IS NOT NULL)
-         WHERE m.conversation_id = $1 AND m.user_id <> $2 AND m.joined_at <= $3",
+         WHERE m.conversation_id = $1 AND m.user_id <> $2 AND m.joined_at <= $3
+           -- Nothing from someone the member blocked (#3), mentions included.
+           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = m.user_id AND b.blocked_id = $2)",
     )
     .bind(message.conversation_id)
     .bind(message.author_id)

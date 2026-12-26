@@ -22,6 +22,7 @@ pub mod mcp;
 pub mod media;
 pub mod mentions;
 pub mod messages;
+pub mod moderation;
 pub mod nicknames;
 pub mod oauth;
 pub mod openapi;

@@ -43,6 +43,23 @@ ceux des clients : `contract/README.md`.
 
 Affiche le lien `PUBLIC_URL/invite/<code>`.
 
+## Modération (signalements, blocages)
+
+Spec : `docs/superpowers/specs/2026-12-26-report-block-design.md` (#3). Pas de rôle d'administrateur dans l'app :
+l'exploitant agit par ces commandes.
+
+    cargo run -- moderation-group "Modération"   # groupe où bije_app poste les signalements (sans argument : l'actuel ; off)
+    cargo run -- reports                          # signalements non traités, du plus ancien au plus récent
+    cargo run -- delete-message <id>              # retire le message (« Message supprimé »), signalements traités
+    cargo run -- remove-user <nom>                # supprime le compte comme DELETE /users/me, signalements traités
+
+Sans groupe de modération, les signalements vont dans le groupe de l'alerte disque (`alert-group`) ; sans l'un ni
+l'autre, ils sont seulement enregistrés (table `reports`) et écrits dans les logs (`warn`). `delete-message` et
+`remove-user` confirment dans ce groupe (« ✅ … »). Lancées à côté du serveur, ces deux commandes écrivent en base et
+envoient les notifications push, mais ne réveillent pas les WebSocket du serveur en marche : les apps ouvertes voient
+le changement à leur prochaine synchronisation (la notification de la confirmation en déclenche une chez les
+modérateurs).
+
 ## Derrière un proxy
 
 La limitation de `/auth/register` et `/auth/login` (10 essais, puis 1 toutes les 6 s) se fait par

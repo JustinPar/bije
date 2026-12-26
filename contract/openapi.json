@@ -787,6 +787,143 @@
         }
       }
     },
+    "/users/me/terms": {
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Accept the terms of use",
+        "description": "Once per account, for all its devices: `terms_accepted` becomes true in my settings (`settings.changed`). Idempotent.",
+        "operationId": "acceptTerms",
+        "responses": {
+          "204": {
+            "description": "Accepted."
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}/block": {
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Block a person",
+        "description": "Idempotent. Neither of us can write or react in our direct conversation any more (403 `blocked`, its history stays), they cannot add me to a group, and I get no notification for their messages in groups. Private: the list is in my settings (`blocked_user_ids`, `settings.changed`), never shown to them. A person only: not the AI, its personas, bije_app.",
+        "operationId": "blockUser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the person.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Blocked."
+          },
+          "400": {
+            "description": "`bad_request`: myself, or an account that is not a person's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: unknown user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Unblock a person",
+        "description": "Idempotent. Changes `blocked_user_ids` in my settings (`settings.changed`).",
+        "operationId": "unblockUser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the person.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Unblocked."
+          },
+          "400": {
+            "description": "`bad_request`: myself, or an account that is not a person's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: unknown user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/me/stats": {
       "get": {
         "tags": [
@@ -1745,7 +1882,7 @@
           "Conversations"
         ],
         "summary": "Create a conversation",
-        "description": "A group: I become its owner and admin, `title` (1 to 80 characters) is required, `member_ids` may be empty and may hold AIs. A direct conversation: exactly one `member_ids` (my own id: the conversation with myself, « Toi »); idempotent, a pair has only one (200 when it exists).",
+        "description": "A group: I become its owner and admin, `title` (1 to 80 characters) is required, `member_ids` may be empty and may hold AIs. People in `member_ids` who blocked me are not added and come back in `skipped_member_ids`. A direct conversation: exactly one `member_ids` (my own id: the conversation with myself, « Toi »); idempotent, a pair has only one (200 when it exists), even when one of us blocked the other (nobody can write in it then).",
         "operationId": "createConversation",
         "requestBody": {
           "content": {
@@ -2077,7 +2214,7 @@
             }
           },
           "403": {
-            "description": "`not_member`; `not_admin`; `forbidden`: a Bijou I may not invite to.",
+            "description": "`not_member`; `not_admin`; `forbidden`: a Bijou I may not invite to; `blocked`: the person blocked me.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3246,7 +3383,7 @@
             }
           },
           "403": {
-            "description": "`not_member`: not a member of the conversation (also for an unknown conversation).",
+            "description": "`not_member`: not a member of the conversation (also for an unknown conversation); `blocked`: a direct conversation where one of us blocked the other.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3762,7 +3899,7 @@
             }
           },
           "403": {
-            "description": "`not_member`.",
+            "description": "`not_member`; `blocked`: a direct conversation where one of us blocked the other.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3817,6 +3954,83 @@
           },
           "400": {
             "description": "`bad_request`: an invalid emoji.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_member`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/messages/{id}/report": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Report a message",
+        "description": "Sends the message to the server's operator for review (within 24 h): bije_app posts it in the moderation group. Any message of another member, the AI's and the agents' too, except `system` lines. Reporting the same message again keeps one report and replaces its reason. The message stays as it is.",
+        "operationId": "reportMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the message.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Reported."
+          },
+          "400": {
+            "description": "`bad_request`: a `system` message, one of my messages, a reason over 500 characters.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5469,7 +5683,7 @@
           "Auth"
         ],
         "summary": "Sign up with an invitation",
-        "description": "Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).",
+        "description": "Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -6959,7 +7173,8 @@
         "type": "object",
         "required": [
           "conversation",
-          "members"
+          "members",
+          "skipped_member_ids"
         ],
         "properties": {
           "conversation": {
@@ -6970,6 +7185,14 @@
             "items": {
               "$ref": "#/components/schemas/MemberDto"
             }
+          },
+          "skipped_member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Creating a group: the `member_ids` not added because they blocked me (#3). Empty otherwise."
           }
         }
       },
@@ -7239,6 +7462,7 @@
           "not_admin",
           "not_author",
           "forbidden",
+          "blocked",
           "media_invalid",
           "media_too_large",
           "ai_unavailable",
@@ -7266,6 +7490,7 @@
           "not_admin": 403,
           "not_author": 403,
           "forbidden": 403,
+          "blocked": 403,
           "media_invalid": 400,
           "media_too_large": 413,
           "ai_unavailable": 503,
@@ -9468,6 +9693,13 @@
               "string",
               "null"
             ]
+          },
+          "accepted_terms": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: the person ticked « J'accepte les conditions d'utilisation » (#3). Optional so that older apps still\nsign up: without it the account is asked once, through `terms_accepted` in the settings."
           }
         }
       },
@@ -9533,6 +9765,18 @@
           "personal",
           "quoted"
         ]
+      },
+      "ReportReq": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, in the reporter's words: up to 500 characters; absent, `null` or blank for none."
+          }
+        }
       },
       "ResponseDto": {
         "type": "object",
@@ -9812,7 +10056,9 @@
           "conversations",
           "auto_save_photos",
           "auto_save_photos_overrides",
-          "auto_save_videos"
+          "auto_save_videos",
+          "terms_accepted",
+          "blocked_user_ids"
         ],
         "properties": {
           "show_others_styles": {
@@ -9844,6 +10090,18 @@
           "auto_save_videos": {
             "type": "boolean",
             "description": "« Enregistrer aussi les vidéos (en Wi-Fi) », off by default: with the photos' rule saying yes, my phones also\nsave the videos others send me, on an unmetered network only (#358)."
+          },
+          "terms_accepted": {
+            "type": "boolean",
+            "description": "The account accepted the terms of use (at sign-up, or later with `PUT /users/me/terms`). False: the apps show\nthe terms and their « J'accepte » before anything else (#3)."
+          },
+          "blocked_user_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The people I blocked (`PUT /users/{id}/block`), oldest first. Private: never shown to them."
           }
         }
       },
