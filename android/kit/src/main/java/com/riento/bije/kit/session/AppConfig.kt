@@ -2,9 +2,13 @@ package com.riento.bije.kit.session
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** Server address resolution (BijeKit `AppConfig`). */
+/**
+ * Server address resolution (BijeKit `AppConfig`). The app has no built-in server (#5): the user's invite link or
+ * the « Adresse du serveur » field names it.
+ */
 object AppConfig {
-    const val DEFAULT_SERVER_URL = "https://bije.pariente.org"
+    /** The project's showcase site: its privacy, support and terms pages stand in until a server is known (#5). */
+    const val SHOWCASE_URL = "https://justinpar.github.io/bije/"
 
     /**
      * Accepts `host`, `host:port`, `https://host/`; returns `scheme://host[:port]` without a trailing
@@ -27,12 +31,15 @@ object AppConfig {
         if (server.startsWith("https://")) "wss://" + server.removePrefix("https://") + "/ws"
         else "ws://" + server.removePrefix("http://") + "/ws"
 
-    /** The privacy page the server publishes (#88), from the « Serveur » field or the default. */
-    fun privacyUrl(server: String): String = (normalizedServerUrl(server) ?: DEFAULT_SERVER_URL) + "/confidentialite.html"
+    /** The privacy page the server publishes (#88); the showcase site's before a server is known (null or unusable). */
+    fun privacyUrl(server: String?): String = page(server, "confidentialite.html")
 
-    /** The terms of use the server publishes (#3). */
-    fun termsUrl(server: String): String = (normalizedServerUrl(server) ?: DEFAULT_SERVER_URL) + "/conditions.html"
+    /** The terms of use the server publishes (#3); the showcase site's before a server is known. */
+    fun termsUrl(server: String?): String = page(server, "conditions.html")
 
-    /** The support page the server publishes (#88). */
-    fun supportUrl(server: String): String = (normalizedServerUrl(server) ?: DEFAULT_SERVER_URL) + "/support.html"
+    /** The support page the server publishes (#88); the showcase site's before a server is known. */
+    fun supportUrl(server: String?): String = page(server, "support.html")
+
+    private fun page(server: String?, name: String): String =
+        server?.let(::normalizedServerUrl)?.let { "$it/$name" } ?: SHOWCASE_URL + name
 }

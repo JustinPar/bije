@@ -19,7 +19,7 @@ class SessionRulesTest {
 
     @Test
     fun normalizationAddsHttpsAndDropsTrailingSlash() {
-        assertEquals("https://bije.pariente.org", AppConfig.normalizedServerUrl(" bije.pariente.org/ "))
+        assertEquals("https://bije.example.org", AppConfig.normalizedServerUrl(" bije.example.org/ "))
         assertEquals("http://localhost:8080", AppConfig.normalizedServerUrl("http://localhost:8080/"))
         assertEquals("http://10.0.2.2:8080", AppConfig.normalizedServerUrl("http://10.0.2.2:8080"))
         assertNull(AppConfig.normalizedServerUrl(""))
@@ -29,32 +29,55 @@ class SessionRulesTest {
 
     @Test
     fun webSocketUrl() {
-        assertEquals("wss://bije.pariente.org/ws", AppConfig.webSocketUrl("https://bije.pariente.org"))
+        assertEquals("wss://bije.example.org/ws", AppConfig.webSocketUrl("https://bije.example.org"))
         assertEquals("ws://localhost:8080/ws", AppConfig.webSocketUrl("http://localhost:8080"))
     }
 
-    /** #88: the pages of the server in use, the default one when the field is unusable. */
+    /** #88: the pages of the server in use; the showcase site before any server is known (#5). */
     @Test
     fun privacyAndSupportPages() {
-        assertEquals("https://bije.pariente.org/confidentialite.html", AppConfig.privacyUrl("https://bije.pariente.org"))
+        assertEquals("https://bije.example.org/confidentialite.html", AppConfig.privacyUrl("https://bije.example.org"))
         assertEquals("http://localhost:8080/confidentialite.html", AppConfig.privacyUrl(" http://localhost:8080/ "))
-        assertEquals("https://bije.pariente.org/confidentialite.html", AppConfig.privacyUrl("ftp://x"))
-        assertEquals("https://bije.pariente.org/support.html", AppConfig.supportUrl("bije.pariente.org"))
+        assertEquals("https://bije.example.org/support.html", AppConfig.supportUrl("bije.example.org"))
+        assertEquals("https://bije.example.org/conditions.html", AppConfig.termsUrl("bije.example.org"))
+        assertEquals("https://justinpar.github.io/bije/confidentialite.html", AppConfig.privacyUrl(null))
+        assertEquals("https://justinpar.github.io/bije/support.html", AppConfig.supportUrl(null))
+        assertEquals("https://justinpar.github.io/bije/conditions.html", AppConfig.termsUrl(null))
+        assertEquals("https://justinpar.github.io/bije/confidentialite.html", AppConfig.privacyUrl("ftp://x"))
+    }
+
+    /** #5: the invite link names its server; a bare code leaves the server to the user. */
+    @Test
+    fun inviteLinkGivesTheServerAndTheCode() {
+        val code = "9f86d081884c7d65"
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("https://bije.example.org/invite/$code"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("bije.example.org/invite/$code"))
+        assertEquals(InviteLink(code, "https://bije.example.org:8443"), InviteLink.parse("bije.example.org:8443/invite/$code"))
+        assertEquals(InviteLink(code, "http://localhost:8080"), InviteLink.parse("  http://localhost:8080/invite/9F86D081884C7D65/\n"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("https://bije.example.org/invite/$code/"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("https://bije.example.org/invite/$code?ref=sms#x"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("Rejoins-moi : https://bije.example.org/invite/$code !"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("(https://bije.example.org/invite/$code)"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("« https://bije.example.org/invite/$code »"))
+        assertEquals(InviteLink(code, null), InviteLink.parse(" $code "))
+        assertEquals(InviteLink(code, null), InviteLink.parse("/invite/$code"))
+        assertNull(InviteLink.parse("https://bije.example.org/invite/9f86d081884c7d6"))
+        assertNull(InviteLink.parse(""))
     }
 
     @Test
     fun inviteAcceptsLinkOrBareCode() {
-        assertEquals("9f86d081884c7d65", InviteCode.parse("https://bije.pariente.org/invite/9f86d081884c7d65"))
+        assertEquals("9f86d081884c7d65", InviteCode.parse("https://bije.example.org/invite/9f86d081884c7d65"))
         assertEquals("9f86d081884c7d65", InviteCode.parse("  http://localhost:8080/invite/9F86D081884C7D65/\n"))
-        assertEquals("9f86d081884c7d65", InviteCode.parse("https://bije.pariente.org/invite/9f86d081884c7d65?ref=sms#x"))
+        assertEquals("9f86d081884c7d65", InviteCode.parse("https://bije.example.org/invite/9f86d081884c7d65?ref=sms#x"))
         assertEquals("9f86d081884c7d65", InviteCode.parse("9f86d081884c7d65"))
-        assertEquals("9f86d081884c7d65", InviteCode.parse("Rejoins-moi : https://bije.pariente.org/invite/9f86d081884c7d65"))
-        assertEquals("9f86d081884c7d65", InviteCode.parse("https://bije.pariente.org/invite/9f86d081884c7d65 à ce soir"))
+        assertEquals("9f86d081884c7d65", InviteCode.parse("Rejoins-moi : https://bije.example.org/invite/9f86d081884c7d65"))
+        assertEquals("9f86d081884c7d65", InviteCode.parse("https://bije.example.org/invite/9f86d081884c7d65 à ce soir"))
     }
 
     @Test
     fun inviteAcceptsLinkFollowedByPunctuation() {
-        val link = "https://bije.pariente.org/invite/9f86d081884c7d65"
+        val link = "https://bije.example.org/invite/9f86d081884c7d65"
         for (suffix in listOf(".", "!", ")", " »", "»", ",", "\n")) {
             assertEquals("suffix $suffix", "9f86d081884c7d65", InviteCode.parse("Rejoins-nous : $link$suffix Bises"))
         }
@@ -65,13 +88,13 @@ class SessionRulesTest {
 
     @Test
     fun inviteRejectsAnythingElse() {
-        assertNull(InviteCode.parse("https://bije.pariente.org/invite/9f86d081884c7d65a"))
-        assertNull(InviteCode.parse("https://bije.pariente.org/invite/9f86d081884c7d6."))
+        assertNull(InviteCode.parse("https://bije.example.org/invite/9f86d081884c7d65a"))
+        assertNull(InviteCode.parse("https://bije.example.org/invite/9f86d081884c7d6."))
         assertNull(InviteCode.parse("9f86d081884c7d65a"))
         assertNull(InviteCode.parse(""))
         assertNull(InviteCode.parse("9f86d081884c7d6"))
         assertNull(InviteCode.parse("9f86d081884c7d6z"))
-        assertNull(InviteCode.parse("https://bije.pariente.org/"))
+        assertNull(InviteCode.parse("https://bije.example.org/"))
     }
 
     @Test

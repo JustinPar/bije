@@ -39,12 +39,13 @@ class PushSessionTest {
                 override suspend fun token() = deviceToken
             },
         ),
-        defaultServerUrl = "http://localhost:8080",
     )
     private var other: LiveSession? = null
 
     init {
         api.sessionResult = Result.success(SessionResponse("a".repeat(64), Make.user(Make.ME, "Moi"), "dev1"))
+        // The address of an earlier login: the app has no built-in server (#5).
+        store.setMeta(MetaKey.SERVER_URL, "http://localhost:8080")
     }
 
     @After

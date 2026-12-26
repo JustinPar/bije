@@ -34,8 +34,11 @@ object OnboardingValidation {
 sealed class OnboardingError(message: String) : Exception(message) {
     data object InvalidInvite : OnboardingError("invalid invite")
 
-    /** The « Serveur » override is not an `http(s)://host[:port]` address. */
+    /** The « Adresse du serveur » is not an `http(s)://host[:port]` address. */
     data object InvalidServerUrl : OnboardingError("invalid server url")
+
+    /** No server: a login, or a bare invite code without « Adresse du serveur » (#5). */
+    data object MissingServerUrl : OnboardingError("missing server url")
 }
 
 /** The server is older than the feature (mixed versions during a rollout). */
@@ -77,6 +80,7 @@ object UserFacingError {
         is OnboardingError -> when (error) {
             OnboardingError.InvalidInvite -> "Colle le lien d'invitation complet ou le code de 16 caractères."
             OnboardingError.InvalidServerUrl -> "Adresse du serveur invalide."
+            OnboardingError.MissingServerUrl -> "Indique l'adresse du serveur."
         }
         is SavedPhotoError -> when (error) {
             SavedPhotoError.Download -> "Impossible de récupérer la photo. Vérifie ta connexion."

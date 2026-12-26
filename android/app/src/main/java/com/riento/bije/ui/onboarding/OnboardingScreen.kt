@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.riento.bije.R
 import com.riento.bije.kit.session.AppConfig
+import com.riento.bije.kit.session.InviteLink
 import com.riento.bije.kit.session.OnboardingError
 import com.riento.bije.kit.session.OnboardingValidation
 import com.riento.bije.kit.session.UserFacingError
@@ -64,23 +67,27 @@ import kotlinx.coroutines.launch
 
 /** What the screen asks of the session; the real one is `SessionController`, tests pass a fake. */
 interface OnboardingActions {
-    val serverUrl: String
-    suspend fun register(serverUrl: String, invite: String, displayName: String, password: String)
-    suspend fun login(serverUrl: String, displayName: String, password: String)
+    /** The address of the last login, offered again; null on a fresh install (no built-in server, #5). */
+    val serverUrl: String?
+    suspend fun register(serverUrl: String?, invite: String, displayName: String, password: String)
+    suspend fun login(serverUrl: String?, displayName: String, password: String)
 }
 
 /**
- * Invite link (or code) + name + password; « J'ai déjà un compte » switches to login. The server
- * field is folded under « Serveur ». Same texts as the iPhone's `OnboardingView`.
+ * Invite link (or code) + name + password; « J'ai déjà un compte » switches to login. The app has no built-in
+ * server (#5): the invite link names it, and « Adresse du serveur » shows for a bare code and for a login, where it
+ * is required. Same texts as the iPhone's `OnboardingView`.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) {
     var register by rememberSaveable { mutableStateOf(true) }
     var invite by rememberSaveable { mutableStateOf(initialInvite ?: "") }
     var name by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var server by rememberSaveable { mutableStateOf(actions.serverUrl) }
-    var showServer by rememberSaveable { mutableStateOf(false) }
+    var server by rememberSaveable { mutableStateOf(actions.serverUrl ?: "") }
+    // Set when the server refused the address: the field then shows even beside a full link.
+    var serverRefused by rememberSaveable { mutableStateOf(false) }
     // « J'accepte les conditions d'utilisation » (#3): the sign-up waits for it.
     var acceptedTerms by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -96,14 +103,15 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
 
     fun submit() {
         error = OnboardingValidation.displayNameError(name) ?: OnboardingValidation.passwordError(password)
+            ?: if (!register && server.isBlank()) UserFacingError.message(OnboardingError.MissingServerUrl) else null
         if (error != null) return
         busy = true
         scope.launch {
             try {
-                val url = server.trim().ifEmpty { actions.serverUrl }
+                val url = server.trim().ifEmpty { null }
                 if (register) actions.register(url, invite, name, password) else actions.login(url, name, password)
             } catch (e: Exception) {
-                if (e is OnboardingError.InvalidServerUrl) showServer = true
+                if (e is OnboardingError.InvalidServerUrl || e is OnboardingError.MissingServerUrl) serverRefused = true
                 error = if (register) UserFacingError.registrationMessage(e) else UserFacingError.message(e)
             } finally {
                 busy = false
@@ -153,17 +161,19 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             )
-            TextButton({ showServer = !showServer }, Modifier.align(Alignment.Start)) {
-                Text(if (showServer) "Serveur ▾" else "Serveur ▸", color = palette.accent)
-            }
-            AnimatedVisibility(showServer) {
+            // A full invite link names its server; a bare code, or a login, needs the address.
+            val linkServer = if (register) InviteLink.parse(invite)?.server else null
+            AnimatedVisibility(!register || linkServer == null || serverRefused) {
                 OutlinedTextField(
                     server, { server = it }, Modifier.fillMaxWidth().testTag("onboarding.server"),
-                    placeholder = { Text(AppConfig.DEFAULT_SERVER_URL) }, singleLine = true,
+                    label = { Text("Adresse du serveur") },
+                    // A placeholder would only show once focused, under the floating label.
+                    supportingText = { Text("Par exemple bije.exemple.fr", color = palette.secondaryText) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                 )
             }
-            if (register) TermsCheckbox(acceptedTerms, { acceptedTerms = it }) { AppConfig.termsUrl(server.trim().ifEmpty { actions.serverUrl }) }
+            // No server is known before a login: the showcase site's pages (#5).
+            if (register) TermsCheckbox(acceptedTerms, { acceptedTerms = it }) { AppConfig.termsUrl(null) }
             error?.let {
                 Row(
                     Modifier.fillMaxWidth().testTag("onboarding.error").semantics(mergeDescendants = true) {},
@@ -187,12 +197,17 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
             ) {
                 Text(if (register) "J'ai déjà un compte" else "J'ai une invitation", color = palette.accent)
             }
-            // The privacy page of the server being typed in (#88), in the browser.
-            TextButton(
-                { runCatching { uriHandler.openUri(AppConfig.privacyUrl(server.trim().ifEmpty { actions.serverUrl })) } },
-                Modifier.testTag("onboarding.privacy"),
-            ) {
-                Text("Confidentialité", style = MaterialTheme.typography.bodySmall, color = palette.secondaryText)
+            // Before a login no server is known: the showcase site's pages (#5, #88), in the browser.
+            FlowRow(horizontalArrangement = Arrangement.Center) {
+                for ((text, tag, url) in listOf(
+                    Triple("Confidentialité", "onboarding.privacy", AppConfig.privacyUrl(null)),
+                    Triple("Assistance", "onboarding.support", AppConfig.supportUrl(null)),
+                    Triple("Conditions d'utilisation", "onboarding.terms.link", AppConfig.termsUrl(null)),
+                )) {
+                    TextButton({ runCatching { uriHandler.openUri(url) } }, Modifier.testTag(tag)) {
+                        Text(text, style = MaterialTheme.typography.bodySmall, color = palette.secondaryText)
+                    }
+                }
             }
         }
     }

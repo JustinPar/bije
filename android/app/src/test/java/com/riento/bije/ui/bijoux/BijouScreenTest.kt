@@ -279,7 +279,7 @@ class BijouScreenTest {
 
     @Test
     fun theCalendarIntentIsFilled() {
-        val event = BijouRules.calendarEvent(rob.copy(endsAt = null), "https://bije.pariente.org")
+        val event = BijouRules.calendarEvent(rob.copy(endsAt = null), "https://bije.example.org")
         val intent = CalendarIntents.insertIntent(event)
         assertEquals(Intent.ACTION_INSERT, intent.action)
         assertEquals(CalendarContract.Events.CONTENT_URI, intent.data)
@@ -287,7 +287,7 @@ class BijouScreenTest {
         assertEquals(rob.startsAt.plusSeconds(7200).toEpochMilli(), intent.getLongExtra(CalendarContract.EXTRA_EVENT_END_TIME, 0))
         assertEquals("💎 Les 30 ans de Rob", intent.getStringExtra(CalendarContract.Events.TITLE))
         assertEquals("Le Perchoir", intent.getStringExtra(CalendarContract.Events.EVENT_LOCATION))
-        assertTrue(intent.getStringExtra(CalendarContract.Events.DESCRIPTION)!!.endsWith("\n\nhttps://bije.pariente.org/b/b1"))
+        assertTrue(intent.getStringExtra(CalendarContract.Events.DESCRIPTION)!!.endsWith("\n\nhttps://bije.example.org/b/b1"))
         assertEquals("https://www.google.com/maps/search/?api=1&query=Le%20Perchoir", CalendarIntents.mapIntent("Le Perchoir").dataString)
     }
 

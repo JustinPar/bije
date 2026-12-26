@@ -32,7 +32,6 @@ class SessionController(
     private val store: Store,
     private val tokens: TokenStore,
     private val dependencies: SessionDependencies,
-    val defaultServerUrl: String = AppConfig.DEFAULT_SERVER_URL,
 ) {
     enum class Phase { ONBOARDING, ACTIVE }
 
@@ -53,8 +52,11 @@ class SessionController(
             if (value) live.enterForeground() else live.enterBackground()
         }
 
-    /** The server chosen at the last login (or on the onboarding screen), else the default. */
-    val serverUrl: String get() = store.meta(MetaKey.SERVER_URL)?.let(AppConfig::normalizedServerUrl) ?: defaultServerUrl
+    /**
+     * The server of the last login (or saved on the onboarding screen), kept across logouts so the next login
+     * offers it; null on a fresh install: the app has no built-in server (#5).
+     */
+    val serverUrl: String? get() = store.meta(MetaKey.SERVER_URL)?.let(AppConfig::normalizedServerUrl)
 
     /** Saves the « Serveur » field before signing in, so the next launch shows it. */
     fun rememberServerUrl(raw: String) {
@@ -67,12 +69,15 @@ class SessionController(
     fun restore() {
         if (_live.value != null || tokens.token() == null) return
         val me = store.meta(MetaKey.ME_USER_ID) ?: return
-        activate(me, serverUrl)
+        val server = serverUrl ?: return
+        activate(me, server)
     }
 
-    suspend fun register(serverUrl: String, invite: String, displayName: String, password: String, deviceName: String?) {
-        val code = InviteCode.parse(invite) ?: throw OnboardingError.InvalidInvite
-        val server = AppConfig.normalizedServerUrl(serverUrl) ?: throw OnboardingError.InvalidServerUrl
+    /** The server of an invite link wins over [serverUrl], which a bare code needs (#5). */
+    suspend fun register(serverUrl: String?, invite: String, displayName: String, password: String, deviceName: String?) {
+        val link = InviteLink.parse(invite) ?: throw OnboardingError.InvalidInvite
+        val code = link.code
+        val server = link.server ?: resolvedServer(serverUrl)
         // No hooks: a 401 here is a wrong answer to this form, never a dead session.
         val api = dependencies.makeApi(server, tokens, ApiHooks())
         // The form only signs up once « J'accepte les conditions d'utilisation » is ticked (#3).
@@ -80,11 +85,16 @@ class SessionController(
         begin(session, server)
     }
 
-    suspend fun login(serverUrl: String, displayName: String, password: String, deviceName: String?) {
-        val server = AppConfig.normalizedServerUrl(serverUrl) ?: throw OnboardingError.InvalidServerUrl
+    suspend fun login(serverUrl: String?, displayName: String, password: String, deviceName: String?) {
+        val server = resolvedServer(serverUrl)
         val api = dependencies.makeApi(server, tokens, ApiHooks())
         val session = api.login(Requests.login(displayName.trim(), password, deviceName))
         begin(session, server)
+    }
+
+    private fun resolvedServer(raw: String?): String {
+        if (raw.isNullOrBlank()) throw OnboardingError.MissingServerUrl
+        return AppConfig.normalizedServerUrl(raw) ?: throw OnboardingError.InvalidServerUrl
     }
 
     /**

@@ -14,3 +14,21 @@ object InviteCode {
         return if (run.length == 16) run.lowercase() else null
     }
 }
+
+/**
+ * What an invite gives (#5): the code, and the server of a link `https://<server>/invite/<code>` (`host`,
+ * `host:port`, `http(s)://…`, inside a pasted sentence too). A bare code has no server: the user types it.
+ */
+data class InviteLink(val code: String, val server: String?) {
+    companion object {
+        fun parse(input: String): InviteLink? {
+            val code = InviteCode.parse(input) ?: return null
+            val at = input.lowercase().lastIndexOf("/invite/")
+            if (at < 0) return InviteLink(code, null)
+            // The address is the last word before `/invite/`, without the opening punctuation of a sentence.
+            val word = input.substring(0, at).split(Regex("\\s+")).last()
+                .dropWhile { !it.isLetterOrDigit() }
+            return InviteLink(code, AppConfig.normalizedServerUrl(word))
+        }
+    }
+}
