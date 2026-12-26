@@ -864,4 +864,25 @@ describe('Session report, block and terms (#3)', () => {
     await expect(session.setBlocked('ia', true)).rejects.toBeInstanceOf(ApiError)
     expect(session.blocked.size).toBe(0)
   })
+
+  it('a reaction refused `blocked`: « Tu ne peux pas écrire… », forgotten when my settings change', async () => {
+    const api = fakeApi(async () => ({ ...snapshot, snapshot: { ...snapshot.snapshot!, messages: [message] } }))
+    api.setReaction = async () => { throw new ApiError(403, 'blocked', 'blocked') }
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket(), cache: null })
+    await session.syncNow()
+    await session.toggleReaction('m', '👍')
+    expect(session.writeRefused).toEqual({ g: true })
+    expect(session.syncError).toBeNull()
+    await session.loadSettings()
+    expect(session.writeRefused).toEqual({})
+  })
+
+  it('blocking or unblocking someone forgets « Tu ne peux pas écrire… »', async () => {
+    const api = fakeApi(async () => snapshot)
+    api.blockUser = async () => {}
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket(), cache: null })
+    session.writeRefused = { g: true }
+    await session.setBlocked('tom', true)
+    expect(session.writeRefused).toEqual({})
+  })
 })

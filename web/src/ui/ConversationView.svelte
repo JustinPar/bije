@@ -54,6 +54,7 @@
   import AskAiCard from './AskAiCard.svelte'
   import { nearEnd } from './nearEnd'
   import ReportSheet from './ReportSheet.svelte'
+  import BlockConfirm from './BlockConfirm.svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { BLOCK_TEXT, blockError, blockLabel, canBlock, composerBlock, hidesMessage, unblockLabel, visibleReactions, withoutBlocked } from '../lib/logic/blocking'
 
@@ -80,8 +81,11 @@
     void conversationId
     return () => revealed.clear()
   })
-  /** In a direct conversation where nobody can write, the composer gives way to why (#3). */
+  /** In a direct conversation with someone I blocked, the composer gives way to « Tu as bloqué … »; after a send or a
+   * reaction refused `blocked`, « Tu ne peux pas écrire… » above the composer (#3). */
   const writing = $derived(conversation ? composerBlock(conversation.kind, selfChat ? undefined : others[0], blocked, !!session.writeRefused[conversationId]) : { kind: 'open' as const })
+  /** No reaction is offered where I blocked the other: the server would refuse it. */
+  const canReact = $derived(writing.kind !== 'iBlocked')
   /** The others I may mention: not the people I blocked. */
   const mentionable = $derived(withoutBlocked(others, blocked))
   /** A member's name in this conversation (#261): `Le Baron @Rob` for a current member of a group with a nickname. */
@@ -156,6 +160,8 @@
   let menu = $state<{ message: Message; x: number; y: number } | null>(null)
   /** The message whose « Signaler » is open (#3). */
   let reporting = $state<Message | null>(null)
+  /** « Bloquer <nom> ? », asked before blocking from the menu (#3). */
+  let confirmingBlock = $state<{ id: string; name: string } | null>(null)
   /** The message the emoji picker reacts to. */
   let picking = $state<Message | null>(null)
   /** « 🌐 Traduire en… »: the message whose language is being chosen. */
@@ -561,7 +567,7 @@
   /** Escape anywhere but in a menu or a panel of its own closes the search. */
   function searchKey(event: KeyboardEvent) {
     if (!searching || event.key !== 'Escape' || event.defaultPrevented) return
-    if (menu || picking || viewing || infoOpen || readById || summaryFor !== null || bijouForm || pollOpen) return
+    if (menu || picking || viewing || infoOpen || readById || summaryFor !== null || bijouForm || pollOpen || reporting || confirmingBlock) return
     if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]')) return
     event.preventDefault()
     closeSearch()
@@ -684,13 +690,34 @@
     editing = message
   }
 
-  const menuActionsNow = $derived(menu ? menuActions(menu.message, me.id, voicePlayback.take !== 'idle', groupAdmin, session.savedMedia.has(menu.message.media_id), selfChat, !!data.privateTranslations[menu.message.id]) : null)
+  const menuActionsNow = $derived.by(() => {
+    const actions = menu ? menuActions(menu.message, me.id, voicePlayback.take !== 'idle', groupAdmin, session.savedMedia.has(menu.message.media_id), selfChat, !!data.privateTranslations[menu.message.id]) : null
+    return actions && !canReact ? { ...actions, react: false } : actions
+  })
   /** « Bloquer Max » or « Débloquer Max » in the menu: its author is a person I may block. */
   const menuBlock = $derived.by(() => {
     const author = menu ? data.users[menu.message.author_id] : undefined
     if (!author || !canBlock(author, me.id)) return null
     return blocked.has(author.id) ? unblockLabel(author.display_name) : blockLabel(author.display_name)
   })
+
+  /** From the menu: blocking is confirmed first, unblocking is not. */
+  function blockFromMenu(message: Message) {
+    const author = data.users[message.author_id]
+    if (!author) return
+    if (blocked.has(author.id)) void setBlocked(author.id, false)
+    else confirmingBlock = { id: author.id, name: author.display_name }
+  }
+
+  /** Back to the message once its « Signaler » closes: its « ⋯ » button, else the composer. */
+  function focusMessage(id: string) {
+    tick().then(() => {
+      const row = [...(list?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])].find((e) => e.dataset.messageId === id)
+      const more = row?.querySelector<HTMLElement>('.more')
+      if (more) more.focus()
+      else composer?.focus()
+    })
+  }
 
   async function setBlocked(userId: string, block: boolean) {
     error = null
@@ -932,7 +959,7 @@
             {@const hiddenId = row.message.id}
             <button type="button" class="hidden-message" onclick={() => revealed.add(hiddenId)} data-testid="blocked-message">{BLOCK_TEXT.hiddenMessage}</button>
           {:else}
-            <Bubble {row} {session} {isGroup} names={mentionNames} {quick} onReply={startReply} onShowPhoto={(m) => (viewing = m)} onJump={jump} onMenu={openMenu} onReactions={(m) => (reactionsId = m.id)} onVoiceError={(m) => (error = m)} />
+            <Bubble {row} {session} {isGroup} names={mentionNames} quick={canReact ? quick : []} onReply={startReply} onShowPhoto={(m) => (viewing = m)} onJump={jump} onMenu={openMenu} onReactions={(m) => (reactionsId = m.id)} onVoiceError={(m) => (error = m)} />
           {/if}
         </div>
       {/each}
@@ -1010,16 +1037,16 @@
   {#if gifOpen && !editing}
     <GifPanel load={(q, p, signal) => session.gifs(q, p, signal)} onPick={sendGif} onClose={() => { gifOpen = false; composer.focus() }} />
   {/if}
-  {#if writing.kind !== 'open'}
+  {#if writing.kind === 'iBlocked'}
+    {@const userId = writing.userId}
     <div class="blocked-bar" data-testid="composer-blocked">
       <span>{writing.text}</span>
-      {#if writing.kind === 'iBlocked'}
-        {@const userId = writing.userId}
-        <button type="button" class="button-plain" onclick={() => setBlocked(userId, false)} data-testid="composer-unblock">{BLOCK_TEXT.unblock}</button>
-      {/if}
+      <button type="button" class="button-plain" onclick={() => setBlocked(userId, false)} data-testid="composer-unblock">{BLOCK_TEXT.unblock}</button>
     </div>
+  {:else if writing.kind === 'cannotWrite'}
+    <div class="blocked-bar refused" role="status" data-testid="composer-refused">{writing.text}</div>
   {/if}
-  <div class="composer-wrap" hidden={writing.kind !== 'open'}>
+  <div class="composer-wrap" hidden={writing.kind === 'iBlocked'}>
   <Composer bind:this={composer} names={mentionCandidates(mentionable)} botNames={mentionBotNames(mentionable)} {nicknames} reply={replyPreview} editing={editPreview}
     onSend={send} onPhoto={sendPhoto} onGif={() => (gifOpen = true)} onPoll={() => { pollQuestion = ''; pollOpen = true }} onBijou={() => (bijouForm = { suggestion: null })} onFile={sendFile} onVideo={sendVideo} onFileError={(m) => (error = m)} onVoice={sendVoice} onVoiceError={(m) => (error = m)} onTyping={() => { if (!selfChat) session.typingIn(conversationId) }} onCancelReply={() => (reply = null)}
     onCancelEdit={() => { editing = null; composer.focus() }}
@@ -1029,7 +1056,7 @@
   </div>
 
   {#if menu && menuActionsNow}
-    <MessageMenu x={menu.x} y={menu.y} actions={menuActionsNow} {quick} mine={myReactions}
+    <MessageMenu x={menu.x} y={menu.y} actions={menuActionsNow} quick={canReact ? quick : []} mine={myReactions}
       onReact={onTarget((m, emoji: string) => session.toggleReaction(m.id, emoji))}
       onMore={onTarget((m) => (picking = m))}
       onReply={onTarget(startReply)}
@@ -1045,14 +1072,18 @@
       onTranslateTo={onTarget((m) => (translatingTo = m))}
       onHideTranslation={onTarget((m) => session.hideTranslation(m.id))}
       onReport={onTarget((m) => (reporting = m))}
-      block={menuBlock} onBlock={onTarget((m) => void setBlocked(m.author_id, !blocked.has(m.author_id)))}
+      block={menuBlock} onBlock={onTarget(blockFromMenu)}
       onClose={() => (menu = null)} />
   {/if}
   {#if reporting}
     {@const target = reporting}
     {@const author = data.users[target.author_id]}
     <ReportSheet {session} message={target} authorName={author?.display_name ?? 'cette personne'} blockable={canBlock(author, me.id) && !blocked.has(target.author_id)}
-      onDone={(text) => { reporting = null; notice = text }} onClose={() => (reporting = null)} />
+      onDone={(text) => { focusMessage(target.id); reporting = null; notice = text }} onClose={() => { focusMessage(target.id); reporting = null }} />
+  {/if}
+  {#if confirmingBlock}
+    {@const person = confirmingBlock}
+    <BlockConfirm name={person.name} onCancel={() => (confirmingBlock = null)} onConfirm={() => { void setBlocked(person.id, true); confirmingBlock = null }} />
   {/if}
   {#if translatingTo}
     {@const target = translatingTo}
@@ -1083,6 +1114,7 @@
 
 <style>
   .composer-area { position: relative; }
+  .blocked-bar.refused { padding: 8px 16px; }
   .blocked-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; padding: 14px 16px; border-top: 1px solid var(--border); color: var(--meta); font-size: 0.93em; text-align: center; }
   .hidden-message { display: block; margin: 2px auto; padding: 5px 12px; border: 0; border-radius: 999px; background: var(--bubble-in); color: var(--meta); font: inherit; font-size: 0.85em; font-style: italic; }
   .hidden-message:hover { background: var(--hover); }

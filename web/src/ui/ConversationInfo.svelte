@@ -45,6 +45,7 @@
   import { router } from './router.svelte'
   import { MAX_MEMBER_TITLE, MAX_NICKNAME, memberName, nicknameError, nicknameProblem } from '../lib/logic/memberName'
   import { blockError, blockLabel, canBlock, unblockLabel } from '../lib/logic/blocking'
+  import BlockConfirm from './BlockConfirm.svelte'
 
   let { session, conversationId, onClose }: { session: Session; conversationId: Uuid; onClose: () => void } = $props()
 
@@ -265,7 +266,8 @@
   }
 
   function dismiss() {
-    if (nicknameSheet) nicknameSheet = false
+    if (confirmingBlock) confirmingBlock = null
+    else if (nicknameSheet) nicknameSheet = false
     else if (photoMenu) photoMenu = false
     else if (muteMenu) muteMenu = false
     else if (renaming) renaming = false
@@ -489,9 +491,14 @@
   /** « Bloquer Max » or « Débloquer Max » (#3): a person who is not me, from a direct conversation or a member's menu. */
   const blockText = (user: User) => (session.blocked.has(user.id) ? unblockLabel(user.display_name) : blockLabel(user.display_name))
   let blockFailure = $state('')
-  async function toggleBlock(user: User, report: (message: string) => void) {
+  /** « Bloquer <nom> ? », asked before blocking (not before unblocking). */
+  let confirmingBlock = $state<{ user: User; report: (message: string) => void } | null>(null)
+  function toggleBlock(user: User, report: (message: string) => void) {
     menuFor = null
-    const block = !session.blocked.has(user.id)
+    if (session.blocked.has(user.id)) void setBlock(user, false, report)
+    else confirmingBlock = { user, report }
+  }
+  async function setBlock(user: User, block: boolean, report: (message: string) => void) {
     busy = true
     report('')
     try {
@@ -1002,6 +1009,11 @@
 
 {#if viewer}<PhotoViewer mediaId={viewer.mediaId} date={new Date()} label={viewer.label} onClose={() => (viewer = null)} />{/if}
 {#if pickingEmoji}<EmojiPicker onClose={() => (pickingEmoji = false)} onPick={emojiPicked} />{/if}
+{#if confirmingBlock}
+  {@const asked = confirmingBlock}
+  <BlockConfirm name={asked.user.display_name} onCancel={() => (confirmingBlock = null)}
+    onConfirm={() => { void setBlock(asked.user, true, asked.report); confirmingBlock = null }} />
+{/if}
 
 <style>
   .backdrop { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.35); display: grid; place-items: center; padding: 16px; }

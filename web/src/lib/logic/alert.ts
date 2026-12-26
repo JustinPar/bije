@@ -23,7 +23,8 @@ export interface AlertContent {
 const segmenter = new Intl.Segmenter('fr', { granularity: 'grapheme' })
 
 /**
- * null: no notification (mine, a system line, deleted, too old, or muted without a mention of me).
+ * null: no notification (mine, a system line, deleted, too old, from a person I blocked (#3), or muted without a
+ * mention of me).
  * `memberNames`: the conversation's people, so that « @Marie Claire » does not count as « @Marie ».
  */
 export function alertContent(input: {
@@ -43,6 +44,8 @@ export function alertContent(input: {
   memberNames: string[]
   authorName: string
   authorIsHuman: boolean
+  /** I blocked the author (#3): never a notification, mention or not. */
+  authorBlocked?: boolean
   conversation: { kind: string; title: string | null; mutedUntil: Date | null }
   now: Date
 }): AlertContent | null {
@@ -51,7 +54,7 @@ export function alertContent(input: {
   // « Martin (via son IA) » when the author's agent wrote it, as the push says (agent_author).
   const authorName = message.via_agent ? `${input.authorName} (via son IA)` : input.authorName
   const age = (now.getTime() - Date.parse(message.created_at)) / 1000
-  if (message.author_id === me || message.kind === 'system' || message.deleted_at !== null || !(age <= ALERT_MAX_AGE_S)) {
+  if (input.authorBlocked || message.author_id === me || message.kind === 'system' || message.deleted_at !== null || !(age <= ALERT_MAX_AGE_S)) {
     return null
   }
   // A poll is read by its question, not by the fallback body written for older apps (as the push).

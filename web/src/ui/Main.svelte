@@ -24,6 +24,7 @@
 
   let { session, onSignOut, onAccountDeleted }: { session: Session; onSignOut: () => void; onAccountDeleted: () => void } = $props()
   let menuOpen = $state(false)
+  const termsNeeded = $derived(needsTerms(session.settings))
   let settingsOpen = $state(false)
   let publicGroupsOpen = $state(false)
   let newOpen = $state(false)
@@ -120,6 +121,8 @@
 <svelte:window onbeforeunload={beforeUnload} onpagehide={() => { if (guard.active) session.saveNow() }} />
 
 <div class="window">
+  <!-- Until the terms are accepted (#3), everything but their sheet is inert: no Tab, no click, no focus from code. -->
+  <div class="behind-terms" inert={termsNeeded} data-testid="behind-terms">
   <IconRail {section} badge={session.bijouBadge} unread={totalUnread} onSection={showSection} onSettings={() => (settingsOpen = true)} />
   <aside class="sidebar">
     {#if section === 'bijoux'}
@@ -181,7 +184,9 @@
     <PublicGroups {session} onOpen={(id) => { publicGroupsOpen = false; open(id) }} onClose={() => (publicGroupsOpen = false)} />
   {/if}
 
-  {#if needsTerms(session.settings)}<TermsSheet {session} />{/if}
+  </div>
+
+  {#if termsNeeded}<TermsSheet {session} />{/if}
   {#if !guard.active}
     <div class="other-tab" role="dialog" aria-modal="true">
       <div class="card">
@@ -193,6 +198,7 @@
 </div>
 
 <style>
+  .behind-terms { display: contents; }
   .window { height: 100%; display: grid; grid-template-columns: 64px minmax(280px, 340px) 1fr; }
   .sidebar { background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; }

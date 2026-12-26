@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/client'
-import { MAX_REPORT_REASON, needsTerms, reasonLength, reportError, reportReason } from './report'
+import { alsoBlockLabel, MAX_REPORT_REASON, needsTerms, reasonLength, REPORT_TEXT, reportError, reportReason, TERMS_TEXT } from './report'
 
 describe('reportReason', () => {
   it('trims the reason; blank is none', () => {
@@ -31,5 +31,20 @@ describe('needsTerms', () => {
     // Not loaded yet, or a server older than the terms.
     expect(needsTerms(null)).toBe(false)
     expect(needsTerms({})).toBe(false)
+  })
+})
+
+describe('the texts shared with the iPhone and Android (#3)', () => {
+  it('reads the same, character for character', () => {
+    expect(REPORT_TEXT.title).toBe('Signaler ce message')
+    expect(REPORT_TEXT.intro).toBe("Le message est transmis à l'exploitant du serveur, qui l'examine sous 24 h.")
+    expect(REPORT_TEXT.reason).toBe('Raison (facultatif)')
+    expect(REPORT_TEXT.done).toBe('Merci, le message a été signalé.')
+    expect(alsoBlockLabel('Max')).toBe('Bloquer aussi Max')
+    expect(TERMS_TEXT.title).toBe("Conditions d'utilisation")
+    expect(TERMS_TEXT.summary).toBe("Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. Tu peux à tout moment signaler un message ou bloquer une personne.")
+    expect(TERMS_TEXT.read).toBe("Lire les conditions d'utilisation")
+    expect(TERMS_TEXT.accept).toBe("J'accepte")
+    expect(`${TERMS_TEXT.checkbox} ${TERMS_TEXT.checkboxLink}`).toBe("J'accepte les conditions d'utilisation")
   })
 })

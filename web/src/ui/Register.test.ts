@@ -7,7 +7,7 @@ import { Api } from '../lib/api/client'
 afterEach(() => cleanup())
 
 describe('Register (#3)', () => {
-  it('« Créer mon compte » waits for « J’accepte les conditions d’utilisation », then sends accepted_terms', async () => {
+  it("« Créer mon compte » waits for « J'accepte les conditions d'utilisation », then sends accepted_terms", async () => {
     const api = new Api()
     const register = vi.spyOn(api, 'register').mockResolvedValue({ user: { id: 'u', display_name: 'Léa', avatar_media_id: null, kind: 'human' }, device_id: 'd' } as never)
     const onSignedIn = vi.fn()
@@ -16,7 +16,7 @@ describe('Register (#3)', () => {
     await fireEvent.input(screen.getByLabelText('Mot de passe'), { target: { value: 'motdepasse' } })
     const button = screen.getByRole('button', { name: 'Créer mon compte' }) as HTMLButtonElement
     expect(button.disabled).toBe(true)
-    expect(screen.getByRole('link', { name: 'conditions d’utilisation' }).getAttribute('href')).toBe('/conditions.html')
+    expect(screen.getByRole('link', { name: "conditions d'utilisation" }).getAttribute('href')).toBe('/conditions.html')
     await fireEvent.click(screen.getByTestId('register-terms'))
     expect(button.disabled).toBe(false)
     await fireEvent.click(button)

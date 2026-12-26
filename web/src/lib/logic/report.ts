@@ -7,8 +7,8 @@ export const MAX_REPORT_REASON = 500
 
 export const REPORT_TEXT = {
   menu: 'Signaler',
-  title: 'Signaler le message',
-  intro: 'Le message est transmis à l’exploitant du serveur, qui l’examine sous 24 h.',
+  title: 'Signaler ce message',
+  intro: "Le message est transmis à l'exploitant du serveur, qui l'examine sous 24 h.",
   reason: 'Raison (facultatif)',
   placeholder: 'Ce qui ne va pas dans ce message',
   send: 'Signaler',
@@ -19,12 +19,12 @@ export const REPORT_TEXT = {
 export const alsoBlockLabel = (name: string) => `Bloquer aussi ${name}`
 
 export const TERMS_TEXT = {
-  title: 'Conditions d’utilisation',
-  summary: 'Pour utiliser Bije, tu acceptes ses conditions d’utilisation : pas de haine, de harcèlement, de menaces, de contenus sexuels non consentis ou impliquant des mineurs, de contenus illégaux ni de spam. Aucune tolérance : un message signalé est examiné sous 24 h, retiré s’il enfreint les règles, et son auteur peut être exclu. Tu peux signaler un message et bloquer une personne depuis le menu d’un message.',
-  read: 'Lire les conditions d’utilisation',
-  accept: 'J’accepte',
-  checkbox: 'J’accepte les',
-  checkboxLink: 'conditions d’utilisation',
+  title: "Conditions d'utilisation",
+  summary: "Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. Tu peux à tout moment signaler un message ou bloquer une personne.",
+  read: "Lire les conditions d'utilisation",
+  accept: "J'accepte",
+  checkbox: "J'accepte les",
+  checkboxLink: "conditions d'utilisation",
   url: '/conditions.html',
 } as const
 

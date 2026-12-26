@@ -209,7 +209,7 @@ export class Api {
     return this.call('post', '/auth/web/login', { body: { display_name, password, device_name } })
   }
   /** `accepted_terms`: the box « J'accepte les conditions d'utilisation » was ticked (#3). */
-  register(invite_code: string, display_name: string, password: string, device_name: string, accepted_terms = true): Promise<WebSession> {
+  register(invite_code: string, display_name: string, password: string, device_name: string, accepted_terms: boolean): Promise<WebSession> {
     return this.call('post', '/auth/web/register', { body: { invite_code, display_name, password, device_name, accepted_terms } })
   }
   /** Accepts the terms of use, once for the account (#3). 204. */

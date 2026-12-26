@@ -45,7 +45,7 @@
     <button class="button-primary" type="submit" disabled={busy || !accepted || !name.trim() || password.length < 8}>Créer mon compte</button>
   </form>
   <button class="button-plain" onclick={() => router.go('/')}>J’ai déjà un compte</button>
-  <p class="legal"><a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a> · <a href={TERMS_TEXT.url} target="_blank" rel="noopener">Conditions d’utilisation</a></p>
+  <p class="legal"><a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a> · <a href={TERMS_TEXT.url} target="_blank" rel="noopener">{TERMS_TEXT.title}</a></p>
 </AuthCard>
 
 <style>

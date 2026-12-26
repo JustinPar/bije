@@ -6,16 +6,21 @@ import { ApiError } from '../api/client'
 import type { Conversation, Message, User, Uuid } from '../api/types'
 
 export const BLOCK_TEXT = {
-  hiddenMessage: 'Message d’une personne bloquée',
+  hiddenMessage: "Message d'une personne bloquée",
   cannotWrite: 'Tu ne peux pas écrire dans cette conversation.',
   unblock: 'Débloquer',
   blockedPeople: 'Personnes bloquées',
-  noneBlocked: 'Tu n’as bloqué personne.',
-  blockedHint: 'Une personne bloquée ne peut plus t’écrire dans votre conversation à deux ni t’ajouter à un groupe. Elle n’est pas prévenue.',
+  noneBlocked: "Tu n'as bloqué personne.",
+  blockedHint: "Une personne bloquée ne peut plus t'écrire en privé ni t'ajouter à un groupe, et ses messages de groupe sont masqués. Elle n'est pas prévenue.",
+  unknownPerson: 'Personne inconnue',
 } as const
 
 export const blockLabel = (name: string) => `Bloquer ${name}`
 export const unblockLabel = (name: string) => `Débloquer ${name}`
+/** Blocking from the menu of a message or the infos is confirmed first (not unblocking, nor « Bloquer aussi »). */
+export function blockConfirmation(name: string) {
+  return { title: `Bloquer ${name} ?`, message: BLOCK_TEXT.blockedHint, confirm: 'Bloquer', cancel: 'Annuler' } as const
+}
 /** In place of the composer, for the one who blocked, next to « Débloquer » (the iPhone and Android say the same). */
 export const youBlocked = (name: string) => `Tu as bloqué ${name}.`
 
@@ -46,12 +51,14 @@ export function withoutBlocked<T extends { id: Uuid }>(users: T[], blocked: Read
 export type ComposerBlock = { kind: 'open' } | { kind: 'iBlocked'; userId: Uuid; text: string } | { kind: 'cannotWrite'; text: string }
 
 /**
- * The composer of a conversation: in a direct one with someone I blocked, « Tu as bloqué … » and « Débloquer »; after
- * a send refused `blocked` without a block of mine (they blocked me), « Tu ne peux pas écrire dans cette conversation. »
+ * The composer of a conversation. In a direct one with someone I blocked: `iBlocked`, the composer gives way to
+ * « Tu as bloqué … » and « Débloquer ». After a send or a reaction refused `blocked` without a block of mine (they
+ * blocked me): `cannotWrite`, « Tu ne peux pas écrire dans cette conversation. » as a notice above a composer that
+ * stays shown and usable; the app cannot know when they unblock, so `refused` is forgotten at the next send that
+ * goes through and whenever my settings change.
  */
 export function composerBlock(kind: Conversation['kind'], other: User | undefined, blocked: ReadonlySet<Uuid>, refused: boolean): ComposerBlock {
-  if (kind !== 'direct' || !other) return { kind: 'open' }
-  if (blocked.has(other.id)) return { kind: 'iBlocked', userId: other.id, text: youBlocked(other.display_name) }
+  if (kind === 'direct' && other && blocked.has(other.id)) return { kind: 'iBlocked', userId: other.id, text: youBlocked(other.display_name) }
   return refused ? { kind: 'cannotWrite', text: BLOCK_TEXT.cannotWrite } : { kind: 'open' }
 }
 

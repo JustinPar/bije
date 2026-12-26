@@ -379,7 +379,7 @@ export interface paths {
         get?: never;
         /**
          * Block a person
-         * @description Idempotent. Neither of us can write or react in our direct conversation any more (403 `blocked`, its history stays), they cannot add me to a group, and I get no notification for their messages in groups. Private: the list is in my settings (`blocked_user_ids`, `settings.changed`), never shown to them. A person only: not the AI, its personas, bije_app.
+         * @description Idempotent. Neither of us can write, edit, react, vote, schedule a `/rappel` or share a Bijou in our direct conversation any more (403 `blocked`, its history stays), and a reminder pending there is not posted. They cannot add me to a group (403 `blocked`) and their Bijou invitations skip me silently. I get no notification for their messages in groups, nor for the reminders bije_app posts there for them. Private: the list is in my settings (`blocked_user_ids`, `settings.changed`), never shown to them. A person only, with an account: not the AI, its personas, bije_app, a deleted account.
          */
         put: operations["blockUser"];
         post?: never;
@@ -1294,7 +1294,7 @@ export interface paths {
         put?: never;
         /**
          * Create a Bijou
-         * @description Creates the event, its discussion (a group I own), my « going » answer, the invitations (200 at most), then its card in `origin_conversation_id`. Title 1 to 80 characters, start between now and 2 years ahead, end 7 days later at most, place 200 and description 2000 characters at most.
+         * @description Creates the event, its discussion (a group I own), my « going » answer, the invitations (200 at most; people who blocked me are left out, silently), then its card in `origin_conversation_id`. Title 1 to 80 characters, start between now and 2 years ahead, end 7 days later at most, place 200 and description 2000 characters at most.
          */
         post: operations["createBijou"];
         delete?: never;
@@ -1398,7 +1398,7 @@ export interface paths {
         put?: never;
         /**
          * Share a Bijou in a conversation
-         * @description Posts its card, when I may invite.
+         * @description Posts its card, when I may invite. With `invite_members`, people who blocked me are not invited, silently.
          */
         post: operations["shareBijou"];
         delete?: never;
@@ -1438,7 +1438,7 @@ export interface paths {
         put?: never;
         /**
          * Invite
-         * @description The organizers; for a public Bijou, whoever sees it; for a private one, the guests who did not answer no, when `guests_can_invite`. 200 people at most; someone who already answered, no included, is not invited again.
+         * @description The organizers; for a public Bijou, whoever sees it; for a private one, the guests who did not answer no, when `guests_can_invite`. 200 people at most; someone who already answered, no included, is not invited again, nor is someone who blocked me (silently).
          */
         post: operations["inviteToBijou"];
         delete?: never;
@@ -3757,7 +3757,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`: not a member of the conversation (also for an unknown conversation). */
+            /** @description `not_member`: not a member of the conversation (also for an unknown conversation); `blocked`: a `/rappel` in a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3957,7 +3957,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `bad_request`: myself, or an account that is not a person's. */
+            /** @description `bad_request`: myself, an account that is not a person's, a deleted account. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6130,7 +6130,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`; `not_author`. */
+            /** @description `not_member`; `not_author`; `blocked`: a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6473,7 +6473,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`. */
+            /** @description `not_member`; `blocked`: a direct conversation where one of us blocked the other (taking my vote back stays possible). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6545,7 +6545,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`; `forbidden`: adding is not allowed. */
+            /** @description `not_member`; `forbidden`: adding is not allowed; `blocked`: a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6716,7 +6716,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`: the origin conversation. */
+            /** @description `not_member`: the origin conversation; `blocked`: the origin is a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7019,7 +7019,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`; `forbidden`. */
+            /** @description `not_member`; `forbidden`; `blocked`: a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;

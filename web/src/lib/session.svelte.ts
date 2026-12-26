@@ -24,7 +24,7 @@ import { clearCalendarRecords } from './logic/calendarSync'
 import { SEARCH_PAGE_SIZE } from './logic/messageSearch'
 import type { AskSupport } from './logic/askAi'
 import { keepsTranslation } from './logic/privateTranslation'
-import { BLOCK_TEXT, blockedIds, sendRefusedByBlock } from './logic/blocking'
+import { blockedIds, sendRefusedByBlock } from './logic/blocking'
 
 /** How long a « écrit… » lasts without a new typing frame (contract §6: no stop event). */
 const TYPING_TTL_MS = 5_000
@@ -402,8 +402,16 @@ export class Session {
       if (mine) await this.api.unsetReaction(messageId, emoji)
       else await this.api.setReaction(messageId, emoji)
     } catch (e) {
-      this.syncError = sendRefusedByBlock(e) ? BLOCK_TEXT.cannotWrite : 'Réaction impossible'
+      // Refused `blocked` (#3): the notice above the composer, as for a send (« Tu as bloqué … » if it was my block).
+      const conversationId = sendRefusedByBlock(e) ? this.conversationOf(messageId) : undefined
+      if (conversationId) this.writeRefused[conversationId] = true
+      else this.syncError = 'Réaction impossible'
     }
+  }
+
+  private conversationOf(messageId: Uuid): Uuid | undefined {
+    for (const [id, messages] of Object.entries(this.data.messages)) if (messages.some((m) => m.id === messageId)) return id
+    return undefined
   }
 
   /** The server's answer is what is shown (no optimism): the event brings the same message. */
@@ -1165,12 +1173,7 @@ export class Session {
     else await this.api.unblockUser(userId)
     const others = (this.settings?.blocked_user_ids ?? []).filter((id) => id !== userId)
     this.patchSettings({ blocked_user_ids: block ? [...others, userId] : others })
-    if (!block) {
-      // Unblocked: the composer of our direct conversation comes back (a refusal there may have been my block).
-      for (const id of Object.keys(this.writeRefused)) {
-        if (this.data.conversations[id]?.kind === 'direct' && this.data.members[id]?.[userId]) delete this.writeRefused[id]
-      }
-    }
+    this.writeRefused = {}
   }
 
   /** A change the server already made, shown before its `settings.changed` arrives. */
@@ -1189,6 +1192,9 @@ export class Session {
     }
     this.serverSettings = settings
     this.settings = settings
+    // My settings changed (`settings.changed`, maybe from another device): « Tu ne peux pas écrire… » is forgotten,
+    // the app cannot know when the other unblocks (#3).
+    this.writeRefused = {}
     // The choice this browser kept on its own before #32 is forgotten, never sent: since the server's
     // reset of 2026-10-20, whatever it holds was chosen on some device and must win.
     forgetLegacy()

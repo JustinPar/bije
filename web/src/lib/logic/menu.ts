@@ -24,7 +24,8 @@ export interface MenuActions {
   translate: boolean
   /** « Masquer la traduction »: the message is translated for me. */
   hideTranslation: boolean
-  /** « Signaler » (#3): any message of someone else (the AI's and bije_app's too); system lines have no menu. */
+  /** « Signaler » (#3): a message of someone else (the AI's and bije_app's too), neither deleted nor a system line nor
+   * still unsent (an outbox item is no `Message` and has no menu). */
   report: boolean
 }
 
@@ -47,7 +48,7 @@ export function menuActions(message: Message | null, me: string, voiceTake = fal
     closePoll: message.kind === 'poll' && !!message.poll && message.poll.closed_at === null && (mine || groupAdmin),
     translate: !translated && offersTranslation(message),
     hideTranslation: translated,
-    report: !mine,
+    report: !mine && !message.deleted_at,
   }
 }
 

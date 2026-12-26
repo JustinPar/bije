@@ -2,6 +2,7 @@
   // Réglages → « Personnes bloquées » (#3): the people I blocked, oldest first, each with « Débloquer ».
   import type { Session } from '../lib/session.svelte'
   import { BLOCK_TEXT, blockError } from '../lib/logic/blocking'
+  import { TERMS_TEXT } from '../lib/logic/report'
   import Avatar from './Avatar.svelte'
 
   let { session }: { session: Session } = $props()
@@ -29,7 +30,7 @@
   {:else}
     <ul>
       {#each people as person (person.id)}
-        {@const name = person.user?.display_name ?? 'Compte inconnu'}
+        {@const name = person.user?.display_name ?? BLOCK_TEXT.unknownPerson}
         <li>
           <Avatar {name} mediaId={person.user?.avatar_media_id ?? null} size={30} />
           <span class="name">{name}</span>
@@ -39,7 +40,7 @@
     </ul>
   {/if}
   {#if error}<p class="error-text" role="alert">{error}</p>{/if}
-  <p class="hint">{BLOCK_TEXT.blockedHint}</p>
+  <p class="hint">{BLOCK_TEXT.blockedHint} <a href={TERMS_TEXT.url} target="_blank" rel="noopener">{TERMS_TEXT.title}</a></p>
 </section>
 
 <style>

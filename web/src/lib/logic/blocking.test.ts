@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/client'
 import type { Message, User } from '../api/types'
-import { blockError, blockedIds, BLOCK_TEXT, canBlock, composerBlock, hidesMessage, sendRefusedByBlock, visibleReactions, withoutBlocked, youBlocked } from './blocking'
+import { blockConfirmation, blockError, blockedIds, BLOCK_TEXT, canBlock, composerBlock, hidesMessage, sendRefusedByBlock, visibleReactions, withoutBlocked, youBlocked } from './blocking'
 
 const user = (id: string, fields: Partial<User> = {}): User => ({ id, display_name: id, avatar_media_id: null, kind: 'human', ...fields })
 const message = (fields: Partial<Message>): Message => ({
@@ -60,9 +60,13 @@ describe('composerBlock', () => {
   it('a send refused `blocked` without a block of mine: « Tu ne peux pas écrire dans cette conversation. »', () => {
     expect(composerBlock('direct', max, new Set(), true)).toEqual({ kind: 'cannotWrite', text: BLOCK_TEXT.cannotWrite })
   })
-  it('open otherwise, and always in a group', () => {
+  it('a block of mine wins over a refusal: « Tu as bloqué Max. » only', () => {
+    expect(composerBlock('direct', max, new Set(['max']), true).kind).toBe('iBlocked')
+  })
+  it('open otherwise; in a group, only a refusal of the server says anything', () => {
     expect(composerBlock('direct', max, new Set(), false)).toEqual({ kind: 'open' })
-    expect(composerBlock('group', undefined, new Set(['max']), true)).toEqual({ kind: 'open' })
+    expect(composerBlock('group', undefined, new Set(['max']), false)).toEqual({ kind: 'open' })
+    expect(composerBlock('group', undefined, new Set(['max']), true)).toEqual({ kind: 'cannotWrite', text: BLOCK_TEXT.cannotWrite })
     expect(composerBlock('direct', undefined, new Set(['max']), false)).toEqual({ kind: 'open' })
   })
 })
@@ -80,5 +84,15 @@ describe('blockError', () => {
     expect(blockError(new ApiError(0, 'network', ''), true)).toBe('Blocage impossible. Vérifie ta connexion internet.')
     expect(blockError(new ApiError(404, 'not_found', ''), false)).toBe('Déblocage impossible. Réessaie.')
     expect(blockError(new ApiError(400, 'bad_request', ''), true)).toBe('Cette personne ne peut pas être bloquée.')
+  })
+})
+
+describe('blockConfirmation', () => {
+  it('« Bloquer Max ? », the help of the settings, « Bloquer » and « Annuler »', () => {
+    expect(blockConfirmation('Max')).toEqual({
+      title: 'Bloquer Max ?',
+      message: "Une personne bloquée ne peut plus t'écrire en privé ni t'ajouter à un groupe, et ses messages de groupe sont masqués. Elle n'est pas prévenue.",
+      confirm: 'Bloquer', cancel: 'Annuler',
+    })
   })
 })

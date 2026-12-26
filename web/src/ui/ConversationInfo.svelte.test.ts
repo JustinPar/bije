@@ -36,11 +36,12 @@ function setup(answers: (Bijou[] | Error)[]) {
     if (answer instanceof Error) throw answer
     return answer
   })
-  const base = { me: ME, data, blocked: new Set(), writeRefused: {}, settings: null, perConversationSettings: false, quick: null, bijouRevision, conversationBijoux, leaderboard: async () => null }
+  const setBlocked = vi.fn(async () => {})
+  const base = { me: ME, data, blocked: new Set(), writeRefused: {}, setBlocked, settings: null, perConversationSettings: false, quick: null, bijouRevision, conversationBijoux, leaderboard: async () => null }
   const session = new Proxy(base, { get: (target, key) => (key in target ? target[key as keyof typeof target] : () => undefined) }) as unknown as Session
   const onClose = vi.fn()
   render(ConversationInfo, { props: { session, conversationId: 'c', onClose } })
-  return { conversationBijoux, bijouRevision, onClose }
+  return { conversationBijoux, bijouRevision, onClose, setBlocked }
 }
 
 afterEach(() => {
@@ -96,5 +97,20 @@ describe('« Bijoux » in the infos', () => {
     bijouRevision[bijou(1).id] = 1
     await waitFor(() => expect(screen.getByTestId('bijou-row').textContent).toContain('Pique-nique'))
     expect(conversationBijoux).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('« Bloquer Léa » in the infos (#3)', () => {
+  it('asks « Bloquer Léa ? » first, then blocks; Escape cancels without closing the infos', async () => {
+    const { setBlocked, onClose } = setup([[]])
+    await fireEvent.click(screen.getByTestId('info-block'))
+    expect(screen.getByTestId('block-confirm').textContent).toContain('Bloquer Léa ?')
+    await fireEvent.keyDown(screen.getByTestId('block-confirm'), { key: 'Escape' })
+    expect(screen.queryByTestId('block-confirm')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(setBlocked).not.toHaveBeenCalled()
+    await fireEvent.click(screen.getByTestId('info-block'))
+    await fireEvent.click(screen.getByTestId('block-confirm-ok'))
+    expect(setBlocked).toHaveBeenCalledWith('lea', true)
   })
 })

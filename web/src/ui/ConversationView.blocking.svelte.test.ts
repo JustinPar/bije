@@ -63,15 +63,28 @@ describe('a person I blocked (#3)', () => {
     expect(setBlocked).toHaveBeenCalledWith('max', false)
   })
 
-  it('a send refused `blocked` without a block of mine: « Tu ne peux pas écrire dans cette conversation. »', () => {
+  it('a send refused `blocked` without a block of mine: « Tu ne peux pas écrire… » above a composer still there', () => {
     setup('direct', [], { c: true })
-    expect(screen.getByTestId('composer-blocked').textContent).toContain('Tu ne peux pas écrire dans cette conversation.')
+    expect(screen.getByTestId('composer-refused').textContent).toBe('Tu ne peux pas écrire dans cette conversation.')
+    expect(screen.getByTestId('composer-refused').getAttribute('role')).toBe('status')
+    expect(screen.queryByTestId('composer-blocked')).toBeNull()
     expect(screen.queryByTestId('composer-unblock')).toBeNull()
+    expect(document.querySelector('.composer-wrap')!.hasAttribute('hidden')).toBe(false)
   })
 
-  it('nobody blocked: the composer as usual', () => {
+  it('my block wins: « Tu as bloqué Max. » alone, and no quick reaction offered', async () => {
+    setup('direct', ['max'], { c: true })
+    expect(screen.queryByTestId('composer-refused')).toBeNull()
+    expect(screen.queryAllByTitle(/^Réagir /)).toHaveLength(0)
+    await fireEvent.contextMenu(screen.getByText('Un message de Max'))
+    expect(screen.queryByRole('menuitem', { name: /Réagir|👍/ })).toBeNull()
+  })
+
+  it('nobody blocked: the composer as usual, the quick reactions offered', () => {
     setup('direct', [])
+    expect(screen.queryAllByTitle(/^Réagir /).length).toBeGreaterThan(0)
     expect(screen.queryByTestId('composer-blocked')).toBeNull()
+    expect(screen.queryByTestId('composer-refused')).toBeNull()
     expect(document.querySelector('.composer-wrap')!.hasAttribute('hidden')).toBe(false)
   })
 })
@@ -96,5 +109,44 @@ describe('« Signaler » (#3)', () => {
     await fireEvent.contextMenu(screen.getByText('Le mien'))
     expect(screen.queryByTestId('menu-report')).toBeNull()
     expect(screen.queryByTestId('menu-block')).toBeNull()
+  })
+})
+
+describe('« Bloquer Max » from the menu (#3)', () => {
+  it('asks « Bloquer Max ? » first; « Annuler » blocks nothing', async () => {
+    const { setBlocked } = setup('group', [])
+    await fireEvent.contextMenu(screen.getByText('Un message de Max'))
+    await fireEvent.click(screen.getByTestId('menu-block'))
+    expect(screen.getByTestId('block-confirm').textContent).toContain('Bloquer Max ?')
+    await fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+    expect(screen.queryByTestId('block-confirm')).toBeNull()
+    expect(setBlocked).not.toHaveBeenCalled()
+    await fireEvent.contextMenu(screen.getByText('Un message de Max'))
+    await fireEvent.click(screen.getByTestId('menu-block'))
+    await fireEvent.click(screen.getByTestId('block-confirm-ok'))
+    expect(setBlocked).toHaveBeenCalledWith('max', true)
+  })
+
+  it('unblocking is not confirmed', async () => {
+    const { setBlocked } = setup('group', ['max'])
+    await fireEvent.click(screen.getByTestId('blocked-message'))
+    await fireEvent.contextMenu(screen.getByText('Un message de Max'))
+    await fireEvent.click(screen.getByTestId('menu-block'))
+    expect(screen.queryByTestId('block-confirm')).toBeNull()
+    expect(setBlocked).toHaveBeenCalledWith('max', false)
+  })
+})
+
+describe('the report sheet and Escape (#3)', () => {
+  it('closes the sheet only, the search stays open; the focus goes back to the message', async () => {
+    setup('group', [])
+    await fireEvent.click(screen.getByTestId('conversation-search'))
+    await fireEvent.contextMenu(screen.getByText('Un message de Max'))
+    await fireEvent.click(screen.getByTestId('menu-report'))
+    ;(document.activeElement as HTMLElement).blur()
+    await fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByTestId('report-sheet')).toBeNull()
+    expect(document.querySelector('.composer-area')!.hasAttribute('hidden')).toBe(true)
+    await waitFor(() => expect(document.activeElement?.closest('[data-message-id="m1"]')).toBeTruthy())
   })
 })

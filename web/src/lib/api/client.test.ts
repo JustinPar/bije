@@ -681,7 +681,7 @@ describe('Api report, block and terms (#3)', () => {
     ])
     expect(calls.every((c) => (c.init.headers as Record<string, string>)['X-Bije-Client'] === 'web')).toBe(true)
     const signUp = recording(200, { user: {}, device_id: 'd' })
-    await signUp.api.register('code', 'Léa', 'motdepasse', 'Firefox')
+    await signUp.api.register('code', 'Léa', 'motdepasse', 'Firefox', true)
     expect(JSON.parse(signUp.calls[0].init.body as string)).toEqual({ invite_code: 'code', display_name: 'Léa', password: 'motdepasse', device_name: 'Firefox', accepted_terms: true })
   })
 })
