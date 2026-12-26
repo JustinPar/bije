@@ -19,9 +19,11 @@ l'app est un client pour n'importe quel serveur Bije, pas l'app d'un serveur.
 - Pages :
   - `index.html` : ce qu'est Bije (messagerie privée sur invitation, IA participante, résumé des non-lus), les
     plateformes, « héberger son serveur » (lien vers le guide), lien vers le code.
-  - `confidentialite.html` : la politique de confidentialité **de l'app**. L'éditeur de l'app ne collecte rien :
-    l'app n'envoie de données qu'au serveur que l'utilisateur choisit, dont l'exploitant est le responsable du
-    traitement et publie sa propre politique (`<serveur>/confidentialite.html`). Ni publicité, ni pistage, ni outil
+  - `confidentialite.html` : la politique de confidentialité **de l'app**. Ce que l'utilisateur
+    saisit va au serveur qu'il choisit, dont l'exploitant est le responsable du traitement et publie sa propre
+    politique (`<serveur>/confidentialite.html`) ; l'éditeur de l'app n'en reçoit aucune copie, sauf s'il exploite
+    lui-même ce serveur. Les notifications passent par Apple (APNs) et Google (FCM), avec un aperçu du message.
+    Cohérent avec l'étiquette « App Privacy » du dossier App Store (l'app collecte, pour son fonctionnement). Ni publicité, ni pistage, ni outil
     d'analyse. L'IA intégrée tourne chez l'exploitant du serveur ; un agent IA connecté par l'utilisateur (MCP) relève
     de son fournisseur. Ce que l'app garde sur l'appareil (cache, jetons) et comment l'effacer. Suppression du compte
     depuis l'app.
