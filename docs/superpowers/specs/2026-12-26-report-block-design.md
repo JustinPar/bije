@@ -174,8 +174,10 @@ Textes et comportements, identiques sur iPhone et Mac, web et Android :
 Serveur :
 
 - Le blocage d'une conversation à deux couvre aussi la modification d'un message, le vote à un sondage, les rappels
-  partagés (programmation et envoi) et les cartes Bijou qui y seraient postées. Retirer une réaction déjà mise reste
-  possible.
+  partagés (programmation et envoi) et les cartes Bijou qui y seraient postées. Retirer une réaction déjà mise, ou
+  son vote, reste possible ; ajouter une option à un sondage est refusé. `/rappelperso` reste permis (il part dans
+  « Toi »). Dans la discussion d'un Bijou, le refus `blocked` à l'ajout d'un membre n'est donné qu'à qui a le droit
+  d'inviter (sinon `forbidden`).
 - Les invités d'un Bijou qui ont bloqué son auteur sont ignorés sans rien dire, comme `skipped_member_ids`. Le push
   d'un rappel posté par bije_app au nom de quelqu'un ne va pas à ceux qui l'ont bloqué.
 - Un compte supprimé ne se bloque pas (le déblocage reste possible).
