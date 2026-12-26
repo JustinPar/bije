@@ -1,6 +1,5 @@
 package com.riento.bije.ui.onboarding
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,8 +74,9 @@ interface OnboardingActions {
 
 /**
  * Invite link (or code) + name + password; « J'ai déjà un compte » switches to login. The app has no built-in
- * server (#5): the invite link names it, and « Adresse du serveur » shows for a bare code and for a login, where it
- * is required. Same texts as the iPhone's `OnboardingView`.
+ * server (#5): « Adresse du serveur » is always shown and is the server the name and password go to; pasting a full
+ * invite link fills it with the link's server, and the user can still correct it. Same texts as the iPhone's
+ * `OnboardingView`.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -85,17 +85,29 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
     var invite by rememberSaveable { mutableStateOf(initialInvite ?: "") }
     var name by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var server by rememberSaveable { mutableStateOf(actions.serverUrl ?: "") }
-    // Set when the server refused the address: the field then shows even beside a full link.
-    var serverRefused by rememberSaveable { mutableStateOf(false) }
+    var server by rememberSaveable {
+        mutableStateOf(initialInvite?.let { InviteLink.parse(it)?.server } ?: actions.serverUrl ?: "")
+    }
+    // The opened invite link already applied: a recreated screen keeps the user's corrections.
+    var appliedInvite by rememberSaveable { mutableStateOf(initialInvite) }
     // « J'accepte les conditions d'utilisation » (#3): the sign-up waits for it.
     var acceptedTerms by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // A full link fills (replaces) the address field with its server; a bare code or a trapped link leaves it.
+    fun changeInvite(text: String) {
+        val linkServer = InviteLink.parse(text)?.server
+        if (linkServer != null && linkServer != InviteLink.parse(invite)?.server) server = linkServer
+        invite = text
+    }
     // An invite link opened while the app already runs arrives as a new value.
     androidx.compose.runtime.LaunchedEffect(initialInvite) {
-        initialInvite?.let { invite = it; register = true }
+        if (initialInvite == null || initialInvite == appliedInvite) return@LaunchedEffect
+        appliedInvite = initialInvite
+        InviteLink.parse(initialInvite)?.server?.let { server = it }
+        invite = initialInvite
+        register = true
     }
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
@@ -111,7 +123,6 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
                 val url = server.trim().ifEmpty { null }
                 if (register) actions.register(url, invite, name, password) else actions.login(url, name, password)
             } catch (e: Exception) {
-                if (e is OnboardingError.InvalidServerUrl || e is OnboardingError.MissingServerUrl) serverRefused = true
                 error = if (register) UserFacingError.registrationMessage(e) else UserFacingError.message(e)
             } finally {
                 busy = false
@@ -140,11 +151,11 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
             if (register) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        invite, { invite = it }, Modifier.weight(1f).testTag("onboarding.invite"),
+                        invite, ::changeInvite, Modifier.weight(1f).testTag("onboarding.invite"),
                         label = { Text("Lien ou code d'invitation") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
                     )
-                    IconButton({ clipboard.getText()?.text?.let { invite = it } }) {
+                    IconButton({ clipboard.getText()?.text?.let(::changeInvite) }) {
                         Icon(Icons.Filled.ContentPaste, contentDescription = "Coller", tint = palette.primary)
                     }
                 }
@@ -161,19 +172,22 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             )
-            // A full invite link names its server; a bare code, or a login, needs the address.
+            // Always shown: the server the name and password go to (#5).
             val linkServer = if (register) InviteLink.parse(invite)?.server else null
-            AnimatedVisibility(!register || linkServer == null || serverRefused) {
-                OutlinedTextField(
-                    server, { server = it }, Modifier.fillMaxWidth().testTag("onboarding.server"),
-                    label = { Text("Adresse du serveur") },
-                    // A placeholder would only show once focused, under the floating label.
-                    supportingText = { Text("Par exemple bije.exemple.fr", color = palette.secondaryText) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                )
-            }
-            // The terms of the invite link's server, the one being joined; the showcase site's for a bare code (#5).
-            if (register) TermsCheckbox(acceptedTerms, { acceptedTerms = it }) { AppConfig.termsUrl(linkServer) }
+            val fieldServer = AppConfig.normalizedServerUrl(server)
+            OutlinedTextField(
+                server, { server = it }, Modifier.fillMaxWidth().testTag("onboarding.server"),
+                label = { Text("Adresse du serveur") },
+                // A placeholder would only show once focused, under the floating label.
+                supportingText = {
+                    val filledFromLink = linkServer != null && fieldServer == linkServer
+                    Text(if (filledFromLink) "Remplie d'après ton lien d'invitation." else "Par exemple bije.exemple.fr", color = palette.secondaryText)
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+            )
+            // The terms of the field's server, the one being joined; the showcase site's while it is unusable (#5).
+            if (register) TermsCheckbox(acceptedTerms, { acceptedTerms = it }) { AppConfig.termsUrl(fieldServer) }
             error?.let {
                 Row(
                     Modifier.fillMaxWidth().testTag("onboarding.error").semantics(mergeDescendants = true) {},

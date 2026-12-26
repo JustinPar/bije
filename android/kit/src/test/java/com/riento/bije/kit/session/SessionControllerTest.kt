@@ -92,7 +92,7 @@ class SessionControllerTest {
         assertTrue(api.calls.isEmpty())
     }
 
-    /** #5: no built-in server; the invite link names it, a bare code or a login needs the field. */
+    /** #5: no built-in server; the field names it, else (sign-up only) the invite link. */
     @Test
     fun theServerComesFromTheInviteLinkOrTheField() = runBlocking<Unit> {
         store.setMeta(MetaKey.SERVER_URL, null)
@@ -115,16 +115,30 @@ class SessionControllerTest {
         controller.logout()
         assertEquals("the last address is offered after a logout", "https://bije.example.org", controller.serverUrl)
         controller.register("bije.example.net", "bije.example.org/invite/9f86d081884c7d65", "Moi", "12345678", null)
-        assertEquals("the link's server wins", "https://bije.example.org", store.meta(MetaKey.SERVER_URL))
+        assertEquals("the visible field wins over the link", "https://bije.example.net", store.meta(MetaKey.SERVER_URL))
+    }
+
+    /** #5: an unusable field is refused even beside a full link, before any request. */
+    @Test
+    fun anUnusableFieldIsRefusedEvenBesideALink() = runBlocking<Unit> {
+        for (bad in listOf("https://a.b@evil.example", "https://evil.example/https://bije.example.org")) {
+            try {
+                controller.register(bad, "https://bije.example.org/invite/9f86d081884c7d65", "Moi", "12345678", null); fail()
+            } catch (e: OnboardingError) {
+                assertEquals(OnboardingError.InvalidServerUrl, e)
+            }
+        }
+        assertTrue(api.calls.isEmpty())
     }
 
     @Test
-    fun restoreWithoutAServerStaysOnboarding() {
+    fun restoreWithoutAServerStaysOnboardingAndForgetsTheToken() {
         store.setMeta(MetaKey.SERVER_URL, null)
         tokens.save("tok")
         store.setMeta(MetaKey.ME_USER_ID, Make.ME)
         controller.restore()
         assertEquals(SessionController.Phase.ONBOARDING, controller.phase.value)
+        assertNull("a token without its server is useless", tokens.token())
     }
 
     @Test

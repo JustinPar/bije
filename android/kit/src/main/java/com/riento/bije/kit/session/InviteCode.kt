@@ -17,7 +17,8 @@ object InviteCode {
 
 /**
  * What an invite gives (#5): the code, and the server of a link `https://<server>/invite/<code>` (`host`,
- * `host:port`, `http(s)://…`, inside a pasted sentence too). A bare code has no server: the user types it.
+ * `host:port`, `http(s)://…`, inside a pasted sentence too). A bare code, or a link whose server is refused by
+ * [AppConfig.normalizedServerUrl] (`https://a.b@evil.example/…`), has no server: the user types it.
  */
 data class InviteLink(val code: String, val server: String?) {
     companion object {
@@ -25,10 +26,16 @@ data class InviteLink(val code: String, val server: String?) {
             val code = InviteCode.parse(input) ?: return null
             val at = input.lowercase().lastIndexOf("/invite/")
             if (at < 0) return InviteLink(code, null)
-            // The address is the last word before `/invite/`, without the opening punctuation of a sentence.
-            val word = input.substring(0, at).split(Regex("\\s+")).last()
-                .dropWhile { !it.isLetterOrDigit() }
-            return InviteLink(code, AppConfig.normalizedServerUrl(word))
+            return InviteLink(code, server(input.substring(0, at)))
+        }
+
+        /** The server is what precedes `/invite/<code>`, from `http(s)://` on, or else its last word. */
+        private fun server(before: String): String? {
+            val token = before.split(Regex("\\s+")).last()
+            val scheme = Regex("https?://", RegexOption.IGNORE_CASE).find(token)
+            val address = scheme?.let { token.substring(it.range.first) }
+                ?: token.split(Regex("[^\\p{L}\\p{N}.:\\[\\]-]+")).last().dropWhile { !it.isLetterOrDigit() }
+            return AppConfig.normalizedServerUrl(address)
         }
     }
 }

@@ -27,6 +27,31 @@ class SessionRulesTest {
         assertNull(AppConfig.normalizedServerUrl("$(BIJE_SERVER_URL)"))
     }
 
+    /** #5: one canonical `scheme://host[:port]`, nothing that could hide another server. */
+    @Test
+    fun normalizationIsCanonicalAndRefusesHiddenServers() {
+        assertEquals("https://bije.exemple.fr", AppConfig.normalizedServerUrl("HTTPS://Bije.Exemple.FR/"))
+        assertEquals("https://bije.exemple.fr:8443", AppConfig.normalizedServerUrl("bije.exemple.fr:8443"))
+        assertEquals("https://bije.exemple.fr", AppConfig.normalizedServerUrl("https://bije.exemple.fr:443"))
+        assertEquals("http://[::1]:8080", AppConfig.normalizedServerUrl("http://[::1]:8080/"))
+        assertEquals("already canonical: stored addresses are unchanged", "https://bije.example.org", AppConfig.normalizedServerUrl("https://bije.example.org"))
+        for (refused in listOf(
+            "https://a.b@evil.example/",
+            "https://a.b@evil.example/invite",
+            "https://user:pass@bije.exemple.fr",
+            "user@bije.exemple.fr",
+            "https://evil.example/https://bije.exemple.fr",
+            "https://bije.exemple.fr/bije",
+            "https://bije.exemple.fr//",
+            "https://bije.exemple.fr/?a=1",
+            "https://bije.exemple.fr?",
+            "https://bije.exemple.fr/#x",
+            "https://bije exemple.fr",
+        )) {
+            assertNull(refused, AppConfig.normalizedServerUrl(refused))
+        }
+    }
+
     @Test
     fun webSocketUrl() {
         assertEquals("wss://bije.example.org/ws", AppConfig.webSocketUrl("https://bije.example.org"))
@@ -59,8 +84,17 @@ class SessionRulesTest {
         assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("Rejoins-moi : https://bije.example.org/invite/$code !"))
         assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("(https://bije.example.org/invite/$code)"))
         assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("« https://bije.example.org/invite/$code »"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("Rejoins-moi:https://bije.example.org/invite/$code"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("Rejoins-moi:HTTPS://Bije.Example.org/invite/$code"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("Vu https://autre.example.org, puis https://bije.example.org/invite/$code"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("(bije.example.org/invite/$code)"))
+        assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("lien;bije.example.org/invite/$code"))
         assertEquals(InviteLink(code, null), InviteLink.parse(" $code "))
         assertEquals(InviteLink(code, null), InviteLink.parse("/invite/$code"))
+        // A trapped link names no server: the field is not filled.
+        assertEquals(InviteLink(code, null), InviteLink.parse("https://a.b@evil.example/invite/$code"))
+        assertEquals(InviteLink(code, null), InviteLink.parse("https://evil.example/https://bije.example.org/invite/$code"))
+        assertEquals(InviteLink(code, null), InviteLink.parse("Rejoins-moi : https://evil.example/https://bije.example.org/invite/$code"))
         assertNull(InviteLink.parse("https://bije.example.org/invite/9f86d081884c7d6"))
         assertNull(InviteLink.parse(""))
     }

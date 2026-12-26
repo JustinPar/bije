@@ -1,5 +1,6 @@
 package com.riento.bije.kit.session
 
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
@@ -11,19 +12,25 @@ object AppConfig {
     const val SHOWCASE_URL = "https://justinpar.github.io/bije/"
 
     /**
-     * Accepts `host`, `host:port`, `https://host/`; returns `scheme://host[:port]` without a trailing
-     * slash, or null when unusable (empty, other scheme, no host).
+     * Accepts `host`, `host:port`, `https://host/`; returns the canonical `scheme://host[:port]` (lowercase, no
+     * trailing slash, no default port), or null when unusable: empty, other scheme, no host, or anything that could
+     * hide another server (#5): user info (`user@`), a path other than `/`, a query or a fragment. Stored addresses
+     * are already canonical and come back unchanged.
      */
     fun normalizedServerUrl(raw: String): String? {
         var text = raw.trim()
         if (text.isEmpty() || text.contains("$(")) return null
         if (!text.contains("://")) text = "https://$text"
-        text = text.trimEnd('/')
         val scheme = text.substringBefore("://").lowercase()
         if (scheme != "http" && scheme != "https") return null
         val url = text.toHttpUrlOrNull() ?: return null
-        if (url.host.isEmpty()) return null
-        return text
+        if (url.host.isEmpty() || url.encodedUsername.isNotEmpty() || url.encodedPassword.isNotEmpty()) return null
+        if (url.encodedPath != "/" || url.encodedQuery != null || url.encodedFragment != null) return null
+        // `user@host` parses either way; a bare `@` with empty user info still hides the address.
+        if (text.substringAfter("://").substringBefore('/').contains('@')) return null
+        val host = if (url.host.contains(':')) "[${url.host}]" else url.host
+        val port = if (url.port == HttpUrl.defaultPort(url.scheme)) "" else ":${url.port}"
+        return "${url.scheme}://$host$port"
     }
 
     /** `http(s)://host[:port]` becomes `ws(s)://host[:port]/ws`. */

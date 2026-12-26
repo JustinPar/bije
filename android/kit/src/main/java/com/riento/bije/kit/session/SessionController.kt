@@ -69,15 +69,20 @@ class SessionController(
     fun restore() {
         if (_live.value != null || tokens.token() == null) return
         val me = store.meta(MetaKey.ME_USER_ID) ?: return
-        val server = serverUrl ?: return
+        // A token without its server can never be used: forget it (#5).
+        val server = serverUrl ?: return tokens.clear()
         activate(me, server)
     }
 
-    /** The server of an invite link wins over [serverUrl], which a bare code needs (#5). */
+    /**
+     * The visible « Adresse du serveur » field ([serverUrl]) names the server; when it is blank, the invite link's
+     * server; with neither, [OnboardingError.MissingServerUrl] before any request (#5).
+     */
     suspend fun register(serverUrl: String?, invite: String, displayName: String, password: String, deviceName: String?) {
         val link = InviteLink.parse(invite) ?: throw OnboardingError.InvalidInvite
         val code = link.code
-        val server = link.server ?: resolvedServer(serverUrl)
+        val server = if (serverUrl.isNullOrBlank()) link.server ?: throw OnboardingError.MissingServerUrl
+        else resolvedServer(serverUrl)
         // No hooks: a 401 here is a wrong answer to this form, never a dead session.
         val api = dependencies.makeApi(server, tokens, ApiHooks())
         // The form only signs up once « J'accepte les conditions d'utilisation » is ticked (#3).
