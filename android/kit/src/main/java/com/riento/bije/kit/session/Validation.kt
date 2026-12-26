@@ -56,6 +56,7 @@ sealed class FeatureUnavailable(message: String) : Exception(message) {
     data object Nickname : FeatureUnavailable("nickname")
     data object MessageSearch : FeatureUnavailable("message search")
     data object AskAi : FeatureUnavailable("ask ai")
+    data object Blocks : FeatureUnavailable("blocks")
 }
 
 class ImagePreparationException(val unreadable: Boolean) : Exception(if (unreadable) "unreadable" else "encoding failed")
@@ -70,6 +71,7 @@ object UserFacingError {
             FeatureUnavailable.Nickname -> "Ton serveur ne propose pas encore les surnoms."
             FeatureUnavailable.MessageSearch -> com.riento.bije.kit.presentation.MessageSearch.UNAVAILABLE
             FeatureUnavailable.AskAi -> com.riento.bije.kit.presentation.AskAi.Failure.NOT_ON_SERVER.text
+            FeatureUnavailable.Blocks -> com.riento.bije.kit.presentation.Blocking.UNAVAILABLE
             else -> "Le serveur ne gère pas encore ce réglage. Réessaie après sa mise à jour."
         }
         is OnboardingError -> when (error) {

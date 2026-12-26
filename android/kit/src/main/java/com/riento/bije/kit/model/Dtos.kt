@@ -397,9 +397,15 @@ data class SettingsDto(
      * them, which leaves it out: nothing to accept there.
      */
     val termsAccepted: Boolean = true,
-    /** The people I blocked (#3), private to me; empty from an older server. */
-    val blockedUserIds: List<String> = emptyList(),
+    /** The people I blocked (#3), private to me; null from an older server (no blocks there). */
+    val blockedUserIds: List<String>? = null,
 ) {
+    /** The people I blocked (#3); empty from an older server. */
+    val blocked: Set<String> get() = blockedUserIds.orEmpty().toSet()
+
+    /** Whether the server knows blocks and reports (#3): false for one that leaves `blocked_user_ids` out. */
+    val supportsBlocks: Boolean get() = blockedUserIds != null
+
     /** Whether the server knows a choice per conversation: false for one older than 2026-10-20. */
     val supportsConversationChoices: Boolean get() = conversations != null
 

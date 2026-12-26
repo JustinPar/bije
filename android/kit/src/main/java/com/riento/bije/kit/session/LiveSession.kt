@@ -164,15 +164,22 @@ class LiveSession(
 
     val outbox = Outbox(api, store, onProgress = { clientId, progress ->
         _uploads.update { if (progress == null) it - clientId else it + (clientId to progress) }
-    }, onFailed = { item, error -> if (error.code == "blocked") _blockedSends.tryEmit(item.conversationId) else commandFailed(item, error) })
+    }, onFailed = { item, error -> if (error.code == "blocked") refusedAsBlocked(item.conversationId) else commandFailed(item, error) },
+        onSent = { item -> _cannotWrite.update { it - item.conversationId } })
 
-    private val _blockedSends = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val _cannotWrite = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
     /**
-     * A queued message refused with `blocked` (#3), by conversation id: a direct conversation where one of us blocked the
-     * other. The conversation on screen says « Tu ne peux pas écrire dans cette conversation. »; the bubble stays failed.
+     * The conversations where the server refused a send or a reaction with `blocked` (#3), each with my blocked list at
+     * that time (`Blocking.composer`'s `refusedUnder`). Kept here, not on the screen: a refusal that came while the
+     * conversation was closed shows when it opens. Gone at the next successful send there, or when I block or unblock.
      */
-    val blockedSends: SharedFlow<String> = _blockedSends
+    val cannotWrite: StateFlow<Map<String, Set<String>>> = _cannotWrite
+
+    private fun refusedAsBlocked(conversationId: String) {
+        val blocked = runCatching { store.settings()?.blocked }.getOrNull().orEmpty()
+        _cannotWrite.update { it + (conversationId to blocked) }
+    }
 
     private val _commands = MutableStateFlow<List<SlashCommand>>(emptyList())
 
@@ -648,8 +655,18 @@ class LiveSession(
     /** « Terminer le sondage »: the author or an admin of the group. */
     suspend fun closePoll(messageId: String) = background { store.saveMessage(api.closePoll(messageId)) }
 
+    /**
+     * A reaction refused with `blocked` (#3) does not throw: the conversation's composer says « Tu ne peux pas écrire… »
+     * instead ([cannotWrite]), or nothing more when it is the bar of a person I blocked.
+     */
     suspend fun toggleReaction(messageId: String, emoji: String, isMine: Boolean) {
-        if (isMine) api.unsetReaction(messageId, emoji) else api.setReaction(messageId, emoji)
+        try {
+            if (isMine) api.unsetReaction(messageId, emoji) else api.setReaction(messageId, emoji)
+        } catch (e: ApiError) {
+            if (e.code != "blocked") throw e
+            background { store.message(messageId)?.conversationId }?.let(::refusedAsBlocked) ?: throw e
+            return
+        }
         syncNow()
     }
 
@@ -765,23 +782,14 @@ class LiveSession(
         title: String?,
         memberIds: List<String>,
         visibility: String = Visibility.PRIVATE,
-    ): String = createConversationReporting(kind, title, memberIds, visibility).first
-
-    /**
-     * [createConversation], with the people a new group left out because they blocked me (#3, `skipped_member_ids`).
-     */
-    suspend fun createConversationReporting(
-        kind: String,
-        title: String?,
-        memberIds: List<String>,
-        visibility: String = Visibility.PRIVATE,
-    ): Pair<String, List<String>> = background {
+    ): String = background {
         val created = api.createConversation(Requests.createConversation(kind, title, memberIds, visibility.takeIf { kind == "group" }))
         store.saveConversation(created)
         syncNow()
         // A server older than public groups ignores the field: the group exists, but private.
         if (kind == "group" && created.conversation.visibility != visibility) throw FeatureUnavailable.GroupVisibility
-        created.conversation.id to created.skippedMemberIds
+        // `skipped_member_ids` (#3) is never shown: it would tell that they blocked me.
+        created.conversation.id
     }
 
     /** `GET /conversations/public` (#15): fetched each time the list opens, never stored. */
@@ -1130,21 +1138,37 @@ class LiveSession(
     suspend fun unblock(userId: String) = changeBlock(userId, blocked = false)
 
     private suspend fun changeBlock(userId: String, blocked: Boolean): Unit = background {
-        val previous = store.settings()
-        val current = previous ?: SettingsDto()
-        val others = current.blockedUserIds.filter { it != userId }
-        store.replaceSettings(current.copy(blockedUserIds = if (blocked) others + userId else others))
+        val current = store.settings() ?: SettingsDto()
+        val wasBlocked = userId in current.blocked
+        store.replaceSettings(current.withBlocked(userId, blocked))
+        // A new list: the « Tu ne peux pas écrire… » notices go (the next send tells again).
+        _cannotWrite.value = emptyMap()
         try {
             if (blocked) api.blockUser(userId) else api.unblockUser(userId)
         } catch (e: Exception) {
-            runCatching { store.restoreSettings(previous) }
-            throw e
+            // Only this person goes back as they were: a sync may have changed the rest meanwhile.
+            runCatching { store.settings()?.let { store.replaceSettings(it.withBlocked(userId, wasBlocked)) } }
+            throw blocksUnavailable(e)
         }
     }
 
+    private fun SettingsDto.withBlocked(userId: String, blocked: Boolean): SettingsDto {
+        val others = blockedUserIds.orEmpty().filter { it != userId }
+        return copy(blockedUserIds = if (blocked) others + userId else others)
+    }
+
+    /** A server older than blocks and reports answers 404 on their routes. */
+    private fun blocksUnavailable(e: Exception): Exception = if (e is ApiError && e.status == 404) FeatureUnavailable.Blocks else e
+
     /** « Signaler »: [reason] as typed (trimmed by the request); [blockUserId]: « Bloquer aussi … » ticked. */
     suspend fun report(messageId: String, reason: String?, blockUserId: String?) {
-        background { api.reportMessage(messageId, reason) }
+        background {
+            try {
+                api.reportMessage(messageId, reason)
+            } catch (e: Exception) {
+                throw blocksUnavailable(e)
+            }
+        }
         blockUserId?.let { block(it) }
     }
 

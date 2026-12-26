@@ -508,7 +508,8 @@ class ContractFixturesTest {
         assertFalse("nor the videos' switch (#358)", old.autoSaveVideos)
         // Nor the terms of use and blocks (#3): nothing to accept (the route is not there), nobody blocked.
         assertTrue(old.termsAccepted)
-        assertTrue(old.blockedUserIds.isEmpty())
+        assertTrue(old.blocked.isEmpty())
+        assertFalse(old.supportsBlocks)
     }
 
     /** #3: a group created without the people who blocked me; an older server leaves the list out. */

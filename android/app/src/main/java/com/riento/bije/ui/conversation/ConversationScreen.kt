@@ -136,7 +136,10 @@ import com.riento.bije.kit.store.observeQuickReactions
 import com.riento.bije.kit.store.observeSavedMedia
 import com.riento.bije.kit.store.observeSettings
 import com.riento.bije.kit.presentation.Blocking
+import com.riento.bije.kit.store.UserRecord
 import com.riento.bije.ui.safety.BlockedComposerBar
+import com.riento.bije.ui.safety.CannotWriteNotice
+import com.riento.bije.ui.safety.ConfirmBlockDialog
 import com.riento.bije.ui.safety.HiddenMessageRow
 import com.riento.bije.ui.safety.ReportSheet
 import androidx.compose.material.icons.filled.Block
@@ -269,7 +272,11 @@ fun ConversationScreen(
     // My choice for this conversation, else my general one (off until the server answered).
     val showOthers = settings.values.showOthersStyles(conversationId)
     // #3: the people I blocked; their reactions are not shown, and in a group their messages fold until tapped.
-    val blocked = remember(settings) { settings.values.blockedUserIds.toSet() }
+    val blocked = remember(settings) { settings.values.blocked }
+    // Signaler and Bloquer only once the server knows them.
+    val blocksAvailable = Blocking.isAvailable(settings)
+    // « Bloquer <nom> ? » (#3): the person waiting for the confirmation.
+    var confirmBlock by remember { mutableStateOf<UserRecord?>(null) }
     val rows = remember(rawRows, blocked) { rawRows.map { Blocking.row(it, blocked) } }
     var revealed by remember { mutableStateOf(emptySet<String>()) }
     // « Signaler » (#3): the message whose sheet is open.
@@ -301,16 +308,8 @@ fun ConversationScreen(
             commandError = error.message
         }
     }
-    // #3: a send refused with `blocked`; never says who blocked whom, unless it was me.
-    LaunchedEffect(conversationId) {
-        live.blockedSends.collect { id ->
-            if (id != conversationId) return@collect
-            val state = details?.let { d ->
-                Blocking.composer(!d.isGroup && !d.isSelf, d.members.firstOrNull { it.member.userId != live.me }?.user, settings.values.blockedUserIds.toSet())
-            }
-            commandError = (state as? Blocking.ComposerState.BlockedByMe)?.let { Blocking.blockedByMeRefusal(it.name) } ?: Blocking.CANNOT_WRITE
-        }
-    }
+    // #3: a send or a reaction refused with `blocked`, kept by the session (also when it came while closed).
+    val cannotWrite by live.cannotWrite.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     var editing by remember { mutableStateOf<MessageRow?>(null) }
     var focusRequest by remember { mutableIntStateOf(0) }
@@ -1121,12 +1120,12 @@ fun ConversationScreen(
                 add(MenuAction("Terminer le sondage", MenuIcons.closePoll) { run { live.closePoll(message.id) } })
             }
             // #3: anyone else's message can be reported; its author blocked, when a person.
-            if (Blocking.canReport(row)) add(MenuAction(Blocking.REPORT, Icons.Filled.Flag, destructive = true) { reportRow = row })
-            row.author?.takeIf { Blocking.canBlock(it, live.me) }?.let { author ->
+            if (blocksAvailable && Blocking.canReport(row)) add(MenuAction(Blocking.REPORT, Icons.Filled.Flag, destructive = true) { reportRow = row })
+            row.author?.takeIf { blocksAvailable && Blocking.canBlock(it, live.me) }?.let { author ->
                 if (author.id in blocked) {
                     add(MenuAction("${Blocking.UNBLOCK} ${author.displayName}", Icons.Filled.Block) { run { live.unblock(author.id) } })
                 } else {
-                    add(MenuAction(Blocking.blockAction(author.displayName), Icons.Filled.Block, destructive = true) { run { live.block(author.id) } })
+                    add(MenuAction(Blocking.blockAction(author.displayName), Icons.Filled.Block, destructive = true) { confirmBlock = author })
                 }
             }
             if (row.isMine) {
@@ -1147,10 +1146,15 @@ fun ConversationScreen(
         run { live.toggleReaction(row.message.id, emoji, mine) }
     }
 
-    // #3: a direct conversation with someone I blocked has no composer, only « Débloquer ».
+    // #3: a direct conversation with someone I blocked has no composer, only « Débloquer »; after a refusal,
+    // « Tu ne peux pas écrire… » above a composer that stays usable.
     val composerState = details?.let { d ->
-        Blocking.composer(isDirect = !d.isGroup && !d.isSelf, other = d.members.firstOrNull { it.member.userId != live.me }?.user, blocked = blocked)
+        Blocking.composer(
+            isDirect = !d.isGroup && !d.isSelf, other = d.members.firstOrNull { it.member.userId != live.me }?.user, blocked = blocked,
+            refusedUnder = cannotWrite[conversationId],
+        )
     } ?: Blocking.ComposerState.Open
+    val quickReactions = Blocking.offersQuickReactions(composerState)
     val headerSubtitle = details?.let { d ->
         // « Toi »: nobody else, so no presence.
         if (d.isSelf) null
@@ -1323,6 +1327,7 @@ fun ConversationScreen(
                             onCreate = { onCreateBijou(s) }, onDismiss = { run { live.bijoux.dismissSuggestion(s) } },
                         )
                     }
+                    if (composerState is Blocking.ComposerState.CannotWrite) CannotWriteNotice()
                     if (composerState is Blocking.ComposerState.BlockedByMe) {
                         BlockedComposerBar(composerState.text) { run { live.unblock(composerState.userId) } }
                     } else Composer(
@@ -1418,7 +1423,7 @@ fun ConversationScreen(
                                     onShowReactions = { reactionsRow = row },
                                     onToggleReaction = { emoji, removes -> run { live.toggleReaction(row.message.id, emoji, removes) } },
                                     onLongPress = { menuRow = row },
-                                    onDoubleTap = QuickReactions.doubleTap(row, quick.emojis)?.let { tap ->
+                                    onDoubleTap = QuickReactions.doubleTap(row, quick.emojis)?.takeIf { quickReactions }?.let { tap ->
                                         {
                                             toggle(row, tap.emoji)
                                             tap.emoji.takeUnless { tap.removes }
@@ -1479,9 +1484,10 @@ fun ConversationScreen(
     }
 
     menuRow?.let { row ->
-        val accepts = row.acceptsReplies && row.message.status == DeliveryStatus.SENT
+        // #3: no quick reactions next to the bar of a person I blocked.
+        val accepts = row.acceptsReplies && row.message.status == DeliveryStatus.SENT && quickReactions
         MessageMenu(
-            quick.emojis, row.reactions.filter { it.includesMe }.map { it.emoji }.toSet(), menuActions(row),
+            if (quickReactions) quick.emojis else emptyList(), row.reactions.filter { it.includesMe }.map { it.emoji }.toSet(), menuActions(row),
             onReact = if (accepts) ({ toggle(row, it) }) else null,
             onMoreEmoji = if (accepts) ({ menuRow = null; emojiRow = row }) else null,
             onDismiss = { menuRow = null },
@@ -1532,6 +1538,9 @@ fun ConversationScreen(
             canBlockAuthor = Blocking.canBlock(author, live.me) && author?.id !in blocked,
             onSubmit = { reason, alsoBlock -> live.report(row.message.id, reason, if (alsoBlock) author?.id else null) },
         ) { reportRow = null }
+    }
+    confirmBlock?.let { user ->
+        ConfirmBlockDialog(user.displayName, onConfirm = { run { live.block(user.id) } }) { confirmBlock = null }
     }
     if (micDenied) MicrophoneDeniedDialog { micDenied = false }
     commandError?.let { message ->

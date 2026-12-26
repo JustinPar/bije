@@ -12,7 +12,8 @@ import com.riento.bije.kit.store.UserRecord
  */
 object Blocking {
     const val REPORT = "Signaler"
-    const val REPORT_TITLE = "Signaler le message"
+    const val REPORT_TITLE = "Signaler ce message"
+    const val REPORT_INTRO = "Le message est transmis à l'exploitant du serveur, qui l'examine sous 24 h."
     const val REASON_LABEL = "Raison (facultatif)"
     const val REPORTED = "Merci, le message a été signalé."
     const val HIDDEN_MESSAGE = "Message d'une personne bloquée"
@@ -20,14 +21,25 @@ object Blocking {
     const val UNBLOCK = "Débloquer"
     const val BLOCKED_PEOPLE = "Personnes bloquées"
     const val NOBODY_BLOCKED = "Tu n'as bloqué personne."
+    const val BLOCKED_PEOPLE_HELP =
+        "Une personne bloquée ne peut plus t'écrire en privé ni t'ajouter à un groupe, et ses messages de groupe sont masqués. " +
+            "Elle n'est pas prévenue."
+
+    /** « Personnes bloquées »: someone this device never heard of (never « Compte supprimé »). */
+    const val UNKNOWN_PERSON = "Personne inconnue"
+    const val BLOCK = "Bloquer"
+    const val CANCEL = "Annuler"
+
+    /** The confirmation before blocking from a message's menu or the info (its text is [BLOCKED_PEOPLE_HELP]). */
+    fun confirmTitle(name: String) = "Bloquer $name ?"
+
+    /** A server older than blocks and reports (404 on their routes). */
+    const val UNAVAILABLE = "Ton serveur ne propose pas encore le signalement ni le blocage."
     const val REASON_LIMIT = 500
 
     fun blockAction(name: String) = "Bloquer $name"
     fun alsoBlock(name: String) = "Bloquer aussi $name"
     fun blockedByMe(name: String) = "Tu as bloqué $name."
-
-    /** A send refused in a direct conversation with someone I blocked. */
-    fun blockedByMeRefusal(name: String) = "Tu as bloqué $name. Débloque-le pour lui écrire."
 
     /** A person's account that is not mine: never the AI, its personas, `bije_app`, nor a deleted account. */
     fun canBlock(user: UserRecord?, me: String): Boolean =
@@ -76,20 +88,38 @@ object Blocking {
         data class BlockedByMe(val userId: String, val name: String) : ComposerState() {
             val text: String get() = blockedByMe(name)
         }
+
+        /**
+         * A send or a reaction was refused with `blocked` while I blocked nobody here: [CANNOT_WRITE] above a composer
+         * that stays usable.
+         */
+        data object CannotWrite : ComposerState()
     }
 
-    /** [other]: the other person of a direct conversation. */
-    fun composer(isDirect: Boolean, other: UserRecord?, blocked: Set<String>): ComposerState =
-        if (isDirect && other != null && other.id in blocked) ComposerState.BlockedByMe(other.id, other.displayName) else ComposerState.Open
+    /**
+     * [other]: the other person of a direct conversation. [refusedUnder]: my blocked list when the server last refused
+     * a send or a reaction here with `blocked` (null: none since the last successful send); the notice goes once my
+     * list changed. The bar of a person I blocked wins: it says enough.
+     */
+    fun composer(isDirect: Boolean, other: UserRecord?, blocked: Set<String>, refusedUnder: Set<String>? = null): ComposerState = when {
+        isDirect && other != null && other.id in blocked -> ComposerState.BlockedByMe(other.id, other.displayName)
+        refusedUnder != null && refusedUnder == blocked -> ComposerState.CannotWrite
+        else -> ComposerState.Open
+    }
+
+    /** Quick reactions (the menu's row, a double tap) are offered unless the composer is a person I blocked's bar. */
+    fun offersQuickReactions(state: ComposerState): Boolean = state !is ComposerState.BlockedByMe
+
+    /** The name of each blocked id in « Personnes bloquées »: [UNKNOWN_PERSON] when this device does not know it. */
+    fun blockedName(user: UserRecord?): String = user?.displayName ?: UNKNOWN_PERSON
+
+    /** Signaler and Bloquer are offered only once my settings come from a server that knows blocks. */
+    fun isAvailable(settings: MySettings): Boolean = settings.supported && settings.values.supportsBlocks
 
     const val CANNOT_ADD = "Tu ne peux pas ajouter cette personne."
 
     /** Adding a member refused with `blocked`: they blocked me. */
     fun addRefusal(error: Throwable): String? = if (error is ApiError && error.code == "blocked") CANNOT_ADD else null
-
-    /** A new group without the people who blocked me (`skipped_member_ids`), never saying why. */
-    fun skippedMembers(names: List<String>): String =
-        if (names.size == 1) "${names[0]} n'a pas pu être ajouté au groupe." else "${names.joinToString(", ")} n'ont pas pu être ajoutés au groupe."
 
     /** A send or a reaction refused with `blocked` while I blocked nobody there: never says who blocked whom. */
     fun refusal(error: Throwable): String? = if (error is ApiError && error.code == "blocked") CANNOT_WRITE else null
@@ -100,12 +130,11 @@ object Terms {
     const val TITLE = "Conditions d'utilisation"
     const val ACCEPT = "J'accepte"
     const val CHECKBOX = "J'accepte les conditions d'utilisation"
-    const val READ = "Lire les conditions"
+    const val READ = "Lire les conditions d'utilisation"
     const val SUMMARY =
-        "Pour utiliser Bije, tu acceptes les conditions d'utilisation. Aucun contenu inacceptable n'est toléré : " +
-            "haine, harcèlement, menaces, contenus sexuels non consentis ou impliquant des mineurs, contenus illégaux, spam. " +
-            "Un message signalé est examiné sous 24 h, retiré s'il enfreint les règles, et son auteur peut être exclu. " +
-            "Tu peux signaler un message et bloquer une personne depuis le menu d'un message."
+        "Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. " +
+            "Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. " +
+            "Tu peux à tout moment signaler un message ou bloquer une personne."
 
     /** The blocking sheet: only once the server said so (an older server knows no terms, and they are then accepted). */
     fun mustAccept(settings: MySettings): Boolean = settings.supported && !settings.values.termsAccepted

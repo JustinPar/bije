@@ -120,7 +120,7 @@ fun TermsCheckbox(checked: Boolean, onChange: (Boolean) -> Unit, termsUrl: () ->
 }
 
 /**
- * « Signaler le message » (#3): an optional reason (500 characters at most) and, for a person's message, « Bloquer aussi
+ * « Signaler ce message » (#3): an optional reason (500 characters at most) and, for a person's message, « Bloquer aussi
  * <nom> » (unticked). [onSubmit] gets the reason and the box; the sheet closes once it succeeded.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -137,6 +137,7 @@ fun ReportSheet(authorName: String, canBlockAuthor: Boolean, onSubmit: suspend (
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
             Text(Blocking.REPORT_TITLE, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(Blocking.REPORT_INTRO, style = MaterialTheme.typography.bodyMedium, color = Bije.palette.secondaryText)
             OutlinedTextField(
                 reason, { reason = Blocking.reason(it) }, Modifier.fillMaxWidth().testTag("report.reason"),
                 label = { Text(Blocking.REASON_LABEL) }, minLines = 3,
@@ -194,14 +195,39 @@ fun BlockedComposerBar(text: String, onUnblock: () -> Unit) {
     }
 }
 
-/** Réglages → « Personnes bloquées » (#3): each with « Débloquer ». */
+/**
+ * A send or a reaction refused with `blocked` (#3): one line above the composer, which stays usable. Never says who
+ * blocked whom.
+ */
+@Composable
+fun CannotWriteNotice() = Text(
+    Blocking.CANNOT_WRITE,
+    Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs).testTag("conversation.cannotWrite"),
+    style = MaterialTheme.typography.labelMedium, color = Bije.palette.secondaryText, textAlign = TextAlign.Center,
+)
+
+/** « Bloquer <nom> ? » (#3), before blocking from a message's menu or the info; unblocking needs none. */
+@Composable
+fun ConfirmBlockDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    modifier = Modifier.testTag("block.confirm"),
+    title = { Text(Blocking.confirmTitle(name)) },
+    text = { Text(Blocking.BLOCKED_PEOPLE_HELP) },
+    confirmButton = {
+        TextButton({ onDismiss(); onConfirm() }, Modifier.testTag("block.confirm.block")) { Text(Blocking.BLOCK, color = Bije.palette.failure) }
+    },
+    dismissButton = { TextButton(onDismiss) { Text(Blocking.CANCEL) } },
+)
+
+/** Réglages → « Personnes bloquées » (#3): each with « Débloquer », then what a block does and the terms. */
 @Composable
 fun BlockedPeopleScreen(live: LiveSession, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by remember { live.store.observeSettings() }.collectAsStateWithLifecycle(MySettings())
     val users by remember { live.store.observeUsers() }.collectAsStateWithLifecycle(emptyMap())
-    val blocked = settings.values.blockedUserIds
+    val blocked = settings.values.blockedUserIds.orEmpty()
+    val uriHandler = LocalUriHandler.current
     Scaffold(topBar = { BackBar(Blocking.BLOCKED_PEOPLE, onBack) }) { padding ->
         LazyColumn(Modifier.padding(padding).fillMaxSize().testTag("blockedPeople")) {
             if (blocked.isEmpty()) item { SectionFooter(Blocking.NOBODY_BLOCKED) }
@@ -212,12 +238,18 @@ fun BlockedPeopleScreen(live: LiveSession, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                 ) {
                     Avatar(user, Sizes.headerAvatar)
-                    Text(user?.displayName ?: "Compte supprimé", Modifier.weight(1f))
+                    Text(Blocking.blockedName(user), Modifier.weight(1f))
                     TextButton({
                         scope.launch {
                             suspendRunCatching { live.unblock(id) }.onFailure { Toast.makeText(context, UserFacingError.message(it), Toast.LENGTH_LONG).show() }
                         }
                     }) { Text(Blocking.UNBLOCK, color = Bije.palette.accent) }
+                }
+            }
+            item {
+                SectionFooter(Blocking.BLOCKED_PEOPLE_HELP)
+                TextButton({ runCatching { uriHandler.openUri(AppConfig.termsUrl(live.serverUrl)) } }, Modifier.padding(horizontal = Spacing.s).testTag("blockedPeople.terms")) {
+                    Text(Terms.TITLE, color = Bije.palette.accent)
                 }
             }
         }

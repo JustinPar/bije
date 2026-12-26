@@ -99,6 +99,14 @@ class SavePhotosTest {
         assertEquals(listOf("media-still"), SavePhotos.candidates(incoming, Make.ME, on) { it == "media-saved" }.map { it.mediaId })
     }
 
+    /** #3: nothing of a person I blocked goes to the gallery, whatever the choices. */
+    @Test
+    fun aBlockedPersonsMediaAreNeverSaved() {
+        val on = SettingsDto(autoSavePhotos = true, autoSavePhotosOverrides = listOf(AutoSaveOverride("g", true)), blockedUserIds = listOf("tom"))
+        val incoming = listOf(photo("a", author = "tom"), photo("b", author = "lea"))
+        assertEquals(listOf("media-b"), SavePhotos.candidates(incoming, Make.ME, on) { false }.map { it.mediaId })
+    }
+
     @Test
     fun theConversationsChoiceWinsOverTheAccounts() {
         val settings = SettingsDto(autoSavePhotos = true, autoSavePhotosOverrides = listOf(AutoSaveOverride("quiet", false), AutoSaveOverride("keep", true)))

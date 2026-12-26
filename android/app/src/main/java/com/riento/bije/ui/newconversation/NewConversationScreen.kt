@@ -60,9 +60,6 @@ import androidx.compose.ui.unit.dp
 import com.riento.bije.kit.presentation.SelfConversation
 import com.riento.bije.kit.store.UserRecord
 import com.riento.bije.kit.store.observeUser
-import com.riento.bije.kit.store.MySettings
-import com.riento.bije.kit.store.observeSettings
-import com.riento.bije.kit.presentation.Blocking
 import com.riento.bije.ui.components.Avatar
 import com.riento.bije.ui.components.AvatarKind
 import kotlinx.coroutines.launch
@@ -88,9 +85,8 @@ fun NewConversationScreen(live: LiveSession, onBack: () -> Unit, onJoinPublic: (
     LaunchedEffect(Unit) { suspendRunCatching { live.refreshDirectory() } }
     LaunchedEffect(group) { (if (group) titleFocus else searchFocus).requestFocus() }
     val trimmed = query.trim()
-    // #3: never the people I blocked.
-    val settings by remember { live.store.observeSettings() }.collectAsStateWithLifecycle(MySettings())
-    val shown = Blocking.people(if (group) users else users.filter { !it.isBot }, settings.values.blockedUserIds.toSet()) { it.id }
+    // The directory never lists the people I blocked (#3).
+    val shown = (if (group) users else users.filter { !it.isBot })
         .filter { trimmed.isEmpty() || ConversationSearch.matches(it.displayName, trimmed) }
     val myself by remember { live.store.observeUser(live.me) }.collectAsStateWithLifecycle(null)
     // « Toi » heads the people of a direct message: it opens the conversation with myself, created if needed.
@@ -100,13 +96,8 @@ fun NewConversationScreen(live: LiveSession, onBack: () -> Unit, onJoinPublic: (
         busy = true
         scope.launch {
             try {
-                val (id, skipped) = live.createConversationReporting(kind, title, members, visibility)
-                // #3: those who blocked me are not added; the group exists without them.
-                if (skipped.isNotEmpty()) {
-                    val names = skipped.map { skippedId -> users.firstOrNull { it.id == skippedId }?.displayName ?: "?" }
-                    Toast.makeText(context, Blocking.skippedMembers(names), Toast.LENGTH_LONG).show()
-                }
-                onCreated(id)
+                // Those who blocked me are not added, silently (#3): saying so would tell them apart.
+                onCreated(live.createConversation(kind, title, members, visibility))
             } catch (e: Exception) {
                 Toast.makeText(context, UserFacingError.message(e), Toast.LENGTH_LONG).show()
             }

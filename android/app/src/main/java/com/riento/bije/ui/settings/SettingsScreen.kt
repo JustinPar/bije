@@ -237,11 +237,11 @@ fun SettingsScreen(
             }
             SectionFooter("Appui long sur un appareil pour le déconnecter.")
 
-            // #3: shown once the server answered (an older one knows no blocks).
-            if (settings.supported) {
+            // #3: shown once the server answered, and knows blocks.
+            if (Blocking.isAvailable(settings)) {
                 SectionHeader("Sécurité")
                 NavRow(
-                    Blocking.BLOCKED_PEOPLE, Icons.Filled.Block, value = settings.values.blockedUserIds.size.takeIf { it > 0 }?.toString(),
+                    Blocking.BLOCKED_PEOPLE, Icons.Filled.Block, value = settings.values.blocked.size.takeIf { it > 0 }?.toString(),
                     tag = "settings.blockedPeople", onClick = onBlockedPeople,
                 )
             }

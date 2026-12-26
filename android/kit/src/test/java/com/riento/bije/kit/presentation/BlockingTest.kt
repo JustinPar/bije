@@ -83,16 +83,48 @@ class BlockingTest {
     }
 
     @Test
+    fun aRefusalSaysCannotWriteAboveTheComposerUntilMyListChanges() {
+        val tom = user("tom")
+        assertEquals(Blocking.ComposerState.CannotWrite, Blocking.composer(isDirect = true, other = tom, blocked = emptySet(), refusedUnder = emptySet()))
+        assertEquals("a group too", Blocking.ComposerState.CannotWrite, Blocking.composer(false, null, setOf("lea"), refusedUnder = setOf("lea")))
+        assertEquals("my list changed since", Blocking.ComposerState.Open, Blocking.composer(true, tom, setOf("lea"), refusedUnder = emptySet()))
+        assertEquals("no refusal", Blocking.ComposerState.Open, Blocking.composer(true, tom, emptySet(), refusedUnder = null))
+        assertEquals(
+            "the bar of a person I blocked says enough",
+            Blocking.ComposerState.BlockedByMe("tom", "TOM"), Blocking.composer(true, tom, setOf("tom"), refusedUnder = setOf("tom")),
+        )
+        assertFalse("no quick reactions next to that bar", Blocking.offersQuickReactions(Blocking.ComposerState.BlockedByMe("tom", "TOM")))
+        assertTrue(Blocking.offersQuickReactions(Blocking.ComposerState.CannotWrite))
+        assertTrue(Blocking.offersQuickReactions(Blocking.ComposerState.Open))
+    }
+
+    @Test
+    fun blockedPeopleAndTheConfirmation() {
+        assertEquals("TOM", Blocking.blockedName(user("tom")))
+        assertEquals("Personne inconnue", Blocking.blockedName(null))
+        assertEquals("Bloquer Tom ?", Blocking.confirmTitle("Tom"))
+        assertEquals(
+            "Une personne bloquée ne peut plus t'écrire en privé ni t'ajouter à un groupe, et ses messages de groupe sont masqués. Elle n'est pas prévenue.",
+            Blocking.BLOCKED_PEOPLE_HELP,
+        )
+    }
+
+    @Test
+    fun signalerAndBloquerWaitForAServerThatKnowsBlocks() {
+        val ms = { dto: com.riento.bije.kit.model.SettingsDto -> com.riento.bije.kit.store.MySettings(dto, supported = true) }
+        assertTrue(Blocking.isAvailable(ms(com.riento.bije.kit.model.SettingsDto(blockedUserIds = emptyList()))))
+        assertFalse("settings without blocked_user_ids", Blocking.isAvailable(ms(com.riento.bije.kit.model.SettingsDto())))
+        assertFalse("before the server answered", Blocking.isAvailable(com.riento.bije.kit.store.MySettings()))
+    }
+
+    @Test
     fun aRefusedSendSaysNeitherWhoBlockedWhom() {
         assertEquals(Blocking.CANNOT_WRITE, Blocking.refusal(ApiError.Http(403, "blocked", "blocked")))
         assertNull(Blocking.refusal(ApiError.Http(403, "not_member", "x")))
         assertNull(Blocking.refusal(ApiError.Transport("offline")))
         assertEquals("Tu ne peux pas écrire dans cette conversation.", Blocking.CANNOT_WRITE)
-        assertEquals("Tu as bloqué Tom. Débloque-le pour lui écrire.", Blocking.blockedByMeRefusal("Tom"))
         assertEquals("Tu ne peux pas ajouter cette personne.", Blocking.addRefusal(ApiError.Http(403, "blocked", "blocked")))
         assertNull(Blocking.addRefusal(ApiError.Http(403, "not_admin", "x")))
-        assertEquals("Tom n'a pas pu être ajouté au groupe.", Blocking.skippedMembers(listOf("Tom")))
-        assertEquals("Tom, Léa n'ont pas pu être ajoutés au groupe.", Blocking.skippedMembers(listOf("Tom", "Léa")))
     }
 
     @Test
@@ -100,6 +132,8 @@ class BlockingTest {
         assertEquals("Bloquer aussi Tom", Blocking.alsoBlock("Tom"))
         assertEquals("Bloquer Tom", Blocking.blockAction("Tom"))
         assertEquals("Merci, le message a été signalé.", Blocking.REPORTED)
+        assertEquals("Signaler ce message", Blocking.REPORT_TITLE)
+        assertEquals("Le message est transmis à l'exploitant du serveur, qui l'examine sous 24 h.", Blocking.REPORT_INTRO)
         assertEquals("a reason up to 500 characters", "x".repeat(500), Blocking.reason("x".repeat(600)))
         assertEquals("Insultes", Blocking.reason("Insultes"))
     }
@@ -111,5 +145,12 @@ class BlockingTest {
         assertFalse(Terms.mustAccept(com.riento.bije.kit.store.MySettings(settings.copy(termsAccepted = true), supported = true)))
         assertFalse("before the server answered", Terms.mustAccept(com.riento.bije.kit.store.MySettings()))
         assertEquals("https://bije.exemple/conditions.html", com.riento.bije.kit.session.AppConfig.termsUrl("https://bije.exemple/"))
+        assertEquals("Lire les conditions d'utilisation", Terms.READ)
+        assertEquals(
+            "Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. " +
+                "Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. " +
+                "Tu peux à tout moment signaler un message ou bloquer une personne.",
+            Terms.SUMMARY,
+        )
     }
 }

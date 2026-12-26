@@ -67,7 +67,7 @@ class OnboardingScreenTest {
         compose.onNodeWithTag("onboarding.name").performTextInput("Léa")
         compose.onNodeWithTag("onboarding.password").performTextInput("12345678")
         compose.onNodeWithTag("onboarding.submit").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Lire les conditions").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Lire les conditions d'utilisation").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("J'accepte les conditions d'utilisation").performScrollTo().performClick()
         compose.onNodeWithTag("onboarding.submit").performScrollTo().assertIsEnabled()
         compose.onNodeWithText("J'ai déjà un compte").performScrollTo().performClick()

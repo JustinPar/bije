@@ -34,7 +34,8 @@ class SafetyViewsTest {
     @Test
     fun anAiMessageOffersNoBlock() {
         compose.setContent { BijeTheme { ReportSheet("ia", canBlockAuthor = false, onSubmit = { _, _ -> }) {} } }
-        compose.onNodeWithText("Signaler le message").assertIsDisplayed()
+        compose.onNodeWithText("Signaler ce message").assertIsDisplayed()
+        compose.onNodeWithText("Le message est transmis à l'exploitant du serveur, qui l'examine sous 24 h.").assertIsDisplayed()
         compose.onNodeWithTag("report.block").assertDoesNotExist()
     }
 
@@ -53,5 +54,24 @@ class SafetyViewsTest {
         compose.onNodeWithText("Tu as bloqué Tom.").assertIsDisplayed()
         compose.onNodeWithText("Débloquer").performClick()
         assertTrue(unblocked)
+    }
+
+    @Test
+    fun aRefusedSendSaysSoWithoutAWindow() {
+        compose.setContent { BijeTheme { CannotWriteNotice() } }
+        compose.onNodeWithText("Tu ne peux pas écrire dans cette conversation.").assertIsDisplayed()
+    }
+
+    @Test
+    fun blockingAsksFirst() {
+        var blocked = false
+        var closed = false
+        compose.setContent { BijeTheme { ConfirmBlockDialog("Tom", onConfirm = { blocked = true }) { closed = true } } }
+        compose.onNodeWithText("Bloquer Tom ?").assertIsDisplayed()
+        compose.onNodeWithText("Annuler").performClick()
+        assertTrue(closed)
+        assertTrue("not blocked on « Annuler »", !blocked)
+        compose.onNodeWithTag("block.confirm.block").performClick()
+        assertTrue(blocked)
     }
 }
