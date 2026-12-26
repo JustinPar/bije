@@ -322,14 +322,14 @@ final class BijouRulesTests: XCTestCase {
     }
 
     func testCalendarEventDefaultsToTwoHours() throws {
-        let server = URL(string: "https://bije.pariente.org")!
+        let server = URL(string: "https://bije.example.org")!
         var b = rob()
         let e = BijouRules.calendarEvent(b, server: server)
         XCTAssertEqual(e.title, "💎 Les 30 ans de Rob")
         XCTAssertEqual(e.end, e.start.addingTimeInterval(7200))
         XCTAssertNil(e.location)
-        XCTAssertEqual(e.notes, "https://bije.pariente.org/b/\(b.id)")
-        XCTAssertEqual(e.url.absoluteString, "https://bije.pariente.org/b/\(b.id)")
+        XCTAssertEqual(e.notes, "https://bije.example.org/b/\(b.id)")
+        XCTAssertEqual(e.url.absoluteString, "https://bije.example.org/b/\(b.id)")
         XCTAssertEqual(AppLink(url: e.url, server: server), .bijou(b.id), "the event's link opens the app")
         b.description = "Apportez un gâteau"
         b.location = "Le Perchoir"
@@ -337,13 +337,13 @@ final class BijouRulesTests: XCTestCase {
         let full = BijouRules.calendarEvent(b, server: server)
         XCTAssertEqual(full.end, utc("2026-10-24T22:00:00Z"))
         XCTAssertEqual(full.location, "Le Perchoir")
-        XCTAssertEqual(full.notes, "Apportez un gâteau\n\nhttps://bije.pariente.org/b/\(b.id)")
-        XCTAssertEqual(BijouRules.uid(bijouId: b.id, server: server), "\(b.id)@bije.pariente.org")
+        XCTAssertEqual(full.notes, "Apportez un gâteau\n\nhttps://bije.example.org/b/\(b.id)")
+        XCTAssertEqual(BijouRules.uid(bijouId: b.id, server: server), "\(b.id)@bije.example.org")
         XCTAssertEqual(BijouRules.uid(bijouId: "x", server: URL(string: "http://localhost:8080")!), "x@localhost:8080")
     }
 
     func testIcsMatchesTheServerFeed() throws {
-        let server = URL(string: "https://bije.pariente.org")!
+        let server = URL(string: "https://bije.example.org")!
         var b = rob()
         b.description = String(repeating: "a, b; ", count: 40)
         b.location = "Chez Rob, Lyon"
@@ -355,7 +355,7 @@ final class BijouRulesTests: XCTestCase {
         XCTAssertFalse(text.replacingOccurrences(of: "\r\n", with: "").contains("\n"))
         for line in lines { XCTAssertLessThanOrEqual(line.utf8.count, 75, line) }
         XCTAssertTrue(lines.contains { $0.hasPrefix(" ") })
-        XCTAssertTrue(lines.contains("UID:\(b.id)@bije.pariente.org"))
+        XCTAssertTrue(lines.contains("UID:\(b.id)@bije.example.org"))
         XCTAssertTrue(lines.contains("DTSTAMP:20261020T091530Z"))
         XCTAssertTrue(lines.contains("DTSTART:20261024T190000Z"))
         XCTAssertTrue(lines.contains("DTEND:20261024T210000Z"))
@@ -365,8 +365,8 @@ final class BijouRulesTests: XCTestCase {
         // Unfolded, the description escapes `,` `;` and the blank line.
         let unfolded = text.replacingOccurrences(of: "\r\n ", with: "")
         XCTAssertTrue(unfolded.contains("DESCRIPTION:a\\, b\\; a\\, b\\; "))
-        XCTAssertTrue(unfolded.contains("\\n\\nhttps://bije.pariente.org/b/\(b.id)\r\n"))
-        XCTAssertTrue(unfolded.contains("URL:https://bije.pariente.org/b/\(b.id)\r\n"))
+        XCTAssertTrue(unfolded.contains("\\n\\nhttps://bije.example.org/b/\(b.id)\r\n"))
+        XCTAssertTrue(unfolded.contains("URL:https://bije.example.org/b/\(b.id)\r\n"))
     }
 
     func testIcsFoldsAtUtf8Boundaries() {
@@ -382,17 +382,17 @@ final class BijouRulesTests: XCTestCase {
     func testGoogleAndMapsURLs() {
         let e = BijouRules.CalendarEvent(title: "💎 Rob & Co", start: utc("2026-10-24T19:00:00Z"),
                                          end: utc("2026-10-24T21:00:00Z"), location: "Le Perchoir, Paris",
-                                         notes: "a+b\n\nhttps://bije.pariente.org/b/1",
-                                         url: URL(string: "https://bije.pariente.org/b/1")!)
+                                         notes: "a+b\n\nhttps://bije.example.org/b/1",
+                                         url: URL(string: "https://bije.example.org/b/1")!)
         let url = BijouRules.googleTemplateURL(e).absoluteString
         XCTAssertTrue(url.hasPrefix("https://calendar.google.com/calendar/render?action=TEMPLATE&"))
         XCTAssertTrue(url.contains("dates=20261024T190000Z/20261024T210000Z"))
         XCTAssertTrue(url.contains("text=%F0%9F%92%8E%20Rob%20%26%20Co"))
         XCTAssertTrue(url.contains("location=Le%20Perchoir%2C%20Paris"))
-        XCTAssertTrue(url.contains("details=a%2Bb%0A%0Ahttps%3A%2F%2Fbije.pariente.org%2Fb%2F1"))
+        XCTAssertTrue(url.contains("details=a%2Bb%0A%0Ahttps%3A%2F%2Fbije.example.org%2Fb%2F1"))
 
-        let sub = BijouRules.googleSubscribeURL(webcal: "webcal://bije.pariente.org/agenda/tok.ics").absoluteString
-        XCTAssertEqual(sub, "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fbije.pariente.org%2Fagenda%2Ftok.ics")
+        let sub = BijouRules.googleSubscribeURL(webcal: "webcal://bije.example.org/agenda/tok.ics").absoluteString
+        XCTAssertEqual(sub, "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fbije.example.org%2Fagenda%2Ftok.ics")
 
         XCTAssertEqual(BijouRules.mapsURL("Le Perchoir, Paris").absoluteString, "http://maps.apple.com/?q=Le%20Perchoir%2C%20Paris")
     }

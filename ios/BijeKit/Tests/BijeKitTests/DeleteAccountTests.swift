@@ -44,8 +44,8 @@ final class DeleteAccountTests: XCTestCase {
     }
 
     func testPrivacyAndSupportPagesAreOnTheServer() {
-        let server = URL(string: "https://bije.pariente.org")!
-        XCTAssertEqual(AppConfig.privacyURL(for: server).absoluteString, "https://bije.pariente.org/confidentialite.html")
-        XCTAssertEqual(AppConfig.supportURL(for: server).absoluteString, "https://bije.pariente.org/support.html")
+        let server = URL(string: "https://bije.example.org")!
+        XCTAssertEqual(AppConfig.privacyURL(for: server).absoluteString, "https://bije.example.org/confidentialite.html")
+        XCTAssertEqual(AppConfig.supportURL(for: server).absoluteString, "https://bije.example.org/support.html")
     }
 }

@@ -41,7 +41,8 @@ final class DeleteAccountTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-BijeResetState"]
         app.launch()
-        type(invite, into: require(app.textFields["onboarding.invite"], "onboarding shown"))
+        type(UITestServer.address, into: require(app.textFields["onboarding.server"], "onboarding shown"))
+        type(invite, into: app.textFields["onboarding.invite"])
         type("Delete\(suffix)", into: app.textFields["onboarding.name"])
         type("correct horse", into: app.secureTextFields["onboarding.password"])
         // « J'accepte les conditions d'utilisation » (#3): « Créer le compte » waits for it.

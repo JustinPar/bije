@@ -46,10 +46,10 @@ else
   [ "$aps" = production ] || die "aps-environment=$aps (attendu production : le serveur tourne avec APNS_SANDBOX=false)"
   signing="aps-environment=$aps"
 fi
-url="$(plutil -extract BijeServerURL raw -o - "$INFO")"
+# No server is built in (#5): the key must be gone, never point at a server.
+if plutil -extract BijeServerURL raw -o - "$INFO" >/dev/null 2>&1; then die "BijeServerURL présent (#5 : plus de serveur intégré)"; fi
 enc="$(plutil -extract ITSAppUsesNonExemptEncryption raw -o - "$INFO")"
 ver="$(plutil -extract CFBundleShortVersionString raw -o - "$INFO")"
 build="$(plutil -extract CFBundleVersion raw -o - "$INFO")"
-echo "version=$ver build=$build $signing BijeServerURL=$url ITSAppUsesNonExemptEncryption=$enc"
-[ "$url" = https://bije.pariente.org ] || die "BijeServerURL=$url"
+echo "version=$ver build=$build $signing ITSAppUsesNonExemptEncryption=$enc"
 [ "$enc" = false ] || die "ITSAppUsesNonExemptEncryption=$enc"

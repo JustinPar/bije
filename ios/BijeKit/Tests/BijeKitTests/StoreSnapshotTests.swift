@@ -77,11 +77,11 @@ final class StoreSnapshotTests: XCTestCase {
     func testWipeAllKeepsOnlyServerURL() throws {
         let store = try Store.inMemory()
         try store.applySnapshot(Make.snapshot(messages: [Make.message("m1", in: "g", seq: 1)]), cursor: 5)
-        try store.setMeta(.serverURL, "https://bije.pariente.org")
+        try store.setMeta(.serverURL, "https://bije.example.org")
         try store.setMeta(.meUserId, Make.me)
         try store.enqueueText(conversationId: "g", body: "x", replyToId: nil, authorId: Make.me)
         try store.wipeAll()
-        XCTAssertEqual(try store.meta(.serverURL), "https://bije.pariente.org")
+        XCTAssertEqual(try store.meta(.serverURL), "https://bije.example.org")
         XCTAssertNil(try store.meta(.meUserId))
         try store.reader.read { db in
             XCTAssertEqual(try MessageRecord.fetchCount(db), 0)

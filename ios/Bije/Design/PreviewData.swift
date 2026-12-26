@@ -129,8 +129,7 @@ enum PreviewData {
     }
 
     @MainActor static func controller() -> SessionController {
-        SessionController(store: store(), tokens: InMemoryTokenStore(), defaultServerURL: URL(string: "http://localhost:8080")!,
-                          dependencies: .live)
+        SessionController(store: store(), tokens: InMemoryTokenStore(), dependencies: .live)
     }
 
     /// A controller restored on the preview store. Its server does not exist (`.invalid`), so the
@@ -138,8 +137,7 @@ enum PreviewData {
     @MainActor static func signedInController() -> SessionController {
         let store = store()
         try! store.setMeta(.serverURL, "http://preview.invalid")
-        let controller = SessionController(store: store, tokens: InMemoryTokenStore("preview"),
-                                           defaultServerURL: URL(string: "http://localhost:8080")!, dependencies: .live)
+        let controller = SessionController(store: store, tokens: InMemoryTokenStore("preview"), dependencies: .live)
         controller.appIsActive = false
         controller.restore()
         return controller

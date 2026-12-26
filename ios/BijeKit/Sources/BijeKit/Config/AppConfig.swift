@@ -1,17 +1,11 @@
 import Foundation
 
-/// Server URL resolution. The default comes from the `BijeServerURL` Info.plist key,
-/// which Xcode fills from the `BIJE_SERVER_URL` build setting.
+/// Server addresses and the pages linked from the app. No server is built in (#5): the person chooses one (the invite
+/// link carries it, or the « Adresse du serveur » field), and the app remembers the last one used.
 public enum AppConfig {
-    public static let infoPlistServerKey = "BijeServerURL"
-    public static let fallbackServerURL = URL(string: "http://localhost:8080")!
-
-    public static func defaultServerURL(info: [String: Any]?) -> URL {
-        if let raw = info?[infoPlistServerKey] as? String, let url = normalizedServerURL(raw) {
-            return url
-        }
-        return fallbackServerURL
-    }
+    /// The project's showcase site (GitHub Pages, `site/`): the app's own privacy policy, support and terms, linked
+    /// before a server is known.
+    public static let showcaseURL = URL(string: "https://justinpar.github.io/bije/")!
 
     /// Accepts `host`, `host:port`, `https://host/`; returns `scheme://host[:port]` without a trailing
     /// slash, or nil when unusable (empty, unexpanded `$(...)`, other scheme, no host).
@@ -26,11 +20,16 @@ public enum AppConfig {
         return url
     }
 
-    /// The server's privacy policy and help pages (#88), served with its web site.
-    public static func privacyURL(for server: URL) -> URL { server.appendingPathComponent("confidentialite.html") }
-    public static func supportURL(for server: URL) -> URL { server.appendingPathComponent("support.html") }
+    /// The server's privacy policy and help pages (#88), served with its web site; the showcase site's before a server
+    /// is known (same file names).
+    public static func privacyURL(for server: URL?) -> URL { page("confidentialite.html", of: server) }
+    public static func supportURL(for server: URL?) -> URL { page("support.html", of: server) }
     /// The terms of use (#3), served by each server like the privacy policy.
-    public static func termsURL(for server: URL) -> URL { server.appendingPathComponent("conditions.html") }
+    public static func termsURL(for server: URL?) -> URL { page("conditions.html", of: server) }
+
+    private static func page(_ name: String, of server: URL?) -> URL {
+        (server ?? showcaseURL).appendingPathComponent(name)
+    }
 
     /// `http(s)://host[:port]` becomes `ws(s)://host[:port]/ws`.
     public static func webSocketURL(for server: URL) -> URL {

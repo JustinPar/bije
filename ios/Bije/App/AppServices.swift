@@ -75,9 +75,7 @@ final class AppServices {
             }
         }
         #endif
-        session = SessionController(store: store, tokens: tokens,
-                                    defaultServerURL: AppConfig.defaultServerURL(info: Bundle.main.infoDictionary),
-                                    dependencies: dependencies)
+        session = SessionController(store: store, tokens: tokens, dependencies: dependencies)
 
         imageLoader = AuthorizingDataLoader(tokens: tokens)
         var configuration = ImagePipeline.Configuration.withDataCache
