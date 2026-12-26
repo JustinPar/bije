@@ -53,8 +53,12 @@ iPhone, Mac et Android. Le web est servi par son serveur : sans objet.
 
 - Plus d'adresse de serveur intégrée à l'app (`BIJE_SERVER_URL` dans `ios/project.yml`, `DEFAULT_SERVER_URL` sur
   Android), ni comme valeur, ni comme exemple.
-- **Inscription** : le lien d'invitation `https://<serveur>/invite/<code>` suffit. L'app en déduit le serveur et le
-  code. Un code seul demande l'adresse du serveur.
+- **Inscription** : le lien d'invitation `https://<serveur>/invite/<code>` suffit. Le coller remplit le champ
+  « Adresse du serveur », toujours visible : **le champ est la seule source du serveur**, l'utilisateur voit donc
+  toujours où partent son nom et son mot de passe, et peut corriger. Un code seul demande l'adresse du serveur.
+- **Adresse canonique** : `scheme://host[:port]`, http(s) seulement ; une adresse avec identifiant (`nom@hôte`), un
+  chemin, une requête ou un fragment est refusée (un lien piégé comme `https://serveur-connu@pirate.example/…` ne
+  remplit rien).
 - **Connexion** (« J'ai déjà un compte ») : le champ « Adresse du serveur » est visible et obligatoire, exemple
   neutre « bije.exemple.fr ».
 - Les installations existantes gardent l'adresse enregistrée. Après une déconnexion, l'app propose la dernière

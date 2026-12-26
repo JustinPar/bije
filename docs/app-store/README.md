@@ -54,7 +54,10 @@ Réponse générale : l'app collecte des données, **aucune n'est utilisée pour
 |---|---|---|---|
 | Coordonnées → Nom | nom affiché | Fonctionnement de l'app | oui |
 | Contenu utilisateur → E-mails ou messages | messages, réactions, réponses | Fonctionnement de l'app | oui |
-| Contenu utilisateur → Photos ou vidéos | photos envoyées, photo de profil | Fonctionnement de l'app | oui |
+| Contenu utilisateur → Photos ou vidéos | photos et vidéos envoyées, photo de profil | Fonctionnement de l'app | oui |
+| Contenu utilisateur → Données audio | messages vocaux | Fonctionnement de l'app | oui |
+| Contenu utilisateur → Autre contenu utilisateur | fichiers, sondages, réactions | Fonctionnement de l'app | oui |
+| Identifiants → Identifiant de l'appareil | jeton de notification (APNs) | Fonctionnement de l'app | oui |
 | Identifiants → Identifiant utilisateur | identifiant du compte | Fonctionnement de l'app | oui |
 
 Rien d'autre :
@@ -109,18 +112,22 @@ soumission :
 
 ## 8. Étapes, dans l'ordre
 
-1. Lever les blocages du point 2. Les livrer jusqu'à `main` : la fonctionnalité doit être dans le build soumis.
-2. Publier les pages (responsable et contact remplis), vérifier les deux URL.
-   Sur le serveur de démonstration, choisir le groupe de modération (`server moderation-group <groupe>`, un groupe où
+1. Activer le site vitrine : sur `JustinPar/bije`, Settings → Pages → Source « GitHub Actions ». Puis Settings →
+   Environments → `github-pages` : ajouter `main` aux branches autorisées (par défaut, seule `develop`, la branche par
+   défaut, peut y déployer). Lancer le workflow `pages` à la main et vérifier les deux URL du point 2.
+2. Lever les blocages du point 2. Les livrer jusqu'à `main` : la fonctionnalité doit être dans le build soumis.
+3. Monter le serveur de démonstration (Railway, PR #1) : régler `OPERATOR_NAME` et `OPERATOR_CONTACT`, lancer
+   `server demo-seed` (point 7), vérifier ses pages `/confidentialite.html`, `/support.html` et `/conditions.html`.
+   Y choisir le groupe de modération (`server moderation-group <groupe>`, un groupe où
    seul l'exploitant est membre) : c'est là qu'arrivent les signalements, à traiter sous 24 h.
-3. Passer `MARKETING_VERSION` à `1.0.0` et laisser Xcode Cloud produire le build.
-4. Préparer le compte de démonstration (point 7).
-5. Faire les captures (point 6).
-6. Dans App Store Connect, sous l'app Bije, créer la version 1.0 (iOS, et macOS si voulu), puis :
+4. Passer `MARKETING_VERSION` à `1.0.0` et laisser Xcode Cloud produire le build.
+5. Préparer le compte de démonstration (point 7).
+6. Faire les captures (point 6).
+7. Dans App Store Connect, sous l'app Bije, créer la version 1.0 (iOS, et macOS si voulu), puis :
    - coller la fiche ;
    - remplir la confidentialité (point 4) et l'âge (point 5) ;
    - choisir le build ;
    - remplir les notes de relecture.
-7. Pour la distribution non répertoriée : envoyer le formulaire Apple et choisir « Publication manuelle ». Apple
+8. Pour la distribution non répertoriée : envoyer le formulaire Apple et choisir « Publication manuelle ». Apple
    peut demander la distribution non répertoriée au moment de la relecture.
-8. Soumettre.
+9. Soumettre.
