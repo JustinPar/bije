@@ -20,7 +20,7 @@ Bije est sur invitation et ne sert qu'à un cercle de proches. Deux possibilité
 | Règle Apple | Ce qui manque | Suivi |
 |---|---|---|
 | 5.1.1(v) : une app où l'on crée un compte doit permettre de le supprimer depuis l'app | Supprimer son compte (serveur et tous les clients) | #86 |
-| 1.2 : contenu créé par les utilisateurs | Signaler un message, bloquer une personne, conditions d'utilisation acceptées à l'inscription | #87 |
+| 1.2 : contenu créé par les utilisateurs | Signaler un message, bloquer une personne, conditions d'utilisation acceptées à l'inscription | #3 (fait : spec `docs/superpowers/specs/2026-12-26-report-block-design.md`) |
 | 5.1.1(i) : politique de confidentialité accessible dans l'app | Liens « Confidentialité » et « Assistance » dans Réglages | #88 |
 | Fiche App Store | URL de confidentialité et d'assistance | ce dossier : `web/public/confidentialite.html` et `web/public/support.html` |
 
@@ -103,6 +103,8 @@ Apple doit pouvoir se connecter sans invitation. Avant la soumission :
 
 1. Lever les blocages du point 2. Les livrer jusqu'à `main` : la fonctionnalité doit être dans le build soumis.
 2. Publier les pages (responsable et contact remplis), vérifier les deux URL.
+   Sur le serveur de démonstration, choisir le groupe de modération (`server moderation-group <groupe>`, un groupe où
+   seul l'exploitant est membre) : c'est là qu'arrivent les signalements, à traiter sous 24 h.
 3. Passer `MARKETING_VERSION` à `1.0.0` et laisser Xcode Cloud produire le build.
 4. Préparer le compte de démonstration (point 7).
 5. Faire les captures (point 6).

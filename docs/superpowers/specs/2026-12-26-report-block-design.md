@@ -1,6 +1,6 @@
 # Signaler un message, bloquer une personne, conditions d'utilisation
 
-Date : 2026-12-26. Statut : proposé. Issue #3, bloquante pour l'App Store (règle 1.2 d'Apple, contenu créé par
+Date : 2026-12-26. Statut : livré (écarts et précisions en fin de document). Issue #3, bloquante pour l'App Store (règle 1.2 d'Apple, contenu créé par
 les utilisateurs ; dossier `docs/app-store/README.md`). Serveur et quatre clients dans une même PR.
 
 ## Objectif
@@ -51,9 +51,10 @@ Bije n'a pas de rôle d'administrateur du serveur : l'exploitant agit par la lig
 - Table `reports` : `id`, `message_id`, `reporter_id`, `reason`, `created_at`, `resolved_at` ; unique
   (`message_id`, `reporter_id`).
 - **Prévenir l'exploitant** : `bije_app` poste dans le **groupe de modération**, choisi par
-  `server moderation-group <nom du groupe>` (mécanisme `group_setting`, comme `alert-group`). Sans groupe de
-  modération, le groupe d'alerte sert ; sans aucun des deux, le signalement est seulement enregistré et écrit dans
-  les logs (`warn`).
+  `server moderation-group <nom du groupe>` (mécanisme `group_setting`, comme `alert-group`). Ce groupe ne doit
+  contenir que l'exploitant (et ses modérateurs) : le choisir fait partie de l'installation. Sans lui, le
+  signalement est seulement enregistré et écrit dans les logs (`warn`), et le serveur le rappelle au démarrage.
+  Pas de repli sur le groupe d'alerte, qui peut contenir d'autres personnes.
   - Le message : « 🚩 Signalement : Léa signale un message de Max dans « Les cousins » : « extrait… » (raison :
     « … »). Message n° `<id>`. » L'extrait fait 200 caractères au plus ; pour une photo, une vidéo ou un fichier,
     son type. Dans une conversation à deux : « … dans leur conversation à deux : … ». Un second signalement du
@@ -78,8 +79,8 @@ Bije n'a pas de rôle d'administrateur du serveur : l'exploitant agit par la lig
   - **Conversation à deux** : aucun des deux ne peut plus y écrire tant que le blocage dure, dans un sens comme dans
     l'autre. `POST /conversations/{id}/messages` répond 403 `blocked`. Mettre une réaction
     est refusé de la même façon (retirer une réaction déjà mise reste possible). L'historique reste.
-    - Le message d'erreur ne dit pas qui a bloqué qui : chez l'un, l'app affiche « Tu as bloqué <nom>. Débloque-le
-      pour lui écrire. » ; chez l'autre, « Tu ne peux pas écrire dans cette conversation. »
+    - Le message d'erreur ne dit pas qui a bloqué qui : chez l'un, l'app affiche « Tu as bloqué <nom>. » et un
+      bouton « Débloquer » ; chez l'autre, « Tu ne peux pas écrire dans cette conversation. »
     - Créer la conversation à deux (`POST /conversations`, `direct`) reste possible : elle renvoie la conversation
       existante, où l'on ne peut pas écrire.
   - **Groupes** : le serveur ne change rien à ce que reçoit chacun : les autres membres voient toujours les deux
@@ -137,7 +138,7 @@ Contrat écrit, `contract/fixtures/` (`settings` et `conversation_with_members` 
 ## Tests
 
 - Serveur : signalement (doublon, message système, mon message, non-membre, message posté dans le groupe de
-  modération et repli sur le groupe d'alerte), blocage (403 `blocked` dans les deux sens en conversation à deux,
+  modération, rien sans lui), blocage (403 `blocked` dans les deux sens en conversation à deux,
   rien de changé dans un groupe, pas de notification au bloqueur, ajout à un groupe refusé), acceptation des
   conditions (inscription avec et sans le champ, `PUT /users/me/terms`), les trois commandes.
 - Clients : logique pure en TDD (masquage des messages et réactions d'une personne bloquée, filtre des listes de
@@ -150,3 +151,39 @@ Contrat écrit, `contract/fixtures/` (`settings` et `conversation_with_members` 
 - Versions successives des conditions d'utilisation.
 - Envoi d'un e-mail à l'exploitant (le serveur n'envoie pas d'e-mail ; le groupe de modération et ses notifications
   en tiennent lieu).
+
+## Écarts et précisions (relecture du 2026-12-26)
+
+Textes et comportements, identiques sur iPhone et Mac, web et Android :
+
+- **Avis d'écriture refusée** : un refus `blocked` sans blocage de ma part affiche « Tu ne peux pas écrire dans
+  cette conversation. » au-dessus d'une zone de saisie qui reste utilisable. L'app ne sait pas quand l'autre
+  débloque : l'avis s'efface au prochain envoi réussi ou quand mes réglages changent.
+- **`skipped_member_ids`** est lu mais jamais affiché : le montrer révélerait le blocage. Créer un groupe jetable
+  permet tout de même de le deviner ; c'est accepté.
+- **Personnes bloquées retirées de toutes les listes de personnes** : nouvelle conversation, ajout de membre,
+  recherche de la liste des conversations, invités d'un Bijou (par personne et par groupe), mentions. Elles restent
+  dans la liste des membres des infos, pour « Débloquer ».
+- Pas de notification locale (navigateur, Mac) ni d'enregistrement automatique dans la galerie pour un message
+  d'une personne bloquée.
+- « Signaler » n'est proposé ni sur un message supprimé, ni sur un message pas encore envoyé.
+- Bloquer depuis le menu ou les infos demande une confirmation (« Bloquer <nom> ? »). Le nom est le nom
+  d'affichage du compte, pas le surnom du groupe.
+- Face à un serveur trop ancien, les apps ne proposent ni Signaler, ni Bloquer, ni la feuille des conditions.
+
+Serveur :
+
+- Le blocage d'une conversation à deux couvre aussi la modification d'un message, le vote à un sondage, les rappels
+  partagés (programmation et envoi) et les cartes Bijou qui y seraient postées. Retirer une réaction déjà mise reste
+  possible.
+- Les invités d'un Bijou qui ont bloqué son auteur sont ignorés sans rien dire, comme `skipped_member_ids`. Le push
+  d'un rappel posté par bije_app au nom de quelqu'un ne va pas à ceux qui l'ont bloqué.
+- Un compte supprimé ne se bloque pas (le déblocage reste possible).
+- Pas d'exemple `report` dans `contract/fixtures/` : la route répond 204, sans corps.
+- `server remove-user` accepte aussi l'id du compte. `delete-message` et `remove-user` tournent dans un processus
+  séparé : les apps ouvertes voient le changement à leur prochaine synchronisation, pas instantanément. Un échec du
+  message de confirmation n'annule pas l'action.
+
+Limites connues : pas de limite de débit sur les signalements ; les non-lus comptent encore les messages de groupe
+d'une personne bloquée.
+
