@@ -83,6 +83,9 @@ public enum UserFacingError {
         if let error = error as? ShareRefusal {
             return error.text
         }
+        if let error = error as? ReportFailure {
+            return error.text
+        }
         if let error = error as? ImagePreparationError {
             return error == .unreadable ? "Impossible de lire cette photo." : "Impossible de préparer cette photo."
         }
@@ -166,7 +169,7 @@ public enum UserFacingError {
     /// Adding a member (#3): 403 `blocked` when that person blocked me, said without telling it.
     public static func addMemberMessage(for error: Error) -> String {
         if let error = error as? APIError, error.code == "blocked" {
-            return "Tu ne peux pas ajouter cette personne au groupe."
+            return Blocking.cannotAddText
         }
         return message(for: error)
     }

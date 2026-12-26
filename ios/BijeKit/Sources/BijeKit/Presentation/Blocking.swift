@@ -7,36 +7,47 @@ import Observation
 public enum Blocking {
     // MARK: Texts
 
+    /// « Signaler » in a message's menu and the button of the report sheet.
     public static let reportTitle = "Signaler"
+    public static let reportSheetTitle = "Signaler ce message"
+    public static let reportIntro = "Le message est transmis à l'exploitant du serveur, qui l'examine sous 24 h."
     public static let reportedText = "Merci, le message a été signalé."
     public static let reasonPrompt = "Raison (facultatif)"
-    /// The server refuses a longer reason (400).
+    /// The server refuses a longer reason (400): it counts code points (`unicodeScalars`), not characters.
     public static let reasonLimit = 500
     /// The grey line in place of a group message of someone I blocked; a tap shows it once.
     public static let hiddenMessageText = "Message d'une personne bloquée"
     /// The server refused a send (or a reaction) with `blocked` though I blocked nobody: never says who blocked whom.
     public static let cannotWriteText = "Tu ne peux pas écrire dans cette conversation."
-    public static let unblockTitle = "Débloquer"
+    /// The button of « Personnes bloquées » and of the bar in place of the composer.
+    public static let unblockButton = "Débloquer"
     public static let blockedPeopleTitle = "Personnes bloquées"
     public static let noBlockedPeopleText = "Tu n'as bloqué personne."
-    public static let blockedPeopleHelp =
-        "Une personne bloquée ne peut plus t'écrire en privé ni t'ajouter à un groupe. Elle n'en sait rien."
+    /// The help of « Personnes bloquées », also the text of the confirmation of « Bloquer <nom> ».
+    public static let blockedPeopleHelp = """
+        Une personne bloquée ne peut plus t'écrire en privé ni t'ajouter à un groupe, et ses messages de groupe sont \
+        masqués. Elle n'est pas prévenue.
+        """
+    /// A person I blocked whose account my store does not know.
+    public static let unknownPersonName = "Personne inconnue"
+    /// Adding a member refused with 403 `blocked` (that person blocked me): never says it.
+    public static let cannotAddText = "Tu ne peux pas ajouter cette personne."
     public static let termsTitle = "Conditions d'utilisation"
     public static let termsCheckbox = "J'accepte les conditions d'utilisation"
     public static let termsAcceptButton = "J'accepte"
     public static let termsSummary = """
-        Bije n'accepte aucun contenu haineux, harcelant, menaçant, sexuel non consenti, illégal ni aucun spam. \
-        Un message signalé est examiné sous 24 heures et retiré s'il enfreint ces règles ; son auteur peut être exclu.
+        Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun \
+        comportement abusif. Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. \
+        Tu peux à tout moment signaler un message ou bloquer une personne.
         """
-    public static let termsHelp = "Appui long sur un message pour le signaler ou bloquer son auteur."
+    public static let termsLink = "Lire les conditions d'utilisation"
 
     public static func blockTitle(_ name: String) -> String { "Bloquer \(name)" }
     public static func unblockTitle(_ name: String) -> String { "Débloquer \(name)" }
     public static func alsoBlockTitle(_ name: String) -> String { "Bloquer aussi \(name)" }
     public static func blockedByMeText(_ name: String) -> String { "Tu as bloqué \(name)." }
-    public static func blockConfirmation(_ name: String) -> String {
-        "\(name) ne pourra plus t'écrire en privé ni t'ajouter à un groupe. Ses messages de groupe seront masqués."
-    }
+    /// The title of the confirmation of « Bloquer <nom> ».
+    public static func blockConfirmationTitle(_ name: String) -> String { "Bloquer \(name) ?" }
 
     // MARK: Who and what
 
@@ -52,10 +63,19 @@ public enum Blocking {
         row.acceptsReplies && !row.isMine && row.message.kind != "system"
     }
 
-    /// The reason sent with a report: trimmed, nil when blank, at most `reasonLimit` characters.
+    /// The reason sent with a report: trimmed, nil when blank, at most `reasonLimit` code points.
     public static func reason(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : String(trimmed.prefix(reasonLimit))
+        return trimmed.isEmpty ? nil : cut(trimmed)
+    }
+
+    /// `text` cut at `reasonLimit` code points, as the server counts: the field stops there while typing. An emoji
+    /// made of several code points may lose its last ones; the server would refuse it whole anyway.
+    public static func cut(_ text: String) -> String {
+        guard text.unicodeScalars.count > reasonLimit else { return text }
+        var scalars = String.UnicodeScalarView()
+        scalars.append(contentsOf: text.unicodeScalars.prefix(reasonLimit))
+        return String(scalars)
     }
 
     // MARK: Messages and reactions
@@ -120,6 +140,43 @@ public enum Blocking {
         if let other, blocked.contains(other.id) { return .blockedByMe(userId: other.id, name: other.displayName) }
         return refused ? .cannotWrite : .open
     }
+
+    /// The quick reactions (the menu's bar, the double tap, the Mac's palette): not in a direct conversation with
+    /// someone I blocked, where the server would refuse them and the bar in place of the composer says why.
+    public static func offersReactions(_ state: ComposerState) -> Bool {
+        if case .blockedByMe = state { return false }
+        return true
+    }
+}
+
+/// « Signaler » could not be done as asked (#3).
+public enum ReportFailure: Error, Equatable, Sendable {
+    /// 404 `not_found` from a server that has the route: the message is gone (deleted since).
+    case messageGone
+
+    public var text: String {
+        switch self {
+        case .messageGone: return "Ce message n'existe plus."
+        }
+    }
+
+    /// Whether a 404 on `POST /messages/{id}/report` says the message is gone rather than the route missing (a
+    /// server older than #3). Both are `not_found`: the server says « message not found » for a message it does
+    /// not have (`messages::load_message`), its router says « no route » or nothing for an unknown route.
+    public static func isMessageGone(_ error: APIError) -> Bool {
+        guard case .http(404, _, let message) = error else { return false }
+        return message.localizedCaseInsensitiveContains("message")
+    }
+}
+
+/// What « Signaler » did: the report always went through; `blockError` says why « Bloquer aussi » failed after it.
+public struct ReportOutcome: Sendable {
+    public var blockError: String?
+
+    public init(blockError: String? = nil) { self.blockError = blockError }
+
+    /// Said after « Merci, le message a été signalé. » when the block failed: the report is not sent again.
+    public static func blockFailedText(_ detail: String) -> String { "Le blocage a échoué. \(detail)" }
 }
 
 /// One line of « Personnes bloquées ».
@@ -134,9 +191,9 @@ public struct BlockedPerson: Identifiable, Equatable, Sendable {
         self.user = user
     }
 
-    /// The people of `ids` (my settings' order: oldest first), by their name; unknown ones as « Compte inconnu ».
+    /// The people of `ids` (my settings' order: oldest first), by their name; unknown ones as « Personne inconnue ».
     public static func list(_ ids: [String], users: [String: UserRecord]) -> [BlockedPerson] {
-        ids.map { id in BlockedPerson(id: id, name: users[id]?.displayName ?? "Compte inconnu", user: users[id]) }
+        ids.map { id in BlockedPerson(id: id, name: users[id]?.displayName ?? Blocking.unknownPersonName, user: users[id]) }
     }
 }
 

@@ -36,15 +36,22 @@ extension LiveSession {
     }
 
     /// « Signaler »: the message goes to the server's operator with `reason` (trimmed, nil when blank, cut at 500
-    /// characters); `alsoBlock` (« Bloquer aussi <nom> »), its author is blocked after.
-    public func report(messageId: String, reason: String, alsoBlock authorId: String?) async throws {
+    /// code points); `alsoBlock` (« Bloquer aussi <nom> »), its author is blocked after. Throws only when the report
+    /// itself failed: a block failing after it comes back in the outcome, so the report is never sent twice.
+    @discardableResult
+    public func report(messageId: String, reason: String, alsoBlock authorId: String?) async throws -> ReportOutcome {
         do {
             try await api.reportMessage(id: messageId, reason: Blocking.reason(reason))
         } catch let error as APIError where error.status == 404 {
-            // An older server answers `not_found` for the unknown route, like for a message it does not have: the
-            // message is in my store, so the route is what is missing.
-            throw FeatureUnavailable.moderation
+            // Both a message the server no longer has and a route an older server lacks are `not_found`.
+            throw ReportFailure.isMessageGone(error) ? ReportFailure.messageGone : FeatureUnavailable.moderation
         }
-        if let authorId { try await setBlocked(true, userId: authorId) }
+        guard let authorId else { return ReportOutcome() }
+        do {
+            try await setBlocked(true, userId: authorId)
+            return ReportOutcome()
+        } catch {
+            return ReportOutcome(blockError: ReportOutcome.blockFailedText(UserFacingError.message(for: error)))
+        }
     }
 }

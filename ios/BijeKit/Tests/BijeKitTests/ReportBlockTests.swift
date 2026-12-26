@@ -91,6 +91,12 @@ final class ReportBlockTests: XCTestCase {
         XCTAssertNil(Blocking.reason("  \n "))
         XCTAssertEqual(Blocking.reason("  Insultes "), "Insultes")
         XCTAssertEqual(Blocking.reason(String(repeating: "é", count: 600))?.count, 500)
+        // Code points, as the server counts: « é » typed as e + U+0301 is two.
+        let decomposed = String(repeating: "e\u{301}", count: 300)
+        XCTAssertEqual(decomposed.count, 300)
+        XCTAssertEqual(Blocking.reason(decomposed)?.unicodeScalars.count, 500)
+        XCTAssertEqual(Blocking.cut(String(repeating: "👍", count: 501)).unicodeScalars.count, 500)
+        XCTAssertEqual(Blocking.cut("court"), "court")
     }
 
     // MARK: Messages and reactions
@@ -145,7 +151,7 @@ final class ReportBlockTests: XCTestCase {
         try store.applySnapshot(Make.snapshot(), cursor: 5)
         try store.replaceSettings(SettingsDTO(blockedUserIds: ["tom", "unknown"]))
         let people = try store.reader.read { db in try Queries.blockedPeople(db) }
-        XCTAssertEqual(people.map(\.name), ["Tom", "Compte inconnu"])
+        XCTAssertEqual(people.map(\.name), ["Tom", "Personne inconnue"])
         XCTAssertEqual(people.map(\.id), ["tom", "unknown"])
     }
 
@@ -164,11 +170,26 @@ final class ReportBlockTests: XCTestCase {
         XCTAssertEqual(Blocking.composerState(isGroup: false, other: nil, blocked: [], refused: false), .open, "« Toi »")
     }
 
+    func testNoQuickReactionsWhereIBlockedTheOtherPerson() {
+        XCTAssertFalse(Blocking.offersReactions(.blockedByMe(userId: "tom", name: "Tom")))
+        XCTAssertTrue(Blocking.offersReactions(.open))
+        XCTAssertTrue(Blocking.offersReactions(.cannotWrite), "the server may let them through again")
+    }
+
+    func testTexts() {
+        XCTAssertEqual(Blocking.blockConfirmationTitle("Tom"), "Bloquer Tom ?")
+        XCTAssertEqual(Blocking.blockedPeopleHelp, "Une personne bloquée ne peut plus t'écrire en privé ni t'ajouter à un groupe, et ses messages de groupe sont masqués. Elle n'est pas prévenue.")
+        XCTAssertEqual(Blocking.termsSummary, "Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. Tu peux à tout moment signaler un message ou bloquer une personne.")
+        XCTAssertEqual(Blocking.reportIntro, "Le message est transmis à l'exploitant du serveur, qui l'examine sous 24 h.")
+        XCTAssertEqual(Blocking.reportSheetTitle, "Signaler ce message")
+    }
+
     func testMessages() {
         XCTAssertEqual(UserFacingError.message(for: APIError.http(status: 403, code: "blocked", message: "blocked")),
                        "Tu ne peux pas écrire dans cette conversation.")
         XCTAssertEqual(UserFacingError.addMemberMessage(for: APIError.http(status: 403, code: "blocked", message: "blocked")),
-                       "Tu ne peux pas ajouter cette personne au groupe.")
+                       "Tu ne peux pas ajouter cette personne.")
+        XCTAssertEqual(UserFacingError.message(for: ReportFailure.messageGone), "Ce message n'existe plus.")
         XCTAssertEqual(UserFacingError.message(for: FeatureUnavailable.moderation),
                        "Ton serveur ne gère pas encore cette fonction. Réessaie après sa mise à jour.")
         XCTAssertEqual(Blocking.blockedByMeText("Tom"), "Tu as bloqué Tom.")
@@ -236,6 +257,46 @@ final class ReportBlockTests: XCTestCase {
         } catch {}
         XCTAssertEqual(api.calls, ["report:m1"])
         XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, [])
+    }
+
+    /// Both a message the server no longer has and a route an older server lacks are 404 `not_found`.
+    func testA404OnReportTellsAGoneMessageFromAnOlderServer() async throws {
+        let store = try Store.inMemory()
+        try store.applySnapshot(Make.snapshot(), cursor: 5)
+        let api = FakeAPIClient()
+        let live = makeLive(store: store, api: api)
+        api.voidResult = .failure(APIError.http(status: 404, code: "not_found", message: "message not found"))
+        do {
+            try await live.report(messageId: "m1", reason: "", alsoBlock: "tom")
+            XCTFail("expected the refusal")
+        } catch {
+            XCTAssertEqual(error as? ReportFailure, .messageGone)
+        }
+        for message in ["no route", ""] {
+            api.voidResult = .failure(APIError.http(status: 404, code: "not_found", message: message))
+            do {
+                try await live.report(messageId: "m1", reason: "", alsoBlock: nil)
+                XCTFail("expected the refusal")
+            } catch {
+                XCTAssertEqual(error as? FeatureUnavailable, .moderation, "an older server: \(message)")
+            }
+        }
+        XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, [])
+    }
+
+    /// « Bloquer aussi » refused after the report went through: the report stands, only the block is said to fail.
+    func testABlockFailingAfterTheReportKeepsTheReport() async throws {
+        let store = try Store.inMemory()
+        try store.applySnapshot(Make.snapshot(), cursor: 5)
+        let api = FakeAPIClient()
+        api.blockResult = .failure(APIError.transport(.notConnectedToInternet))
+        let live = makeLive(store: store, api: api)
+        let outcome = try await live.report(messageId: "m1", reason: "Spam", alsoBlock: "tom")
+        XCTAssertEqual(api.calls, ["report:m1", "block:tom"], "the report is not sent again")
+        let blockError = try XCTUnwrap(outcome.blockError)
+        XCTAssertTrue(blockError.hasPrefix("Le blocage a échoué. "))
+        XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, [], "put back")
+        XCTAssertNil(try await live.report(messageId: "m2", reason: "", alsoBlock: nil).blockError)
     }
 
     func testAcceptingTheTermsClosesTheSheetAtOnce() async throws {

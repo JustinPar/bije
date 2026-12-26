@@ -19,9 +19,10 @@ struct ReportTarget: Identifiable {
 /// message a été signalé. » once it is gone.
 struct ReportSheet: View {
     let target: ReportTarget
-    /// The reason as typed, and whether to block the author too.
-    let submit: (String, Bool) async throws -> Void
-    let onReported: () -> Void
+    /// The reason as typed, and whether to block the author too. Throws only when the report failed.
+    let submit: (String, Bool) async throws -> ReportOutcome
+    /// The report went through (`blockError`: « Bloquer aussi » failed after it, said by the caller).
+    let onReported: (ReportOutcome) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var reason = ""
     @State private var alsoBlock = false
@@ -35,11 +36,12 @@ struct ReportSheet: View {
                     TextField(Blocking.reasonPrompt, text: $reason, axis: .vertical)
                         .lineLimit(3...6)
                         .onChange(of: reason) { _, text in
-                            if text.count > Blocking.reasonLimit { reason = String(text.prefix(Blocking.reasonLimit)) }
+                            // Code points, as the server counts.
+                            if text.unicodeScalars.count > Blocking.reasonLimit { reason = Blocking.cut(text) }
                         }
                         .accessibilityIdentifier("report.reason")
                 } footer: {
-                    Text("Le message est transmis à l'exploitant du serveur, qui l'examine sous 24 heures. \(target.authorName) ne sait pas qui l'a signalé.")
+                    Text(Blocking.reportIntro)
                         .foregroundStyle(Theme.Palette.secondaryText)
                 }
                 if target.offersBlock {
@@ -47,7 +49,7 @@ struct ReportSheet: View {
                         Toggle(Blocking.alsoBlockTitle(target.authorName), isOn: $alsoBlock)
                             .accessibilityIdentifier("report.alsoBlock")
                     } footer: {
-                        Text(Blocking.blockConfirmation(target.authorName))
+                        Text(Blocking.blockedPeopleHelp)
                             .foregroundStyle(Theme.Palette.secondaryText)
                     }
                 }
@@ -57,7 +59,7 @@ struct ReportSheet: View {
                     }
                 }
             }
-            .navigationTitle("Signaler le message")
+            .navigationTitle(Blocking.reportSheetTitle)
             .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
@@ -80,8 +82,8 @@ struct ReportSheet: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                try await submit(reason, target.offersBlock && alsoBlock)
-                onReported()
+                let outcome = try await submit(reason, target.offersBlock && alsoBlock)
+                onReported(outcome)
                 dismiss()
             } catch let failure {
                 error = UserFacingError.message(for: failure)
@@ -100,14 +102,15 @@ struct BlockRequest: Identifiable {
 extension View {
     /// The confirmation of « Bloquer <nom> » (#3): what blocking does, then `block`.
     func blockConfirmation(_ request: Binding<BlockRequest?>, block: @escaping (BlockRequest) -> Void) -> some View {
-        confirmationDialog(request.wrappedValue.map { Blocking.blockTitle($0.name) + " ?" } ?? "",
+        confirmationDialog(request.wrappedValue.map { Blocking.blockConfirmationTitle($0.name) } ?? "",
                            isPresented: Binding(get: { request.wrappedValue != nil },
                                                 set: { if !$0 { request.wrappedValue = nil } }),
                            titleVisibility: .visible, presenting: request.wrappedValue) { shown in
-            Button(Blocking.blockTitle(shown.name), role: .destructive) { block(shown) }
+            Button("Bloquer", role: .destructive) { block(shown) }
                 .accessibilityIdentifier("block.confirm")
-        } message: { shown in
-            Text(Blocking.blockConfirmation(shown.name))
+            Button("Annuler", role: .cancel) {}
+        } message: { _ in
+            Text(Blocking.blockedPeopleHelp)
         }
     }
 }
@@ -122,7 +125,7 @@ struct BlockedComposerBar: View {
             Text(Blocking.blockedByMeText(name))
                 .foregroundStyle(Theme.Palette.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(Blocking.unblockTitle, action: onUnblock)
+            Button(Blocking.unblockButton, action: onUnblock)
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.Palette.primary)
                 .accessibilityIdentifier("conversation.unblock")
@@ -186,7 +189,7 @@ struct BlockedPeopleView: View {
                         AvatarView(user: person.user, size: 36)
                         Text(person.name)
                         Spacer()
-                        Button(Blocking.unblockTitle) {
+                        Button(Blocking.unblockButton) {
                             run(reportingTo: $error) { try await live.setBlocked(false, userId: person.id) }
                         }
                         .buttonStyle(.borderless)
@@ -195,7 +198,12 @@ struct BlockedPeopleView: View {
                     .frame(minHeight: Theme.Size.minTapTarget)
                 }
             } footer: {
-                Text(Blocking.blockedPeopleHelp).foregroundStyle(Theme.Palette.secondaryText)
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    Text(Blocking.blockedPeopleHelp).foregroundStyle(Theme.Palette.secondaryText)
+                    Link(Blocking.termsTitle, destination: AppConfig.termsURL(for: live.serverURL))
+                        .linkCursor()
+                        .accessibilityIdentifier("blockedPeople.terms")
+                }
             }
         }
         .navigationTitle(Blocking.blockedPeopleTitle)
@@ -247,8 +255,7 @@ private struct TermsSheet: View {
             Form {
                 Section {
                     Text(Blocking.termsSummary)
-                    Text(Blocking.termsHelp).foregroundStyle(Theme.Palette.secondaryText)
-                    Link("Lire les conditions d'utilisation", destination: AppConfig.termsURL(for: live.serverURL))
+                    Link(Blocking.termsLink, destination: AppConfig.termsURL(for: live.serverURL))
                         .linkCursor()
                         .accessibilityIdentifier("terms.link")
                 }

@@ -38,14 +38,15 @@ extension Queries {
     /// Of others' messages that just arrived by the sync (`SyncEngine.setOnIncoming`, never a snapshot), the photos
     /// that save themselves (`SavePhotos.autoSave`), and the videos (`SavePhotos.autoSaveVideo`, only when the device
     /// is on a network not charged by use, `unmetered`): by my settings, read now, and the messages as stored now
-    /// (deleted since?). Once each, in arrival order.
+    /// (deleted since?). Once each, in arrival order. Never those of someone I blocked (#3).
     public static func autoSavePhotos(_ db: Database, among messages: [MessageDTO], me: String,
                                       unmetered: Bool = false) throws -> [AutoSavePhoto] {
         let mine = try Queries.settings(db)
+        let blocked = Set(mine.blockedUserIds)
         let saved = try Queries.savedMediaIds(db, among: messages.compactMap(\.mediaId))
         var seen = Set<String>()
         var photos: [AutoSavePhoto] = []
-        for incoming in messages {
+        for incoming in messages where !blocked.contains(incoming.authorId) {
             let stored = try MessageRecord.fetchOne(db, key: incoming.id)
             let item = stored.map { SavePhotos.Item($0, me: me) } ?? SavePhotos.Item(incoming, me: me)
             guard let mediaId = stored?.mediaId ?? incoming.mediaId, !seen.contains(mediaId) else { continue }

@@ -138,7 +138,9 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     }
 
     func acceptTerms() async throws { record("acceptTerms"); try voidResult.get() }
-    func blockUser(id: String) async throws { record("block:\(id)"); try voidResult.get() }
+    /// The answer of `blockUser` when set, else `voidResult` (#3: a report going through, its block refused).
+    var blockResult: Result<Void, Error>?
+    func blockUser(id: String) async throws { record("block:\(id)"); try (blockResult ?? voidResult).get() }
     func unblockUser(id: String) async throws { record("unblock:\(id)"); try voidResult.get() }
     /// The reasons of `reportMessage`, in order.
     private(set) var reportReasons: [String?] = []
