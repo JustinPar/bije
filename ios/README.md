@@ -45,10 +45,12 @@ de l'équipe. Sans compte de l'équipe, l'app Mac se signe en local, sans push
 Aucune adresse de serveur n'est intégrée à l'app (#5, spec `docs/superpowers/specs/2026-12-26-app-store-prep-design.md`),
 ni en Debug ni en Release. Sur l'écran d'accueil :
 
-- inscription : le lien d'invitation `https://<serveur>/invite/<code>` donne le serveur et le code (il remplit le
-  champ « Adresse du serveur ») ; un code seul demande l'adresse ;
-- connexion : le champ « Adresse du serveur » est obligatoire (`bije.exemple.fr`, `https://` par défaut, sans `/`
-  final ; `http://` à écrire en entier pour un serveur local).
+- le champ « Adresse du serveur », toujours visible, est la seule source du serveur : coller un lien d'invitation
+  `https://<serveur>/invite/<code>` le remplit avec le serveur du lien, qu'on voit et qu'on peut corriger ; champ vide
+  à l'inscription : serveur du lien ; un code seul ou une connexion sans adresse : erreur avant toute requête ;
+- adresse canonique (`AppConfig.normalizedServerURL`) : `scheme://hôte[:port]` (`https://` par défaut, `http://` à
+  écrire en entier pour un serveur local) ; refusée avec un identifiant (`user@`), un chemin autre que `/`, une
+  requête ou un fragment, donc un lien piégé ne remplit pas le champ.
 
 L'adresse est gardée après une déconnexion (méta `serverURL`, que `Store.wipeAll` épargne) : l'accueil propose la
 dernière utilisée, et une installation existante garde la sienne. Avant la connexion, les liens « Confidentialité »,

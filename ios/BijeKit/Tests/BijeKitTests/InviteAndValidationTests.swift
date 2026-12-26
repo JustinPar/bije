@@ -52,6 +52,10 @@ final class InviteAndValidationTests: XCTestCase {
             ("Rejoins-moi : https://bije.example.org/invite/\(code). Bises", "https://bije.example.org"),
             ("(https://bije.example.org/invite/\(code))", "https://bije.example.org"),
             ("« https://bije.example.org/invite/\(code) »", "https://bije.example.org"),
+            ("Rejoins-moi:https://bije.example.org/invite/\(code)", "https://bije.example.org"),
+            ("Rejoins-moi:bije.example.org/invite/\(code)", "https://bije.example.org"),
+            ("Rejoins-moi : bije.example.org:8443/invite/\(code)", "https://bije.example.org:8443"),
+            ("HTTPS://Bije.Example.ORG/invite/\(code)", "https://bije.example.org"),
         ]
         for (input, server) in cases {
             XCTAssertEqual(InviteCode.serverURL(input)?.absoluteString, server, input.debugDescription)
@@ -67,6 +71,16 @@ final class InviteAndValidationTests: XCTestCase {
         XCTAssertNil(InviteCode.serverURL("/invite/9f86d081884c7d65"), "no host")
         XCTAssertNil(InviteCode.serverURL("ftp://bije.example.org/invite/9f86d081884c7d65"), "other scheme")
         XCTAssertNil(InviteCode.serverURL("https://bije.example.org/invite/9f86d081884c7d6"), "no valid code")
+    }
+
+    /// A crafted link gives no server (the field is then left alone): credentials or a path before `/invite/`.
+    func testCraftedLinkGivesNoServer() {
+        let code = "9f86d081884c7d65"
+        XCTAssertNil(InviteCode.serverURL("https://bije.example.org@evil.example/invite/\(code)"))
+        XCTAssertNil(InviteCode.serverURL("https://a.b@evil.example/invite/\(code)"))
+        XCTAssertNil(InviteCode.serverURL("https://evil.example/https://bije.example.org/x/invite/\(code)"),
+                     "the last scheme starts the link, and its path is refused")
+        XCTAssertNil(InviteCode.serverURL("https://evil.example/bije/invite/\(code)"))
     }
 
     func testDisplayNameAndPasswordRules() {

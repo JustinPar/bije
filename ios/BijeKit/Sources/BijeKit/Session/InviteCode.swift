@@ -16,17 +16,36 @@ public enum InviteCode {
         return run.lowercased()
     }
 
-    /// The server of a full invite link (#5): what precedes the last `/invite/`, from the start of the link (after the
-    /// last space or opening bracket or quote, for a link inside a pasted sentence), normalized like the « Adresse du
-    /// serveur » field (`AppConfig.normalizedServerURL`: `https://` when no scheme, no trailing slash). Nil for a bare
-    /// code, an unusable address, or when the input holds no valid code.
+    /// The server of a full invite link (#5): what precedes the last `/invite/`. Within it, the link starts at the last
+    /// `http://` or `https://` (so « Rejoins-moi:https://x/invite/… » works); without a scheme, the server is the last
+    /// word, after a space or punctuation (`host` or `host:port`). Then `AppConfig.normalizedServerURL`, so a crafted
+    /// link (credentials, a path before `/invite/`) gives no server. Nil for a bare code, an unusable address, or when
+    /// the input holds no valid code.
     public static func serverURL(_ input: String) -> URL? {
         guard parse(input) != nil else { return nil }
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let range = text.range(of: "/invite/", options: [.backwards, .caseInsensitive]) else { return nil }
         let prefix = text[..<range.lowerBound]
-        let start = prefix.lastIndex(where: { $0.isWhitespace || "(«<\"'“‘[".contains($0) })
-            .map { prefix.index(after: $0) } ?? prefix.startIndex
-        return AppConfig.normalizedServerURL(String(prefix[start...]))
+        let schemes = ["https://", "http://"].compactMap {
+            prefix.range(of: $0, options: [.backwards, .caseInsensitive])?.lowerBound
+        }
+        if let start = schemes.max() {
+            return AppConfig.normalizedServerURL(String(prefix[start...]))
+        }
+        return AppConfig.normalizedServerURL(lastWord(of: prefix))
+    }
+
+    /// The trailing `host` or `host:port` of `text` (one trailing `/` ignored): letters, digits, `.`, `-`, `_`, and a
+    /// `:` only before a port.
+    private static func lastWord(of text: Substring) -> String {
+        let text = text.hasSuffix("/") ? text.dropLast() : text
+        let isHostCharacter: (Character) -> Bool = { $0.isLetter || $0.isNumber || ".-_".contains($0) }
+        let tail = String(text.reversed().prefix(while: { isHostCharacter($0) || $0 == ":" }).reversed())
+        let pieces = tail.split(separator: ":", omittingEmptySubsequences: false)
+        guard let last = pieces.last else { return "" }
+        if pieces.count >= 2, !last.isEmpty, last.allSatisfy(\.isASCII), last.allSatisfy(\.isNumber) {
+            return "\(pieces[pieces.count - 2]):\(last)"
+        }
+        return String(last)
     }
 }

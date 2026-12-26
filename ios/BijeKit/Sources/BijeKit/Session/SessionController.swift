@@ -87,21 +87,24 @@ public final class SessionController {
     /// App launch: resume the stored session, if any, without any network round trip.
     public func restore() {
         guard live == nil, tokens.token() != nil, let me = try? store.meta(.meUserId) else { return }
-        // Every session stores its server (`begin`); without one there is nothing to resume.
+        // Every session stores its server (`begin`); without one there is nothing to resume, and the orphan token goes.
         guard let serverURL else {
-            Log.store.fault("a stored session without a server: back to onboarding")
+            Log.store.fault("a stored session without a server: token cleared, back to onboarding")
+            tokens.clear()
             return
         }
         activate(me: me, serverURL: serverURL)
     }
 
-    /// `serverURL` is the « Adresse du serveur » field, nil when empty; it is normalized (`AppConfig`). A full invite
-    /// link carries its own server, which wins over the field; a bare code needs the field (`missingServerURL`).
+    /// `serverURL` is the « Adresse du serveur » field, nil when empty; it is normalized (`AppConfig`, an unusable one
+    /// throws `invalidServerURL`). The field is the only source of the server once filled: the screen fills it from a
+    /// full invite link, and the person sees and may correct the address that receives the name and password (#5).
+    /// An empty field falls back on the link's server; a bare code with an empty field throws `missingServerURL`.
     /// `acceptedTerms`: « J'accepte les conditions d'utilisation » was ticked (#3).
     public func register(serverURL: URL?, invite: String, displayName: String, password: String,
                          deviceName: String?, acceptedTerms: Bool = false) async throws {
         guard let code = InviteCode.parse(invite) else { throw OnboardingError.invalidInvite }
-        let server = try Self.normalized(InviteCode.serverURL(invite) ?? serverURL)
+        let server = try Self.normalized(serverURL ?? InviteCode.serverURL(invite))
         // No hooks: a 401 here is a wrong answer to this form, never a dead session.
         let api = dependencies.makeAPI(server, tokens, APIHooks())
         let session = try await api.register(RegisterRequest(

@@ -7,17 +7,26 @@ public enum AppConfig {
     /// before a server is known.
     public static let showcaseURL = URL(string: "https://justinpar.github.io/bije/")!
 
-    /// Accepts `host`, `host:port`, `https://host/`; returns `scheme://host[:port]` without a trailing
-    /// slash, or nil when unusable (empty, unexpanded `$(...)`, other scheme, no host).
+    /// The canonical server address (#5): accepts `host`, `host:port`, `http(s)://host[:port]` with an optional
+    /// trailing `/`, and returns `scheme://host[:port]` rebuilt from its parts (scheme and host lowercased, no trailing
+    /// slash; `https://` when no scheme is given). Nil when unusable: empty, unexpanded `$(...)`, a scheme other than
+    /// http/https, no host, credentials (`user@`, `user:pass@`), a path other than empty or `/`, a query or a fragment.
+    /// So `https://a.b@evil.example/` and `https://evil.example/https://bije.exemple.fr` are refused, never turned into
+    /// a server that would receive a name and a password. Stored addresses go through it too (already canonical).
     public static func normalizedServerURL(_ raw: String) -> URL? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains("$(") else { return nil }
         if !text.contains("://") { text = "https://" + text }
-        while text.hasSuffix("/") { text.removeLast() }
-        guard let url = URL(string: text),
-              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = url.host, !host.isEmpty else { return nil }
-        return url
+        guard let parts = URLComponents(string: text),
+              let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = parts.host?.lowercased(), !host.isEmpty,
+              parts.user == nil, parts.password == nil,
+              parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/",
+              parts.query == nil, parts.fragment == nil else { return nil }
+        // An IPv6 literal (`[::1]`) keeps its brackets.
+        let hostPart = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        let portPart = parts.port.map { ":\($0)" } ?? ""
+        return URL(string: "\(scheme)://\(hostPart)\(portPart)")
     }
 
     /// The server's privacy policy and help pages (#88), served with its web site; the showcase site's before a server

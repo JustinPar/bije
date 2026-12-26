@@ -2,8 +2,9 @@ import BijeKit
 import SwiftUI
 
 /// Invite link (or code) + name + password; "J'ai déjà un compte" switches to login.
-/// No server is built in (#5): a full invite link gives it (and fills « Adresse du serveur »), a bare code or a login
-/// needs the field, prefilled with the last server used. Before a session, the legal links go to the showcase site.
+/// No server is built in (#5). « Adresse du serveur » is always visible and is the only source of the server: pasting a
+/// full invite link fills it with the link's server, so the person sees (and may correct) the address that receives the
+/// name and password; it starts with the last server used. Before a session, the footer links go to the showcase site.
 struct OnboardingView: View {
     enum Mode { case register, login }
 
@@ -78,8 +79,9 @@ struct OnboardingView: View {
             } header: {
                 Text("Adresse du serveur")
             } footer: {
-                Text(mode == .register && inviteServerURL != nil
-                     ? "Donnée par le lien d'invitation."
+                // Only when the field still holds the link's server: once edited, it is the person's own address.
+                Text(fieldMatchesInviteLink
+                     ? "Remplie d'après ton lien d'invitation."
                      : "L'adresse du serveur Bije de tes proches, par exemple bije.exemple.fr.")
                     .foregroundStyle(Theme.Palette.secondaryText)
             }
@@ -88,8 +90,8 @@ struct OnboardingView: View {
                 Section {
                     Toggle(Blocking.termsCheckbox, isOn: $acceptedTerms)
                         .accessibilityIdentifier("onboarding.terms")
-                    // The terms of the server named by the invite link, else the showcase site's (#5).
-                    Link("Lire les conditions d'utilisation", destination: AppConfig.termsURL(for: inviteServerURL))
+                    // The terms of the server in the field when it is valid, else the showcase site's (#5).
+                    Link("Lire les conditions d'utilisation", destination: AppConfig.termsURL(for: fieldServerURL))
                         .font(.footnote)
                         .linkCursor()
                         .accessibilityIdentifier("onboarding.termsLink")
@@ -154,7 +156,8 @@ struct OnboardingView: View {
         }
         // The last server used (kept after a logout, and by an existing installation).
         .onAppear { if server.isEmpty, let last = session.serverURL { server = last.absoluteString } }
-        // A full invite link names its server: it fills the field (the session takes the link's server anyway).
+        // A full invite link names its server: it replaces the field, which the session then uses. A crafted link
+        // (refused by `AppConfig.normalizedServerURL`) gives no server and leaves the field alone.
         .onChange(of: invite) { _, newValue in
             if let linked = InviteCode.serverURL(newValue) { server = linked.absoluteString }
         }
@@ -162,6 +165,15 @@ struct OnboardingView: View {
 
     /// The server named by a full invite link, nil for a bare code or in login mode.
     private var inviteServerURL: URL? { mode == .register ? InviteCode.serverURL(invite) : nil }
+
+    /// The field's address once canonical, nil when empty or unusable.
+    private var fieldServerURL: URL? { AppConfig.normalizedServerURL(server) }
+
+    /// The field holds exactly the invite link's server.
+    private var fieldMatchesInviteLink: Bool {
+        guard let linked = inviteServerURL else { return false }
+        return fieldServerURL == linked
+    }
 
     private func submit() async {
         error = nil
@@ -172,8 +184,8 @@ struct OnboardingView: View {
         busy = true
         defer { busy = false }
         do {
-            // The session normalizes the address (AppConfig), rejects an unusable one and requires one (nil) unless
-            // the invite link gives it.
+            // The field is the server; the session normalizes it (AppConfig), rejects an unusable one, and falls back
+            // on the invite link's server only when the field is empty (nil).
             let raw = server.trimmingCharacters(in: .whitespacesAndNewlines)
             var url: URL?
             if !raw.isEmpty {

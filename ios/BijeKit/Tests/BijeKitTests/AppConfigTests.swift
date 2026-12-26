@@ -25,6 +25,26 @@ final class AppConfigTests: XCTestCase {
         XCTAssertNil(AppConfig.normalizedServerURL("ftp://example.com"))
     }
 
+    /// The canonical address (#5): `scheme://host[:port]` rebuilt, scheme and host lowercased.
+    func testNormalizationRebuildsACanonicalAddress() {
+        XCTAssertEqual(AppConfig.normalizedServerURL("HTTPS://Bije.Exemple.FR/")?.absoluteString, "https://bije.exemple.fr")
+        XCTAssertEqual(AppConfig.normalizedServerURL("bije.exemple.fr:8443")?.absoluteString, "https://bije.exemple.fr:8443")
+        XCTAssertEqual(AppConfig.normalizedServerURL("https://bije.exemple.fr")?.absoluteString, "https://bije.exemple.fr")
+    }
+
+    /// Credentials, a path, a query or a fragment would hide the real server: refused, never sent a password.
+    func testNormalizationRefusesAddressesThatHideTheServer() {
+        XCTAssertNil(AppConfig.normalizedServerURL("https://a.b@evil.example/"))
+        XCTAssertNil(AppConfig.normalizedServerURL("https://bije.exemple.fr@evil.example"))
+        XCTAssertNil(AppConfig.normalizedServerURL("https://user:pass@bije.exemple.fr"))
+        XCTAssertNil(AppConfig.normalizedServerURL("https://evil.example/https://bije.exemple.fr"))
+        XCTAssertNil(AppConfig.normalizedServerURL("https://bije.exemple.fr/bije"))
+        XCTAssertNil(AppConfig.normalizedServerURL("https://bije.exemple.fr//"))
+        XCTAssertNil(AppConfig.normalizedServerURL("https://bije.exemple.fr/?x=1"))
+        XCTAssertNil(AppConfig.normalizedServerURL("https://bije.exemple.fr#x"))
+        XCTAssertNil(AppConfig.normalizedServerURL("bije exemple fr"))
+    }
+
     func testWebSocketURL() {
         XCTAssertEqual(AppConfig.webSocketURL(for: URL(string: "https://bije.example.org")!).absoluteString,
                        "wss://bije.example.org/ws")
