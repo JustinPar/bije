@@ -24,10 +24,10 @@ Bije est sur invitation et ne sert qu'à un cercle de proches. Deux possibilité
 | 5.1.1(i) : politique de confidentialité accessible dans l'app | Liens « Confidentialité » et « Assistance » dans Réglages | #88 |
 | Fiche App Store | URL de confidentialité et d'assistance | site vitrine `site/` (GitHub Pages, #5) : `site/confidentialite.html` et `site/support.html` ; chaque serveur sert les siennes (`server/legal/`) |
 
-Responsable : Justin Pariente, contact bije@pariente.org. Une fois en production, les deux pages sont servies à :
+La fiche ne renvoie qu'au site vitrine, jamais à un serveur. Une fois le site publié (workflow `pages`) :
 
-- `https://bije.pariente.org/confidentialite.html`
-- `https://bije.pariente.org/support.html`
+- `https://justinpar.github.io/bije/confidentialite.html`
+- `https://justinpar.github.io/bije/support.html`
 
 ## 3. Fiche App Store Connect
 
@@ -39,8 +39,8 @@ Textes prêts à coller : [`fiche.md`](fiche.md).
 | Langue principale | Français |
 | Catégorie | Réseaux sociaux (déjà déclarée dans `Info.plist`) |
 | Prix | Gratuit |
-| URL de confidentialité | `https://bije.pariente.org/confidentialite.html` |
-| URL d'assistance | `https://bije.pariente.org/support.html` |
+| URL de confidentialité | `https://justinpar.github.io/bije/confidentialite.html` |
+| URL d'assistance | `https://justinpar.github.io/bije/support.html` |
 | Copyright | `2026 Justin Pariente` |
 | Version | passer `MARKETING_VERSION` de `0.2.0` à `1.0.0` dans `ios/project.yml` |
 | Chiffrement | déjà déclaré exempté (`ITSAppUsesNonExemptEncryption = false`, HTTPS seulement) |
