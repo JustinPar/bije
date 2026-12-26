@@ -52,6 +52,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import com.riento.bije.kit.coroutines.suspendRunCatching
+import com.riento.bije.kit.presentation.Blocking
+import com.riento.bije.kit.presentation.Terms
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Gavel
 import com.riento.bije.kit.media.ImagePreparer
 import com.riento.bije.kit.model.DeviceDto
 import com.riento.bije.kit.presentation.DateLabels
@@ -92,6 +96,8 @@ fun SettingsScreen(
     onCalendarFeed: () -> Unit = {},
     /** « Mes rappels » (#285): my pending reminders. */
     onReminders: () -> Unit = {},
+    /** « Personnes bloquées » (#3). */
+    onBlockedPeople: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -231,6 +237,15 @@ fun SettingsScreen(
             }
             SectionFooter("Appui long sur un appareil pour le déconnecter.")
 
+            // #3: shown once the server answered (an older one knows no blocks).
+            if (settings.supported) {
+                SectionHeader("Sécurité")
+                NavRow(
+                    Blocking.BLOCKED_PEOPLE, Icons.Filled.Block, value = settings.values.blockedUserIds.size.takeIf { it > 0 }?.toString(),
+                    tag = "settings.blockedPeople", onClick = onBlockedPeople,
+                )
+            }
+
             SectionHeader("Serveur")
             Text(live.serverUrl, Modifier.padding(horizontal = Spacing.l), color = palette.secondaryText)
 
@@ -238,6 +253,9 @@ fun SettingsScreen(
             SectionHeader("Aide")
             NavRow("Confidentialité", Icons.Filled.PrivacyTip, tag = "settings.privacy") {
                 runCatching { uriHandler.openUri(AppConfig.privacyUrl(live.serverUrl)) }
+            }
+            NavRow(Terms.TITLE, Icons.Filled.Gavel, tag = "settings.terms") {
+                runCatching { uriHandler.openUri(AppConfig.termsUrl(live.serverUrl)) }
             }
             NavRow("Assistance", Icons.Filled.SupportAgent, tag = "settings.support") {
                 runCatching { uriHandler.openUri(AppConfig.supportUrl(live.serverUrl)) }

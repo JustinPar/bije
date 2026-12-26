@@ -135,6 +135,12 @@ import com.riento.bije.kit.store.observeMessagePage
 import com.riento.bije.kit.store.observeQuickReactions
 import com.riento.bije.kit.store.observeSavedMedia
 import com.riento.bije.kit.store.observeSettings
+import com.riento.bije.kit.presentation.Blocking
+import com.riento.bije.ui.safety.BlockedComposerBar
+import com.riento.bije.ui.safety.HiddenMessageRow
+import com.riento.bije.ui.safety.ReportSheet
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Flag
 import com.riento.bije.ui.components.Avatar
 import com.riento.bije.ui.components.AvatarKind
 import com.riento.bije.ui.list.OfflineBanner
@@ -247,7 +253,7 @@ fun ConversationScreen(
     val gate = model.gate
     val limit = model.limit
     val page by remember(limit) { live.store.observeMessagePage(conversationId, live.me, limit).map { Page(limit, it) } }.collectAsStateWithLifecycle(null)
-    val rows = page?.rows ?: emptyList()
+    val rawRows = page?.rows ?: emptyList()
     val details by remember { live.store.observeConversationDetails(conversationId, live.me) }.collectAsStateWithLifecycle(null)
     val quick by remember { live.store.observeQuickReactions(conversationId) }.collectAsStateWithLifecycle(QuickReactions.Resolved(QuickReactions.BUILT_IN, QuickReactions.Source.BUILT_IN))
     val typing by live.realtime.typing.collectAsStateWithLifecycle()
@@ -262,6 +268,12 @@ fun ConversationScreen(
     val bijouById = remember(cachedBijoux) { cachedBijoux.associateBy { it.id } }
     // My choice for this conversation, else my general one (off until the server answered).
     val showOthers = settings.values.showOthersStyles(conversationId)
+    // #3: the people I blocked; their reactions are not shown, and in a group their messages fold until tapped.
+    val blocked = remember(settings) { settings.values.blockedUserIds.toSet() }
+    val rows = remember(rawRows, blocked) { rawRows.map { Blocking.row(it, blocked) } }
+    var revealed by remember { mutableStateOf(emptySet<String>()) }
+    // « Signaler » (#3): the message whose sheet is open.
+    var reportRow by remember { mutableStateOf<MessageRow?>(null) }
     // « Déjà enregistrée » on this device: the bubbles' mark, the menu's entry and the left swipe follow it.
     val savedMedia by remember { live.store.observeSavedMedia() }.collectAsStateWithLifecycle(emptySet())
 
@@ -287,6 +299,16 @@ fun ConversationScreen(
                 live.discard(error.clientId)
             }
             commandError = error.message
+        }
+    }
+    // #3: a send refused with `blocked`; never says who blocked whom, unless it was me.
+    LaunchedEffect(conversationId) {
+        live.blockedSends.collect { id ->
+            if (id != conversationId) return@collect
+            val state = details?.let { d ->
+                Blocking.composer(!d.isGroup && !d.isSelf, d.members.firstOrNull { it.member.userId != live.me }?.user, settings.values.blockedUserIds.toSet())
+            }
+            commandError = (state as? Blocking.ComposerState.BlockedByMe)?.let { Blocking.blockedByMeRefusal(it.name) } ?: Blocking.CANNOT_WRITE
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1098,6 +1120,15 @@ fun ConversationScreen(
             ) {
                 add(MenuAction("Terminer le sondage", MenuIcons.closePoll) { run { live.closePoll(message.id) } })
             }
+            // #3: anyone else's message can be reported; its author blocked, when a person.
+            if (Blocking.canReport(row)) add(MenuAction(Blocking.REPORT, Icons.Filled.Flag, destructive = true) { reportRow = row })
+            row.author?.takeIf { Blocking.canBlock(it, live.me) }?.let { author ->
+                if (author.id in blocked) {
+                    add(MenuAction("${Blocking.UNBLOCK} ${author.displayName}", Icons.Filled.Block) { run { live.unblock(author.id) } })
+                } else {
+                    add(MenuAction(Blocking.blockAction(author.displayName), Icons.Filled.Block, destructive = true) { run { live.block(author.id) } })
+                }
+            }
             if (row.isMine) {
                 // Not while a voice take exists: the recording bar and the edit bar share the composer.
                 if (message.kind in setOf("text", "image", "file", "video") && voice.phase == VoiceTakeState.Phase.IDLE) add(MenuAction("Modifier", MenuIcons.edit) {
@@ -1116,6 +1147,10 @@ fun ConversationScreen(
         run { live.toggleReaction(row.message.id, emoji, mine) }
     }
 
+    // #3: a direct conversation with someone I blocked has no composer, only « Débloquer ».
+    val composerState = details?.let { d ->
+        Blocking.composer(isDirect = !d.isGroup && !d.isSelf, other = d.members.firstOrNull { it.member.userId != live.me }?.user, blocked = blocked)
+    } ?: Blocking.ComposerState.Open
     val headerSubtitle = details?.let { d ->
         // « Toi »: nobody else, so no presence.
         if (d.isSelf) null
@@ -1144,7 +1179,7 @@ fun ConversationScreen(
     val botNames = MentionComposer.botNames(details?.members.orEmpty())
     val mentionNicknames = MentionComposer.nicknames(details?.members.orEmpty())
     val mentionMenu = mentionQuery?.let {
-        MentionComposer.menu(it, MentionComposer.candidates(details?.members.orEmpty(), live.me), botNames, mentionNicknames)
+        MentionComposer.menu(it, MentionComposer.candidates(Blocking.people(details?.members.orEmpty(), blocked) { it.id }, live.me), botNames, mentionNicknames)
     }?.takeIf { it.rows.isNotEmpty() || it.folded.isNotEmpty() }
     // The « @ » list wins should both be open (it cannot happen: a query holds no `:` nor `@`).
     // The « / » list (#267) opens on a field that starts with « / » and holds no white space yet: no other list then.
@@ -1288,7 +1323,9 @@ fun ConversationScreen(
                             onCreate = { onCreateBijou(s) }, onDismiss = { run { live.bijoux.dismissSuggestion(s) } },
                         )
                     }
-                    Composer(
+                    if (composerState is Blocking.ComposerState.BlockedByMe) {
+                        BlockedComposerBar(composerState.text) { run { live.unblock(composerState.userId) } }
+                    } else Composer(
                         draft, isEditing = editing != null, enabled = details != null, focusRequest = focusRequest,
                         onTyping = { if (details?.isSelf != true) live.userIsTyping(conversationId) }, onSend = ::send,
                         onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
@@ -1359,6 +1396,8 @@ fun ConversationScreen(
                         if (divider?.rowId == row.id) UnreadSeparator(divider.label)
                         if (row.message.kind == "system") {
                             SystemMessageRow(row.message.body)
+                        } else if (Blocking.hidesMessage(row, isGroup, blocked, revealed)) {
+                            HiddenMessageRow { revealed = revealed + row.id }
                         } else {
                             val clientId = row.message.clientId
                             val photoId = row.message.mediaId
@@ -1485,6 +1524,14 @@ fun ConversationScreen(
                 ReadBySheet(readBy, live.me) { readByRow = null }
             }
         }
+    }
+    reportRow?.let { row ->
+        val author = row.author
+        ReportSheet(
+            authorName = author?.displayName ?: row.authorText,
+            canBlockAuthor = Blocking.canBlock(author, live.me) && author?.id !in blocked,
+            onSubmit = { reason, alsoBlock -> live.report(row.message.id, reason, if (alsoBlock) author?.id else null) },
+        ) { reportRow = null }
     }
     if (micDenied) MicrophoneDeniedDialog { micDenied = false }
     commandError?.let { message ->

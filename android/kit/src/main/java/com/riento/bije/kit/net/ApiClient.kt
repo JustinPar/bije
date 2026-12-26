@@ -66,6 +66,14 @@ interface ApiClient {
     suspend fun updateProfile(body: JsonObject): UserDto
     /** Deletes my account for good (#86); 401 `invalid_credentials` for a wrong password. */
     suspend fun deleteMe(password: String)
+    /** `PUT /users/me/terms` (#3): I accept the terms of use, once for the account. */
+    suspend fun acceptTerms()
+    /** `PUT /users/{id}/block` (#3), idempotent; 400 for me or an account that is not a person's. */
+    suspend fun blockUser(id: String)
+    /** `DELETE /users/{id}/block` (#3), idempotent. */
+    suspend fun unblockUser(id: String)
+    /** `POST /messages/{id}/report` (#3): 400 `bad_request` (system line, mine, reason too long), 403 `not_member`, 404. */
+    suspend fun reportMessage(id: String, reason: String?)
     suspend fun sync(since: Long): SyncResponse
     suspend fun createConversation(body: JsonObject): ConversationWithMembers
     suspend fun updateConversation(id: String, body: JsonObject): ConversationDto

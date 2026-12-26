@@ -320,7 +320,12 @@ data class SummaryResponse(val summary: String, val fromSeq: Long, val toSeq: Lo
 data class ReadResponse(val seq: Long)
 
 @Serializable
-data class ConversationWithMembers(val conversation: ConversationDto, val members: List<MemberDto>)
+data class ConversationWithMembers(
+    val conversation: ConversationDto,
+    val members: List<MemberDto>,
+    /** Creating a group (#3): the people not added because they blocked me; empty otherwise and from an older server. */
+    val skippedMemberIds: List<String> = emptyList(),
+)
 
 @Serializable
 data class Snapshot(
@@ -387,6 +392,13 @@ data class SettingsDto(
      * network only. Off by default, and from a server older than 2026-11-12 (which leaves it out).
      */
     val autoSaveVideos: Boolean = false,
+    /**
+     * I accepted the terms of use (#3); false: the app asks once (`PUT /users/me/terms`). True from a server older than
+     * them, which leaves it out: nothing to accept there.
+     */
+    val termsAccepted: Boolean = true,
+    /** The people I blocked (#3), private to me; empty from an older server. */
+    val blockedUserIds: List<String> = emptyList(),
 ) {
     /** Whether the server knows a choice per conversation: false for one older than 2026-10-20. */
     val supportsConversationChoices: Boolean get() = conversations != null

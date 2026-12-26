@@ -188,6 +188,12 @@ class FakeApiClient : ApiClient {
 
     override suspend fun deleteMe(password: String) { record("deleteMe"); deleteMePasswords += password; deleteMeResult.getOrThrow() }
 
+    override suspend fun acceptTerms() { record("acceptTerms"); voidResult.getOrThrow() }
+    override suspend fun blockUser(id: String) { record("block:$id"); voidResult.getOrThrow() }
+    override suspend fun unblockUser(id: String) { record("unblock:$id"); voidResult.getOrThrow() }
+    val reportReasons = mutableListOf<String?>()
+    override suspend fun reportMessage(id: String, reason: String?) { record("report:$id"); reportReasons += reason; voidResult.getOrThrow() }
+
     override suspend fun sync(since: Long): SyncResponse {
         record("sync:$since")
         val next = synchronized(this) {

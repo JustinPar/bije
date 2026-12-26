@@ -481,6 +481,7 @@ class ContractFixturesTest {
             SettingsDto(
                 showOthersStyles = false, conversations = listOf(ConversationSettingsDto(chosen, true)),
                 autoSavePhotos = true, autoSavePhotosOverrides = listOf(AutoSaveOverride(chosen, false)), autoSaveVideos = videos,
+                termsAccepted = true, blockedUserIds = listOf("9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c"),
             ),
             settings,
         )
@@ -505,6 +506,32 @@ class ContractFixturesTest {
         assertFalse(old.autoSavePhotos)
         assertTrue(old.autoSavePhotosOverrides.isEmpty())
         assertFalse("nor the videos' switch (#358)", old.autoSaveVideos)
+        // Nor the terms of use and blocks (#3): nothing to accept (the route is not there), nobody blocked.
+        assertTrue(old.termsAccepted)
+        assertTrue(old.blockedUserIds.isEmpty())
+    }
+
+    /** #3: a group created without the people who blocked me; an older server leaves the list out. */
+    @Test
+    fun skippedMembers() {
+        assertEquals(emptyList<String>(), decode<ConversationWithMembers>("conversation_with_members").skippedMemberIds)
+        val json = text("conversation_with_members").trim().removeSuffix("}").trimEnd()
+        val withSkipped = BijeJson.decodeFromString<ConversationWithMembers>(json + ""","skipped_member_ids":["u9"]}""")
+        assertEquals(listOf("u9"), withSkipped.skippedMemberIds)
+    }
+
+    /** #3: the sign-up says the terms were accepted; a report's reason, trimmed, or null. */
+    @Test
+    fun reportAndTermsBodies() {
+        fun parse(s: String) = Json.parseToJsonElement(s)
+        assertEquals(
+            parse("""{"invite_code":"C","display_name":"Ana","password":"p","accepted_terms":true}"""),
+            Requests.register("C", "Ana", "p", null, acceptedTerms = true),
+        )
+        assertEquals(parse("""{"invite_code":"C","display_name":"Ana","password":"p"}"""), Requests.register("C", "Ana", "p", null))
+        assertEquals(parse("""{"reason":"Insultes"}"""), Requests.report("  Insultes "))
+        assertEquals("""{"reason":null}""", Requests.report("   ").toString())
+        assertEquals("""{"reason":null}""", Requests.report(null).toString())
     }
 
     /** « Médias, liens et fichiers »: messages as everywhere else, newest first. */

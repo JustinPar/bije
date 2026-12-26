@@ -56,6 +56,7 @@ import com.riento.bije.kit.session.AppConfig
 import com.riento.bije.kit.session.OnboardingError
 import com.riento.bije.kit.session.OnboardingValidation
 import com.riento.bije.kit.session.UserFacingError
+import com.riento.bije.ui.safety.TermsCheckbox
 import com.riento.bije.ui.theme.Bije
 import com.riento.bije.ui.theme.Sizes
 import com.riento.bije.ui.theme.Spacing
@@ -80,6 +81,8 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
     var password by rememberSaveable { mutableStateOf("") }
     var server by rememberSaveable { mutableStateOf(actions.serverUrl) }
     var showServer by rememberSaveable { mutableStateOf(false) }
+    // « J'accepte les conditions d'utilisation » (#3): the sign-up waits for it.
+    var acceptedTerms by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -160,6 +163,7 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                 )
             }
+            if (register) TermsCheckbox(acceptedTerms, { acceptedTerms = it }) { AppConfig.termsUrl(server.trim().ifEmpty { actions.serverUrl }) }
             error?.let {
                 Row(
                     Modifier.fillMaxWidth().testTag("onboarding.error").semantics(mergeDescendants = true) {},
@@ -171,7 +175,7 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
             }
             Button(
                 ::submit, Modifier.fillMaxWidth().heightIn(min = Sizes.minTapTarget).testTag("onboarding.submit"),
-                enabled = !busy,
+                enabled = !busy && (!register || acceptedTerms),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.primary, contentColor = palette.onBrand),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp).padding(end = Spacing.xs), color = palette.onBrand, strokeWidth = 2.dp)

@@ -75,7 +75,8 @@ class SessionController(
         val server = AppConfig.normalizedServerUrl(serverUrl) ?: throw OnboardingError.InvalidServerUrl
         // No hooks: a 401 here is a wrong answer to this form, never a dead session.
         val api = dependencies.makeApi(server, tokens, ApiHooks())
-        val session = api.register(Requests.register(code, displayName.trim(), password, deviceName))
+        // The form only signs up once « J'accepte les conditions d'utilisation » is ticked (#3).
+        val session = api.register(Requests.register(code, displayName.trim(), password, deviceName, acceptedTerms = true))
         begin(session, server)
     }
 

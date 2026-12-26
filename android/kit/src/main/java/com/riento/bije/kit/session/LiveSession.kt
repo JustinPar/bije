@@ -164,7 +164,15 @@ class LiveSession(
 
     val outbox = Outbox(api, store, onProgress = { clientId, progress ->
         _uploads.update { if (progress == null) it - clientId else it + (clientId to progress) }
-    }, onFailed = { item, error -> commandFailed(item, error) })
+    }, onFailed = { item, error -> if (error.code == "blocked") _blockedSends.tryEmit(item.conversationId) else commandFailed(item, error) })
+
+    private val _blockedSends = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /**
+     * A queued message refused with `blocked` (#3), by conversation id: a direct conversation where one of us blocked the
+     * other. The conversation on screen says « Tu ne peux pas écrire dans cette conversation. »; the bubble stays failed.
+     */
+    val blockedSends: SharedFlow<String> = _blockedSends
 
     private val _commands = MutableStateFlow<List<SlashCommand>>(emptyList())
 
@@ -757,13 +765,23 @@ class LiveSession(
         title: String?,
         memberIds: List<String>,
         visibility: String = Visibility.PRIVATE,
-    ): String = background {
+    ): String = createConversationReporting(kind, title, memberIds, visibility).first
+
+    /**
+     * [createConversation], with the people a new group left out because they blocked me (#3, `skipped_member_ids`).
+     */
+    suspend fun createConversationReporting(
+        kind: String,
+        title: String?,
+        memberIds: List<String>,
+        visibility: String = Visibility.PRIVATE,
+    ): Pair<String, List<String>> = background {
         val created = api.createConversation(Requests.createConversation(kind, title, memberIds, visibility.takeIf { kind == "group" }))
         store.saveConversation(created)
         syncNow()
         // A server older than public groups ignores the field: the group exists, but private.
         if (kind == "group" && created.conversation.visibility != visibility) throw FeatureUnavailable.GroupVisibility
-        created.conversation.id
+        created.conversation.id to created.skippedMemberIds
     }
 
     /** `GET /conversations/public` (#15): fetched each time the list opens, never stored. */
@@ -1096,6 +1114,38 @@ class LiveSession(
             throw e
         }
         syncNow()
+    }
+
+    // Terms of use, blocks and reports (#3)
+
+    /** « J'accepte »: `PUT /users/me/terms`, then my stored settings say so (the server's `settings.changed` confirms). */
+    suspend fun acceptTerms(): Unit = background {
+        api.acceptTerms()
+        store.settings()?.let { store.replaceSettings(it.copy(termsAccepted = true)) }
+    }
+
+    /** Blocks [userId]: shown at once (my stored list), undone if the server refuses. */
+    suspend fun block(userId: String) = changeBlock(userId, blocked = true)
+
+    suspend fun unblock(userId: String) = changeBlock(userId, blocked = false)
+
+    private suspend fun changeBlock(userId: String, blocked: Boolean): Unit = background {
+        val previous = store.settings()
+        val current = previous ?: SettingsDto()
+        val others = current.blockedUserIds.filter { it != userId }
+        store.replaceSettings(current.copy(blockedUserIds = if (blocked) others + userId else others))
+        try {
+            if (blocked) api.blockUser(userId) else api.unblockUser(userId)
+        } catch (e: Exception) {
+            runCatching { store.restoreSettings(previous) }
+            throw e
+        }
+    }
+
+    /** « Signaler »: [reason] as typed (trimmed by the request); [blockUserId]: « Bloquer aussi … » ticked. */
+    suspend fun report(messageId: String, reason: String?, blockUserId: String?) {
+        background { api.reportMessage(messageId, reason) }
+        blockUserId?.let { block(it) }
     }
 
     // Settings

@@ -1,6 +1,8 @@
 package com.riento.bije.ui.onboarding
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -40,7 +42,8 @@ class OnboardingScreenTest {
         show(fake)
         compose.onNodeWithTag("onboarding.name").performTextInput("Léa")
         compose.onNodeWithTag("onboarding.password").performTextInput("1234")
-        compose.onNodeWithTag("onboarding.submit").performClick()
+        compose.onNodeWithTag("onboarding.terms").performScrollTo().performClick()
+        compose.onNodeWithTag("onboarding.submit").performScrollTo().performClick()
         compose.onNodeWithText("8 caractères minimum pour le mot de passe.").assertIsDisplayed()
         assertEquals(emptyList<String>(), fake.calls)
     }
@@ -51,9 +54,24 @@ class OnboardingScreenTest {
         show(fake, invite = "9f86d081884c7d65")
         compose.onNodeWithTag("onboarding.name").performTextInput("Léa")
         compose.onNodeWithTag("onboarding.password").performTextInput("12345678")
-        compose.onNodeWithTag("onboarding.submit").performClick()
+        compose.onNodeWithTag("onboarding.terms").performScrollTo().performClick()
+        compose.onNodeWithTag("onboarding.submit").performScrollTo().performClick()
         compose.waitUntil { fake.calls.isNotEmpty() }
         assertEquals(listOf("register:https://bije.pariente.org:9f86d081884c7d65:Léa"), fake.calls)
+    }
+
+    /** #3: no sign-up before « J'accepte les conditions d'utilisation » is ticked; signing in needs none. */
+    @Test
+    fun signUpWaitsForTheTerms() {
+        show(Fake(), invite = "9f86d081884c7d65")
+        compose.onNodeWithTag("onboarding.name").performTextInput("Léa")
+        compose.onNodeWithTag("onboarding.password").performTextInput("12345678")
+        compose.onNodeWithTag("onboarding.submit").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Lire les conditions").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("J'accepte les conditions d'utilisation").performScrollTo().performClick()
+        compose.onNodeWithTag("onboarding.submit").performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("J'ai déjà un compte").performScrollTo().performClick()
+        compose.onNodeWithTag("onboarding.terms").assertDoesNotExist()
     }
 
     /** #88: a discreet link to the privacy page, before any account exists. */

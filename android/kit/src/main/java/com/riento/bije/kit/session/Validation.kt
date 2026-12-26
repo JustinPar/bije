@@ -97,6 +97,7 @@ object UserFacingError {
             "invalid_credentials" -> "Nom ou mot de passe incorrect."
             "rate_limited" -> "Trop de tentatives. Réessaie dans une minute."
             "not_member" -> "Tu ne fais plus partie de cette conversation."
+            "blocked" -> com.riento.bije.kit.presentation.Blocking.CANNOT_WRITE
             "not_admin" -> "Seul un administrateur du groupe peut faire ça."
             "forbidden" -> "Tu n'as pas le droit de faire ça."
             "not_author" -> "Tu ne peux modifier que tes propres messages."
