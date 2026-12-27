@@ -27,8 +27,7 @@ l'app est un client pour n'importe quel serveur Bije, pas l'app d'un serveur.
     d'analyse. L'IA intégrée tourne chez l'exploitant du serveur ; un agent IA connecté par l'utilisateur (MCP) relève
     de son fournisseur. Ce que l'app garde sur l'appareil (cache, jetons) et comment l'effacer. Suppression du compte
     depuis l'app.
-  - `support.html` : contact (issues GitHub, et une adresse générique de contact du projet si Justin en fournit une ;
-    sinon les issues seulement), questions fréquentes (inscription sur invitation, choisir son serveur, supprimer son
+  - `support.html` : contact (l'adresse du projet `bije@pariente.org`, et les issues GitHub), questions fréquentes (inscription sur invitation, choisir son serveur, supprimer son
     compte, signaler et bloquer).
   - `conditions.html` : renvoie aux conditions du serveur, avec le socle commun (zéro tolérance), pour l'utilisateur
     qui n'a pas encore choisi de serveur.

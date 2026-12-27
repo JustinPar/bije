@@ -74,7 +74,7 @@ Moderation: each report is posted at once to the server operator's private moder
 
 Bije's built-in AI runs on the server operator's own machine (self-hosted open-weight model): it sends no message to a third-party AI provider. Separately, a user may choose to connect their own AI assistant (Claude, ChatGPT...) to their account through the Model Context Protocol. This is opt-in, done outside the app (the assistant opens a web page of the server that asks for the user's password and shows what the assistant will be able to read and do), disclosed in the privacy policy, and the assistant then appears in Settings > Connected devices, where it can be disconnected. The app itself never sends data to a third-party AI.
 
-Contact: https://justinpar.github.io/bije/support.html
+Contact: bije@pariente.org
 ```
 
 « Settings > Supprimer mon compte » correspond à #86. Les lignes « Signaler » / « Bloquer » et la modération
