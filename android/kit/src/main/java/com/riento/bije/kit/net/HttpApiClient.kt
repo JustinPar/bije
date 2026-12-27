@@ -131,6 +131,22 @@ class HttpApiClient(
     override suspend fun registerPushToken(fcmToken: String) =
         noContent("POST", "/devices/push-token", Requests.pushToken(fcmToken))
 
+    override suspend fun registerPushKey(fcmToken: String, key: com.riento.bije.kit.push.PushKey?) =
+        noContent("POST", "/devices/push-token", Requests.pushToken(fcmToken, key))
+
+    override suspend fun me() = send("GET", "/users/me", null, com.riento.bije.kit.model.MeDto.serializer())
+
+    override suspend fun serverInfo() =
+        send("GET", "/server/info", null, com.riento.bije.kit.model.ServerInfoDto.serializer(), authenticated = false)
+
+    override suspend fun updateServerInfo(body: JsonObject) =
+        send("PATCH", "/server/info", body, com.riento.bije.kit.model.ServerInfoDto.serializer())
+
+    override suspend fun setServerIcon(mediaId: String) =
+        send("PUT", "/server/icon", Requests.serverIcon(mediaId), com.riento.bije.kit.model.ServerInfoDto.serializer())
+
+    override suspend fun deleteServerIcon() = send("DELETE", "/server/icon", null, com.riento.bije.kit.model.ServerInfoDto.serializer())
+
     override suspend fun devices() = send("GET", "/devices", null, DevicesResponse.serializer()).devices
 
     override suspend fun revokeDevice(id: String) = noContent("DELETE", "/devices/$id")

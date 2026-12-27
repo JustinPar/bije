@@ -131,6 +131,8 @@ class LiveSession(
     clock: () -> Instant = Instant::now,
     /** Whether the phone is on an unmetered network (Wi-Fi) now: received videos save themselves only then (#358). */
     private val isUnmetered: () -> Boolean = { false },
+    /** This account's push relay key (#13), sent with the FCM token; null: none (tests, older setups). */
+    private val pushKey: com.riento.bije.kit.push.PushKey? = null,
 ) {
     private val _failures = MutableSharedFlow<Throwable>(extraBufferCapacity = 8)
 
@@ -226,7 +228,12 @@ class LiveSession(
         syncEngine.onBijouSuggestionsChanged = { io.launch { bijoux.reloadSuggestions() } }
         syncEngine.onIncoming = { messages -> offerAutoSaves(messages) }
         syncEngine.onPublicGroupsChanged = { publicGroupsDue.set(true) }
+        syncEngine.onServerUpdated = { onServerUpdated() }
     }
+
+    /** `server.updated` came (multi-server): the account manager reads `/server/info` again. */
+    @Volatile
+    var onServerUpdated: () -> Unit = {}
 
     /** The conversation on screen; its read position is re-offered on reconnect and foreground. */
     @Volatile
@@ -356,7 +363,7 @@ class LiveSession(
         val source = pushTokens ?: return
         io.launch {
             val token = source.token() ?: return@launch
-            if (token != store.meta(MetaKey.PUSH_TOKEN_POSTED)) registerPushToken(token)
+            if (postedMarker(token) != store.meta(MetaKey.PUSH_TOKEN_POSTED)) registerPushToken(token)
         }
     }
 
@@ -501,14 +508,17 @@ class LiveSession(
     suspend fun registerPushToken(fcmToken: String) {
         if (stopped) return
         try {
-            api.registerPushToken(fcmToken)
-            if (!stopped) store.setMeta(MetaKey.PUSH_TOKEN_POSTED, fcmToken)
+            api.registerPushKey(fcmToken, pushKey)
+            if (!stopped) store.setMeta(MetaKey.PUSH_TOKEN_POSTED, postedMarker(fcmToken))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
             // Posted again at the next start in the foreground, or in the background since it differs from the last one posted.
         }
     }
+
+    /** What was posted: the token, and the key id once there is one, so an app that gains its key posts again. */
+    private fun postedMarker(token: String) = pushKey?.let { "$token|${it.keyId}" } ?: token
 
     /** Outcome of [handleRemoteNotification]. */
     data class PushOutcome(val synced: Boolean, val positions: Map<String, ReadNotifications.Position>)

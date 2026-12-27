@@ -183,6 +183,20 @@ class FakeApiClient : ApiClient {
     @Volatile var logoutGate: CompletableDeferred<Unit>? = null
     override suspend fun logout() { record("logout"); logoutGate?.await(); voidResult.getOrThrow() }
     override suspend fun registerPushToken(fcmToken: String) { record("pushToken:$fcmToken"); voidResult.getOrThrow() }
+    override suspend fun registerPushKey(fcmToken: String, key: com.riento.bije.kit.push.PushKey?) {
+        record(if (key == null) "pushToken:$fcmToken" else "pushToken:$fcmToken:${key.keyId}"); voidResult.getOrThrow()
+    }
+
+    /** `GET /users/me` and `/server/info` (multi-server). */
+    var meResult: Result<com.riento.bije.kit.model.MeDto> = Result.success(com.riento.bije.kit.model.MeDto("me", "Moi"))
+    var serverInfoResult: Result<com.riento.bije.kit.model.ServerInfoDto> =
+        Result.success(com.riento.bije.kit.model.ServerInfoDto("Serveur", "Serveur"))
+    val serverInfoBodies: MutableList<JsonObject> = CopyOnWriteArrayList()
+    override suspend fun me() = meResult.also { record("me") }.getOrThrow()
+    override suspend fun serverInfo() = serverInfoResult.also { record("serverInfo") }.getOrThrow()
+    override suspend fun updateServerInfo(body: JsonObject) = serverInfoResult.also { record("updateServerInfo"); serverInfoBodies += body }.getOrThrow()
+    override suspend fun setServerIcon(mediaId: String) = serverInfoResult.also { record("setServerIcon:$mediaId") }.getOrThrow()
+    override suspend fun deleteServerIcon() = serverInfoResult.also { record("deleteServerIcon") }.getOrThrow()
     override suspend fun devices(): List<DeviceDto> { record("devices"); return devicesResult }
     override suspend fun revokeDevice(id: String) { record("revoke:$id"); voidResult.getOrThrow() }
     override suspend fun users(): List<UserDto> { record("users"); return usersResult }
