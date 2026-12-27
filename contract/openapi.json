@@ -5826,7 +5826,7 @@
           "Server"
         ],
         "summary": "Change the server's name or colour",
-        "description": "For the server's administrator (`server_admin` of `GET /users/me`), in « Mon serveur ». An absent field is unchanged. Emits `server.updated` for everyone.",
+        "description": "For the server's administrator (`server_admin` of `GET /users/me`), in « Mon serveur ». An absent field is unchanged; `null` brings a field back to its default, from the server's variables (`SERVER_NAME`, `SERVER_SHORT_NAME`, `SERVER_COLOR`). Emits `server.updated` for everyone.",
         "operationId": "updateServerInfo",
         "requestBody": {
           "content": {
@@ -6537,6 +6537,57 @@
                 "examples": {
                   "auth_setup": {
                     "$ref": "#/components/examples/auth_setup"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/auth/invite/{code}": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Who invites me?",
+        "description": "Whether an invitation code (the last part of `<server>/invite/<code>`) still signs up, and who made it: « Rejoindre » shows « <inviter_name> t'invite sur ce serveur Bije. », or that the link is no longer valid. Always 200: an unknown, exhausted or expired code answers `valid: false`. While the server has no human account, its setup code is valid, without inviter. Using the code is `POST /auth/register`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).",
+        "operationId": "getInviteInfo",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The invitation code.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invitation's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteInfo"
+                },
+                "examples": {
+                  "invite_info": {
+                    "$ref": "#/components/examples/invite_info"
                   }
                 }
               }
@@ -9057,6 +9108,27 @@
           }
         }
       },
+      "InviteInfo": {
+        "type": "object",
+        "description": "What « Rejoindre » shows before signing up with an invitation link.",
+        "required": [
+          "valid",
+          "inviter_name"
+        ],
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "The code still signs up: known, with uses left, not expired (or the server's setup code while it has no\naccount)."
+          },
+          "inviter_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the account that made the invitation; `null` when not valid, for an invitation of the\noperator (`server invite`, the first invitation, the setup code) or of a deleted account."
+          }
+        }
+      },
       "InviteList": {
         "type": "object",
         "required": [
@@ -11499,14 +11571,14 @@
               "string",
               "null"
             ],
-            "description": "1 to 60 characters (trimmed)."
+            "description": "1 to 60 characters (trimmed), or `null` for the default (`SERVER_NAME`, else `OPERATOR_NAME`, else the host)."
           },
           "short_name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "1 to 12 characters (trimmed)."
+            "description": "1 to 12 characters (trimmed), or `null` for the default (`SERVER_SHORT_NAME`, else the name's first word)."
           },
           "color": {
             "type": [
@@ -11842,6 +11914,10 @@
       "auth_setup": {
         "summary": "A new server with a setup code",
         "externalValue": "fixtures/auth_setup.json"
+      },
+      "invite_info": {
+        "summary": "An invitation from an account",
+        "externalValue": "fixtures/invite_info.json"
       },
       "invite": {
         "summary": "An invitation for ten people",

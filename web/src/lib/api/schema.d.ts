@@ -1734,7 +1734,7 @@ export interface paths {
         head?: never;
         /**
          * Change the server's name or colour
-         * @description For the server's administrator (`server_admin` of `GET /users/me`), in « Mon serveur ». An absent field is unchanged. Emits `server.updated` for everyone.
+         * @description For the server's administrator (`server_admin` of `GET /users/me`), in « Mon serveur ». An absent field is unchanged; `null` brings a field back to its default, from the server's variables (`SERVER_NAME`, `SERVER_SHORT_NAME`, `SERVER_COLOR`). Emits `server.updated` for everyone.
          */
         patch: operations["updateServerInfo"];
         trace?: never;
@@ -1959,6 +1959,26 @@ export interface paths {
          * @description Whether the server still waits for its first account, and whether a setup code (`SETUP_CODE`) is set: the site's sign-in screen then offers to create the first account with that code (`POST /auth/register` with it as `invite_code`), or else points to the first invitation written in the server's logs. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).
          */
         get: operations["getAuthSetup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/invite/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who invites me?
+         * @description Whether an invitation code (the last part of `<server>/invite/<code>`) still signs up, and who made it: « Rejoindre » shows « <inviter_name> t'invite sur ce serveur Bije. », or that the link is no longer valid. Always 200: an unknown, exhausted or expired code answers `valid: false`. While the server has no human account, its setup code is valid, without inviter. Using the code is `POST /auth/register`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).
+         */
+        get: operations["getInviteInfo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2729,6 +2749,19 @@ export interface components {
             expires_at: string;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @description What « Rejoindre » shows before signing up with an invitation link. */
+        InviteInfo: {
+            /**
+             * @description The code still signs up: known, with uses left, not expired (or the server's setup code while it has no
+             *     account).
+             */
+            valid: boolean;
+            /**
+             * @description The display name of the account that made the invitation; `null` when not valid, for an invitation of the
+             *     operator (`server invite`, the first invitation, the setup code) or of a deleted account.
+             */
+            inviter_name: string | null;
         };
         InviteList: {
             /** @description My active invitations, the most recent first. */
@@ -3523,9 +3556,9 @@ export interface components {
         };
         /** @description Every field is optional: absent leaves it as it is. */
         UpdateServerInfoReq: {
-            /** @description 1 to 60 characters (trimmed). */
+            /** @description 1 to 60 characters (trimmed), or `null` for the default (`SERVER_NAME`, else `OPERATOR_NAME`, else the host). */
             name?: string | null;
-            /** @description 1 to 12 characters (trimmed). */
+            /** @description 1 to 12 characters (trimmed), or `null` for the default (`SERVER_SHORT_NAME`, else the name's first word). */
             short_name?: string | null;
             /** @description One of the palette's 8 colours, or `null` for none (the server's `SERVER_COLOR`, if set). */
             color?: string | null;
@@ -8558,6 +8591,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthSetupResp"];
+                };
+            };
+            /** @description `rate_limited`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getInviteInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The invitation code. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteInfo"];
                 };
             };
             /** @description `rate_limited`. */

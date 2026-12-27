@@ -39,7 +39,8 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(auth_routes::login))
         .routes(routes!(auth_routes::web_register))
         .routes(routes!(auth_routes::web_login))
-        .routes(routes!(auth_routes::setup));
+        .routes(routes!(auth_routes::setup))
+        .routes(routes!(auth_routes::invite_info));
     if mcp_enabled {
         // The consent page checks a password, the registration writes a row: same budget as the sign-in.
         limited = limited

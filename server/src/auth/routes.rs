@@ -207,6 +207,63 @@ pub async fn setup(State(state): State<AppState>) -> AppResult<Json<AuthSetupRes
     }))
 }
 
+/// What « Rejoindre » shows before signing up with an invitation link.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct InviteInfo {
+    /// The code still signs up: known, with uses left, not expired (or the server's setup code while it has no
+    /// account).
+    pub valid: bool,
+    /// The display name of the account that made the invitation; `null` when not valid, for an invitation of the
+    /// operator (`server invite`, the first invitation, the setup code) or of a deleted account.
+    #[schema(required = true)]
+    pub inviter_name: Option<String>,
+}
+
+/// An invitation code is 16 hex characters, a setup code a few dozen: anything longer is not looked up.
+const INVITE_CODE_MAX_CHARS: usize = 128;
+
+#[utoipa::path(
+    get,
+    path = "/auth/invite/{code}",
+    operation_id = "getInviteInfo",
+    tag = "Auth",
+    summary = r#"Who invites me?"#,
+    description = r#"Whether an invitation code (the last part of `<server>/invite/<code>`) still signs up, and who made it: « Rejoindre » shows « <inviter_name> t'invite sur ce serveur Bije. », or that the link is no longer valid. Always 200: an unknown, exhausted or expired code answers `valid: false`. While the server has no human account, its setup code is valid, without inviter. Using the code is `POST /auth/register`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    params(
+        ("code", description = r#"The invitation code."#),
+    ),
+    responses(
+        (status = 200, description = r#"The invitation's state."#, body = crate::auth::routes::InviteInfo),
+        (status = 429, description = r#"`rate_limited`."#, body = crate::error::ErrorBody),
+    ),
+    security(()),
+)]
+pub async fn invite_info(State(state): State<AppState>, Path(code): Path<String>) -> AppResult<Json<InviteInfo>> {
+    let invalid = Json(InviteInfo { valid: false, inviter_name: None });
+    if code.is_empty() || code.chars().count() > INVITE_CODE_MAX_CHARS {
+        return Ok(invalid);
+    }
+    let invite: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT u.display_name FROM invites i
+         LEFT JOIN users u ON u.id = i.created_by AND u.kind = 'human' AND u.deleted_at IS NULL
+         WHERE i.code = $1 AND i.uses_left > 0 AND i.expires_at > now()",
+    )
+    .bind(&code)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some((inviter_name,)) = invite {
+        return Ok(Json(InviteInfo { valid: true, inviter_name }));
+    }
+    // Same rule as `register`: the setup code, trimmed and in lowercase, while there is no human account.
+    let setup_code = state.config.setup_code.as_ref().is_some_and(|setup| {
+        crate::auth::secret_matches(&code.trim().to_lowercase(), &setup.expose().trim().to_lowercase())
+    });
+    if setup_code && !crate::auth::has_human_account(&state.db).await? {
+        return Ok(Json(InviteInfo { valid: true, inviter_name: None }));
+    }
+    Ok(invalid)
+}
+
 #[utoipa::path(
     post,
     path = "/auth/login",

@@ -12,6 +12,7 @@ pub const EXAMPLES: &[(&str, u16, &str, &str)] = &[
     ("webLogin", 200, "web_session.json", "A browser's session"),
     ("getWebSession", 200, "web_session.json", "A browser's session"),
     ("getAuthSetup", 200, "auth_setup.json", "A new server with a setup code"),
+    ("getInviteInfo", 200, "invite_info.json", "An invitation from an account"),
     ("createInvite", 201, "invite.json", "An invitation for ten people"),
     ("listInvites", 200, "invite_list.json", "Two invitations"),
     ("getWebPushKey", 200, "web_push_key.json", "The VAPID key"),

@@ -372,6 +372,8 @@ async fn auth_setup_and_invites_match_the_contract() {
     assert_matches_fixture("invite", &json_of(invite, 201).await);
     app.auth_post(&lea, "/invites").json(&json!({})).send().await.unwrap();
     assert_matches_fixture("invite_list", &json_of(app.auth_get(&lea, "/invites").send().await.unwrap(), 200).await);
+    let code = json_of(app.auth_post(&lea, "/invites").json(&json!({})).send().await.unwrap(), 201).await["code"].as_str().unwrap().to_string();
+    assert_matches_fixture("invite_info", &json_of(app.get(&format!("/auth/invite/{code}")).send().await.unwrap(), 200).await);
 }
 
 #[tokio::test]
