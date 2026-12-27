@@ -228,8 +228,8 @@ final class MultiAccountRulesTests: XCTestCase {
         try store.save(list)
         XCTAssertEqual(store.load(), list)
         XCTAssertEqual(AccountsStore.databaseURL(for: Account.mainId, supportDirectory: directory).lastPathComponent, "bije.sqlite")
-        XCTAssertEqual(AccountsStore.databaseURL(for: Account.mainId, supportDirectory: directory).deletingLastPathComponent(),
-                       directory, "the main account's database stays where it was")
+        XCTAssertEqual(AccountsStore.databaseURL(for: Account.mainId, supportDirectory: directory).deletingLastPathComponent().path,
+                       directory.path, "the main account's database stays where it was")
         XCTAssertTrue(AccountsStore.databaseURL(for: "x", supportDirectory: directory).path.contains("/Accounts/x/"))
     }
 
