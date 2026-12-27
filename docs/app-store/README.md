@@ -100,7 +100,7 @@ simulateur, par défaut le « Pro Max » le plus récent), ou `gh workflow run i
   4. `04-vocal` : des messages vocaux transcrits et résumés ;
   5. `05-bijoux` : les Bijoux à venir ;
   6. `06-stats` : « Mes stats » (Réglages).
-- `appstore-screenshots-mac` : l'app Mac de Debug lancée une fois par écran, fenêtre de 1440 × 900 points
+- `appstore-screenshots-mac` : l'app Mac de Debug lancée une fois par écran, fenêtre de 1056 × 660 points (l'écran de la machine GitHub est petit), rendue à 2,727× = 2880 × 1800
   dessinée à 2× (`-BijeUITestSnapshot`), donc 2880 × 1800 : `01-famille`, `02-vocal`, `03-bijou` (« Les 30 ans
   de Rob » à côté de la liste des Bijoux), `04-bijoux-discussion` (les cartes de Bijou dans « Famille »).
 
