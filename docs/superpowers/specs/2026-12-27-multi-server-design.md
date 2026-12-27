@@ -158,3 +158,23 @@ conversations, les filtres, les Bijoux, les comptes et les notifications.
   notification, pastille (ordre image, logo, lettre ; couleur dérivée ; anti-doublon), migration du compte unique.
 - Tests d'interface : ajouter un serveur par un lien, filtrer, ouvrir une notification d'un second compte, se
   déconnecter d'un des deux comptes.
+
+## Écarts et précisions (relecture)
+
+- **Web** : pas de multi-compte (le site est servi par son serveur), mais « Mon serveur » pour l'administrateur, le nom
+  et le logo du serveur dans l'en-tête, le titre de l'onglet et les pages de connexion, relus à `server.updated`.
+- **Un seul compte par serveur** : ajouter un second compte sur un serveur déjà présent est refusé (« Tu as déjà un
+  compte sur … »).
+- **Adresse canonique** : schéma et hôte en minuscules, sans « / » final ni chemin, port par défaut retiré
+  (`contract/cases/server_color.json`). Serveur ancien sans `/server/info` : nom = hôte, nom court = première étiquette
+  de l'hôte.
+- **Anti-doublon** : mes couleurs choisies d'abord, puis par ordre d'ajout (`contract/cases/server_badges.json`).
+  Couleurs nommées pour les lecteurs d'écran : Bleu, Vert, Orange, Violet, Rose, Turquoise, Moutarde, Ardoise. « Mon
+  serveur » propose aussi « Aucune ».
+- **« Rejoindre »** : `GET /auth/invite/{code}` donne le prénom de la personne qui invite.
+- **« Notifications de ce serveur »** : coupées, l'app retire son jeton de notification sur ce serveur.
+- **Réglages** : ce qui est enregistré sur un serveur reste dans les réglages de ce compte ; ce qui ne vit que sur
+  l'appareil est dans une section commune « L'app ».
+- **Aucun compte n'est effacé sur une erreur passagère** (trousseau, Keystore, base) ; la migration du compte unique est
+  idempotente et réessayée si elle n'a pas pu se faire.
+

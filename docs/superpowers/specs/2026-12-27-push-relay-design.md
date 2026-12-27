@@ -1,6 +1,6 @@
 # Relais des notifications pour tous les serveurs
 
-Date : 2026-12-27. Statut : proposé. Issue #13. Livré avec le multi-serveur (#4), dans la même release.
+Date : 2026-12-27. Statut : livré (écarts en fin de document). Issue #13. Livré avec le multi-serveur (#4), dans la même release.
 
 ## Objectif
 
@@ -89,3 +89,22 @@ dans la politique de confidentialité du site vitrine et des serveurs.
   Android.
 - Serveur : choix relais, direct ou rien selon l'appareil et la configuration ; enregistrement au démarrage ; défi.
 - Apps : déchiffrement et affichage, repli si échec, compte trouvé par `key_id`, pastille additionnée.
+
+## Écarts avec ce qui est fait
+
+- Route d'enregistrement du jeton : `POST /devices/push-token`, qui reçoit aussi `apns_sandbox` (le relais doit savoir si un
+  jeton APNs vient d'une build de développement) et `computes_badge` (#4).
+- Chiffrement côté apps : pas de bibliothèque externe. iOS implémente `crypto_box_seal_open` dans BijeKit (HSalsa20,
+  XSalsa20, Poly1305, BLAKE2b ; X25519 de CryptoKit), pour éviter un paquet peu maintenu et un binaire dans l'extension ;
+  Android utilise Bouncy Castle (pur JVM, testable en tests unitaires). Les deux ouvrent les vecteurs partagés.
+- Le jeton de serveur délivré par le relais est gardé dans la base du serveur (`push_relay`, migration
+  `0046_push_relay.sql`) et renouvelé s'il est refusé ; nouvel essai pas plus d'une fois par minute après un échec.
+- `PUSH_RELAY_URL` n'a pas encore d'adresse par défaut (`DEFAULT_PUSH_RELAY_URL = None`) : à renseigner quand le domaine
+  du relais sera choisi. D'ici là, aucun serveur n'utilise le relais.
+- Si le relais échoue (autre chose qu'un jeton d'appareil invalide) et que le serveur a ses propres clés, il envoie en
+  direct, en clair.
+- Les apps déduisent le compte du `key_id` et ignorent un contenu dont le `server` ne correspond pas à ce compte ; une
+  clé inconnue n'affiche rien.
+- Relais : défi d'enregistrement restreint (port 443, adresses publiques seulement, erreur générique), limites par
+  hôte, par adresse IP et par jeton d'appareil.
+
