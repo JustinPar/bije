@@ -167,3 +167,23 @@ async fn the_reports_name_who_invited_the_author() {
     assert!(lines[0].contains("Léa signale Max (invité par Léa) dans"), "{listed}");
     assert!(lines[1].contains("Léa signale Tom dans"), "{listed}");
 }
+
+#[tokio::test]
+async fn an_invitation_asked_while_the_account_is_being_deleted_is_refused() {
+    let app = TestApp::spawn().await;
+    let lea = app.register("Léa").await;
+    // A deletion in progress: it holds the account's row, as `delete_account` does, and commits after the request.
+    let mut deletion = app.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE").bind(lea.user_id).execute(&mut *deletion).await.unwrap();
+    let request = {
+        let req = app.auth_post(&lea, "/invites").json(&json!({}));
+        tokio::spawn(async move { req.send().await.unwrap() })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1").bind(lea.user_id).execute(&mut *deletion).await.unwrap();
+    deletion.commit().await.unwrap();
+
+    assert_error(request.await.unwrap(), 401, "invalid_credentials").await;
+    let invites: i64 = sqlx::query_scalar("SELECT count(*) FROM invites WHERE created_by = $1").bind(lea.user_id).fetch_one(&app.db).await.unwrap();
+    assert_eq!(invites, 0);
+}

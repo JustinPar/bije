@@ -48,11 +48,14 @@ Affiche le lien `PUBLIC_URL/invite/<code>`.
 
 Tant qu'aucun compte n'existe (un serveur neuf), le serveur écrit au démarrage une première invitation dans ses logs
 (`no account yet: open this first invitation…`, 1 inscription, 7 jours), la même à chaque redémarrage tant qu'elle n'a
-pas servi.
+pas servi. Pas avec un `SETUP_CODE` réglé : le code fait le premier compte.
 
-Le code d'installation `SETUP_CODE` (au moins 12 caractères, sinon ignoré avec un `warn` au démarrage) vaut une
-invitation tant qu'aucun compte humain n'existe : `POST /auth/register` (et `/auth/web/register`) l'accepte comme
-`invite_code`, puis plus jamais. `GET /auth/setup` dit au site si le serveur est neuf et si un code est réglé. Spec :
+Le code d'installation `SETUP_CODE` vaut une invitation tant qu'aucun compte humain n'existe : `POST /auth/register`
+(et `/auth/web/register`) l'accepte comme `invite_code`, puis plus jamais. Format : 16 caractères hexadécimaux en
+minuscules (par exemple `3f9a0c7e12b45d86`, `openssl rand -hex 8`), celui des invitations, le seul que les apps
+acceptent (`InviteCode.parse`) ; un autre code ne marche que depuis le navigateur, avec un `warn` au démarrage. Plus
+court que 12 caractères, il est ignoré (`warn`). Il est comparé sans les espaces autour et en minuscules. Avec un code
+réglé, le serveur n'écrit pas de première invitation dans ses logs. `GET /auth/setup` dit au site si le serveur est neuf et si un code est réglé. Spec :
 `docs/superpowers/specs/2026-12-27-one-click-server-design.md`.
 
 Chaque compte invite aussi depuis l'app (`POST /invites`, `GET /invites`, `DELETE /invites/{code}` : 1 à 20

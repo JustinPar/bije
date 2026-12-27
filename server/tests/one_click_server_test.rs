@@ -7,7 +7,7 @@ use common::{assert_error, Session, TestApp};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-const SETUP_CODE: &str = "setup-code-0123456789";
+const SETUP_CODE: &str = "0123456789abcdef";
 const SYSTEM_ID: &str = "00000000-0000-4000-8000-000000000100";
 
 async fn spawn_with_setup_code() -> TestApp {
@@ -34,8 +34,8 @@ async fn the_setup_code_signs_up_the_first_account_only() {
     assert_eq!(setup_state(&app).await, json!({ "needs_first_account": true, "setup_code": true }));
 
     assert_error(register_raw(&app, "/auth/register", "setup-code-wrong-one", "Alice").await, 400, "invalid_invite").await;
-    let resp = register_raw(&app, "/auth/register", &format!(" {SETUP_CODE} "), "Alice").await;
-    assert_eq!(resp.status(), 201, "the setup code works (trimmed) while nobody has an account");
+    let resp = register_raw(&app, "/auth/register", &format!(" {} ", SETUP_CODE.to_uppercase()), "Alice").await;
+    assert_eq!(resp.status(), 201, "the setup code works (trimmed, any case) while nobody has an account");
     let body: Value = resp.json().await.unwrap();
     let alice: Uuid = body["user"]["id"].as_str().unwrap().parse().unwrap();
     let invited_by: Option<Uuid> = sqlx::query_scalar("SELECT invited_by FROM users WHERE id = $1").bind(alice).fetch_one(&app.db).await.unwrap();
@@ -52,6 +52,12 @@ async fn the_web_sign_up_accepts_the_setup_code() {
     let resp = register_raw(&app, "/auth/web/register", SETUP_CODE, "Alice").await;
     assert_eq!(resp.status(), 201);
     assert!(resp.headers().get("set-cookie").is_some());
+}
+
+#[tokio::test]
+async fn the_setup_code_set_in_uppercase_matches_the_lowercase_one_of_the_apps() {
+    let app = TestApp::spawn_with(|c| c.setup_code = Some(Secret::new(SETUP_CODE.to_uppercase()))).await;
+    assert_eq!(register_raw(&app, "/auth/register", SETUP_CODE, "Alice").await.status(), 201);
 }
 
 #[tokio::test]
@@ -134,21 +140,53 @@ async fn the_first_account_gets_the_moderation_group() {
 }
 
 #[tokio::test]
-async fn a_chosen_moderation_group_is_kept() {
+async fn an_orphaned_moderation_group_is_replaced() {
     let app = spawn_with_auto_moderation().await;
-    // A server whose accounts were all deleted, with another moderation group chosen meanwhile.
+    // A server whose accounts were all deleted, with another moderation group chosen meanwhile: nobody is left in it.
     let old = app.register("Ancien").await;
-    let chosen = app.create_group(&old, "Les modos", &[]).await;
+    let orphan = app.create_group(&old, "Les modos", &[]).await;
     let count = || async {
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM conversations WHERE title = 'Modération'").fetch_one(&app.db).await.unwrap()
     };
     assert_eq!(count().await, 1, "the first account got one");
     bijsender::moderation::moderation_group_command(&app.db, Some("Les modos")).await.unwrap();
+    assert!(bijsender::moderation::has_moderator(&app.db, orphan).await.unwrap());
     bijsender::auth::routes::delete_account(&app.state, old.user_id).await.unwrap();
+    assert!(!bijsender::moderation::has_moderator(&app.db, orphan).await.unwrap(), "its last member is gone");
 
-    session_of(register_raw(&app, "/auth/register", SETUP_CODE, "Alice").await).await;
+    let alice = session_of(register_raw(&app, "/auth/register", SETUP_CODE, "Alice").await).await;
+    let group = bijsender::moderation::moderation_group(&app.db).await.unwrap().expect("a moderation group is chosen");
+    assert_ne!(group, orphan);
+    assert_eq!(count().await, 2, "a new one");
+    assert!(bijsender::moderation::has_moderator(&app.db, group).await.unwrap());
+    let owner: Uuid = sqlx::query_scalar("SELECT owner_user_id FROM conversations WHERE id = $1").bind(group).fetch_one(&app.db).await.unwrap();
+    assert_eq!(owner, alice.user_id);
+}
+
+#[tokio::test]
+async fn a_moderation_group_that_no_longer_exists_is_replaced() {
+    let app = spawn_with_auto_moderation().await;
+    sqlx::query("INSERT INTO server_settings (key, value) VALUES ('moderation_group', $1)")
+        .bind(Uuid::new_v4().to_string())
+        .execute(&app.db)
+        .await
+        .unwrap();
+    let alice = session_of(register_raw(&app, "/auth/register", SETUP_CODE, "Alice").await).await;
+    let group = bijsender::moderation::moderation_group(&app.db).await.unwrap().expect("a moderation group is chosen");
+    let members: Vec<Uuid> =
+        sqlx::query_scalar("SELECT user_id FROM members WHERE conversation_id = $1").bind(group).fetch_all(&app.db).await.unwrap();
+    assert_eq!(members, vec![alice.user_id]);
+}
+
+#[tokio::test]
+async fn a_moderation_group_with_a_moderator_is_kept() {
+    let app = spawn_with_auto_moderation().await;
+    let alice = session_of(register_raw(&app, "/auth/register", SETUP_CODE, "Alice").await).await;
+    let chosen = app.create_group(&alice, "Les modos", &[]).await;
+    bijsender::moderation::moderation_group_command(&app.db, Some("Les modos")).await.unwrap();
+    // Called again (a second first account cannot happen, but the choice is what counts).
+    assert_eq!(bijsender::moderation::ensure_moderation_group(&app.state, alice.user_id).await.unwrap(), None);
     assert_eq!(bijsender::moderation::moderation_group(&app.db).await.unwrap(), Some(chosen));
-    assert_eq!(count().await, 1, "no second one");
 }
 
 #[tokio::test]

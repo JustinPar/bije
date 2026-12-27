@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 
 use crate::{
     auth::extractor::AuthUser,
-    error::{AppError, AppResult},
+    error::{AppError, AppResult, ErrorCode},
     state::AppState,
 };
 
@@ -88,8 +88,15 @@ pub async fn create(State(state): State<AppState>, auth: AuthUser, Json(req): Js
     let uses = bounded(req.uses, DEFAULT_USES, MAX_USES, "uses")?;
     let days = bounded(req.days, DEFAULT_DAYS, MAX_DAYS, "days")?;
     let mut tx = state.db.begin().await?;
-    // My row locked: two requests at once cannot both pass the limit.
-    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE").bind(auth.user_id).execute(&mut *tx).await?;
+    // My row locked: two requests at once cannot both pass the limit, and an account being deleted (`delete_account`
+    // locks it too) gets no invitation once its deletion is committed.
+    let alive: Option<i32> = sqlx::query_scalar("SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
+        .bind(auth.user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if alive.is_none() {
+        return Err(AppError::new(ErrorCode::InvalidCredentials, "account deleted"));
+    }
     let active: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM invites WHERE created_by = $1 AND {ACTIVE}"))
         .bind(auth.user_id)
         .fetch_one(&mut *tx)

@@ -26,11 +26,11 @@ Dans un projet Railway :
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (référence à la base du projet) |
    | `OPERATOR_NAME` | qui exploite le serveur (personne ou association), sans guillemets dans Railway |
    | `OPERATOR_CONTACT` | une adresse e-mail ou `https://…` pour vous joindre |
-   | `SETUP_CODE` | le code d'installation : une suite aléatoire d'au moins 12 caractères (section suivante) |
+   | `SETUP_CODE` | le code d'installation : 16 caractères hexadécimaux aléatoires (`0-9`, `a-f`), par exemple `openssl rand -hex 8` (section suivante) |
 
-   Seule `DATABASE_URL` est obligatoire pour démarrer. Les deux autres remplissent les pages Confidentialité,
+   Seule `DATABASE_URL` est obligatoire pour démarrer. `OPERATOR_NAME` et `OPERATOR_CONTACT` remplissent les pages Confidentialité,
    Assistance et Conditions d'utilisation que le serveur sert et que les apps ouvrent : sans elles, ces pages disent
-   « l'exploitant de ce serveur », sans contact. L'adresse publique (`PUBLIC_URL`) est déduite du domaine Railway ; la donner seulement
+   « l'exploitant de ce serveur », sans contact. `SETUP_CODE` sert au premier compte (section suivante). L'adresse publique (`PUBLIC_URL`) est déduite du domaine Railway ; la donner seulement
    pour un domaine à soi.
 4. **Un volume** (clic droit sur le serveur › « Attach Volume ») monté sur **`/data`**. Les photos, vidéos, vocaux et
    fichiers y sont gardés, ainsi que la clé Web Push. Sans volume, tout disparaît au déploiement suivant.
@@ -44,18 +44,21 @@ Un serveur neuf n'a aucun compte, et on ne crée un compte qu'avec une invitatio
 
 - **Le code d'installation** (`SETUP_CODE`, le modèle Railway le génère) : ouvrir l'adresse du serveur dans un
   navigateur. Le site voit que le serveur est neuf et propose « Ce serveur est neuf : crée le premier compte » : y
-  coller le code (onglet « Variables » du serveur), choisir un nom et un mot de passe. Le code vaut une invitation tant
-  qu'aucun compte n'existe ; ensuite il ne vaut plus rien. Plus court que 12 caractères, il est ignoré (avertissement
-  dans les logs au démarrage).
-- **Sans code d'installation**, le serveur écrit au démarrage, dans ses logs (onglet « Deployments » › « View Logs ») :
+  coller le code (onglet « Variables » du serveur), choisir un nom et un mot de passe. Le code ne sert que tant
+  qu'aucun compte n'existe ; ensuite il ne vaut plus rien. Une fois le compte créé, vider `SETUP_CODE` (ou supprimer
+  la variable) : il n'a plus d'usage. Les apps n'acceptent qu'un code de 16 caractères hexadécimaux (le format de
+  leurs invitations) : un autre code ne marche que dans le navigateur, et le serveur le signale dans ses logs au
+  démarrage. Plus court que 12 caractères, il est ignoré (avertissement dans les logs). La casse et les espaces autour
+  ne comptent pas.
+- **Sans code d'installation** (et seulement sans : avec un code, rien n'est écrit), le serveur écrit au démarrage, dans ses logs (onglet « Deployments » › « View Logs ») :
 
       no account yet: open this first invitation to create one (1 use, 7 days)  link=https://….up.railway.app/invite/…
 
   Ouvrir ce lien (ou le coller dans l'app, après avoir choisi ce serveur) et créer son compte. Le même lien revient à
   chaque redémarrage tant qu'il n'a pas servi ; il disparaît des logs dès qu'un compte existe.
 
-Le premier compte se crée plus facilement depuis un navigateur, mais l'app accepte aussi le code d'installation, collé
-avec l'adresse du serveur.
+Le premier compte se crée plus facilement depuis un navigateur, mais l'app accepte aussi le code d'installation (s'il
+fait 16 caractères hexadécimaux), collé avec l'adresse du serveur.
 
 ## Le groupe de modération
 
@@ -165,8 +168,9 @@ depuis un projet qui marche.
    - `OPERATOR_NAME` et `OPERATOR_CONTACT` : sans valeur, marquées obligatoires, avec une description (« Ton nom ou
      celui de ton association », « Une adresse e-mail ou un site pour te joindre ») : ce sont les deux champs que
      remplit la personne qui déploie ;
-   - `SETUP_CODE` : `${{secret(16)}}` (une valeur aléatoire générée à chaque déploiement ; vérifier la syntaxe des
-     fonctions de modèle dans la documentation Railway, « Template Variable Functions ») ;
+   - `SETUP_CODE` : `${{secret(16, "0123456789abcdef")}}` (16 caractères hexadécimaux aléatoires, générés à chaque
+     déploiement : le seul format que les apps acceptent ; syntaxe vérifiée le 2026-12-27 dans la documentation
+     Railway, « Template Variable Functions » : `secret(length?, alphabet?)`, à revérifier avant de publier) ;
    - le volume monté sur `/data` ;
    - un domaine généré ;
    - retirer toute autre variable propre au projet d'origine (clés, `TS_AUTHKEY`, `AI_*`…).

@@ -127,9 +127,10 @@ pub async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq
     .bind(&req.invite_code)
     .fetch_optional(&mut *tx)
     .await?;
-    // The setup code (`SETUP_CODE`) is an invitation only while the server has no human account.
+    // The setup code (`SETUP_CODE`) is an invitation only while the server has no human account. Trimmed and in
+    // lowercase on both sides: the apps send the code in lowercase.
     let setup_code = || {
-        state.config.setup_code.as_ref().is_some_and(|code| crate::auth::secret_matches(req.invite_code.trim(), code.expose()))
+        state.config.setup_code.as_ref().is_some_and(|code| crate::auth::secret_matches(&req.invite_code.trim().to_lowercase(), &code.expose().trim().to_lowercase()))
     };
     let invited_by = match invite {
         Some((created_by,)) => created_by,
@@ -715,6 +716,10 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
 /// Deletes the account as `DELETE /users/me` does, without its password check: also `server remove-user` (#3).
 pub async fn delete_account(state: &AppState, user_id: Uuid) -> AppResult<()> {
     let mut tx = crate::events::begin(&state.db).await?;
+    // Its row locked first, as `POST /invites` does: an invitation made meanwhile is either deleted below, or refused
+    // once this deletion is committed.
+    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE").bind(user_id).execute(&mut *tx).await?;
+    let moderation = crate::moderation::moderation_group(&mut *tx).await?;
     let groups: Vec<Uuid> = sqlx::query_scalar(
         "SELECT m.conversation_id FROM members m JOIN conversations c ON c.id = m.conversation_id
          WHERE m.user_id = $1 AND c.kind = 'group'",
@@ -772,6 +777,17 @@ pub async fn delete_account(state: &AppState, user_id: Uuid) -> AppResult<()> {
     crate::events::emit(&mut tx, None, crate::events::EventType::UserUpdated, &serde_json::json!({ "user": user })).await?;
     tx.commit().await?;
 
+    if let Some(group) = moderation.filter(|group| groups.contains(group)) {
+        match crate::moderation::has_moderator(&state.db, group).await {
+            Ok(true) => {}
+            Ok(false) => tracing::warn!(
+                conversation_id = %group,
+                "the deleted account was the last person in the moderation group: reports are posted there, unread \
+                 (server moderation-group <name>)"
+            ),
+            Err(error) => tracing::warn!(%error, "could not check the moderation group"),
+        }
+    }
     crate::events::poke_everyone(state);
     if let Err(error) = crate::bijoux::discussion::notify_cancelled(state, user_id, &cancelled).await {
         tracing::warn!(%error, "bijou cancellations not notified");

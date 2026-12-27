@@ -111,13 +111,20 @@ pub struct Config {
 /// A shorter `SETUP_CODE` is ignored: it could be guessed while the server waits for its first account.
 pub const MIN_SETUP_CODE_CHARS: usize = 12;
 
-/// `SETUP_CODE`, trimmed: `Ok(None)` when absent or blank, `Err(len)` when too short to be used.
+/// `SETUP_CODE`, trimmed and in lowercase (the code typed is too, `auth::routes::register`): `Ok(None)` when absent
+/// or blank, `Err(len)` when too short to be used.
 pub fn setup_code_from(raw: Option<&str>) -> Result<Option<Secret>, usize> {
     match raw.map(str::trim).filter(|v| !v.is_empty()) {
         None => Ok(None),
         Some(code) if code.chars().count() < MIN_SETUP_CODE_CHARS => Err(code.chars().count()),
-        Some(code) => Ok(Some(Secret::new(code))),
+        Some(code) => Ok(Some(Secret::new(code.to_lowercase()))),
     }
+}
+
+/// The apps accept only an invitation code of 16 lowercase hexadecimal characters (`InviteCode.parse`), the format
+/// of `auth::generate_invite_code`: another setup code works only from a browser.
+pub fn is_app_invite_code(code: &str) -> bool {
+    code.len() == 16 && code.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 pub const DEFAULT_WEB_PUSH_KEY_PATH: &str = "secrets/web-push-vapid.pem";
@@ -207,6 +214,11 @@ impl Config {
             tracing::warn!("SETUP_CODE has {len} characters, at least {MIN_SETUP_CODE_CHARS} are needed: ignored");
             None
         });
+        if setup_code.as_ref().is_some_and(|code| !is_app_invite_code(code.expose())) {
+            tracing::warn!(
+                "SETUP_CODE is not 16 hexadecimal characters: the apps will not accept it, only the browser will"
+            );
+        }
         let config = Self {
             database_url,
             bind_addr,
@@ -408,9 +420,20 @@ mod tests {
         assert_eq!(setup_code_from(Some("short")), Err(5));
         assert_eq!(setup_code_from(Some("12345678901")), Err(11));
         assert_eq!(setup_code_from(Some(" 123456789012 ")).unwrap().unwrap().expose(), "123456789012");
+        assert_eq!(setup_code_from(Some(" 0123456789ABCDEF ")).unwrap().unwrap().expose(), "0123456789abcdef");
         let mut c = Config::for_tests("postgres://x".into(), PathBuf::from("/tmp"));
         c.setup_code = Some(Secret::new("setup-very-secret"));
         assert!(!format!("{c:?}").contains("setup-very-secret"));
+    }
+
+    #[test]
+    fn only_16_lowercase_hex_characters_make_an_app_invite_code() {
+        assert!(is_app_invite_code("0123456789abcdef"));
+        assert!(!is_app_invite_code("0123456789ABCDEF"));
+        assert!(!is_app_invite_code("0123456789abcde"));
+        assert!(!is_app_invite_code("0123456789abcdef0"));
+        assert!(!is_app_invite_code("setup-code-01234"));
+        assert!(is_app_invite_code(&crate::auth::generate_invite_code()));
     }
 
     #[test]

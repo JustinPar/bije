@@ -132,8 +132,13 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    // A fresh server (no account yet, e.g. a one-click Railway deployment): the first invitation, in the logs.
-    if let Some(code) = bijsender::auth::first_invite(&pool).await? {
+    // A fresh server (no account yet, e.g. a one-click Railway deployment): the first invitation, in the logs. Not
+    // with a setup code: that code makes the first account, and an invitation in the logs would be a second way in.
+    let first_invite = match config.setup_code {
+        Some(_) => None,
+        None => bijsender::auth::first_invite(&pool).await?,
+    };
+    if let Some(code) = first_invite {
         tracing::warn!(
             link = %format!("{}/invite/{code}", config.public_url.trim_end_matches('/')),
             "no account yet: open this first invitation to create one (1 use, 7 days)"
