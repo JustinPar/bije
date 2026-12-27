@@ -6,8 +6,8 @@ import AppKit
 #if os(iOS)
 import UIKit
 
-/// APNs plumbing. Alert pushes are shown by iOS (no Notification Service Extension); the app
-/// only syncs. Every push carries `content-available` (#274): an alert push wakes the app in the
+/// APNs plumbing. Alert pushes are shown by iOS, through the notification extension (`BijeNotifications`, which opens
+/// the relay's sealed box and sets the badge); the app only syncs. Every push carries `content-available` (#274): an alert push wakes the app in the
 /// background so the message is stored before it is touched; a silent one (after a read on
 /// another device) syncs and sets the badge from the local store.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
-        Task { @MainActor in await AppServices.current?.session.live?.registerPushToken(hex) }
+        Task { @MainActor in await AppServices.current?.registerPushToken(hex) }
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
@@ -46,14 +46,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task { @MainActor in
             // A store still closed (protected file at a launch before the first unlock, #287) is tried again.
             AppLaunch.shared.start()
-            guard let live = AppServices.current?.session.live else {
+            guard let services = AppServices.current, !services.accounts.lives.isEmpty else {
                 completionHandler(.noData)
                 return
             }
+            // Every account syncs: a relayed push names its server only inside its sealed box. Each sync removes the
+            // notifications read meanwhile (`onReadPositions`); the badge is the sum of the accounts.
             Deadline.race(timeout: Self.silentPushDeadline, fallback: UIBackgroundFetchResult.failed, work: {
-                let outcome = await live.handleRemoteNotification()
+                let outcome = await services.syncAll()
                 try? await UNUserNotificationCenter.current().setBadgeCount(outcome.badge)
-                await AppServices.removeReadNotifications(outcome.positions)
                 return outcome.synced ? .newData : .failed
             }, completion: completionHandler)
         }
@@ -78,18 +79,26 @@ enum NotificationRouting {
     /// is in front: the open conversation is then not being looked at, so it shows.
     @MainActor
     static func presentation(of notification: UNNotification) -> UNNotificationPresentationOptions {
-        guard let live = AppServices.current?.session.live else { return [] }
-        Task { await live.syncNow() }
+        guard let services = AppServices.current, !services.accounts.lives.isEmpty else { return [] }
+        let userInfo = notification.request.content.userInfo
+        let account = (userInfo["server"] as? String).flatMap { services.accounts.account(forServer: $0) }
+        for (candidate, live) in services.accounts.lives where account == nil || candidate.id == account?.id {
+            Task { await live.syncNow() }
+        }
         #if os(macOS)
         if !NSApplication.shared.isActive { return [.banner, .list, .sound] }
         #endif
-        let open = live.openConversationId
-        let conversationId = conversationId(of: notification)
-        return open != nil && open == conversationId ? [] : [.banner, .list, .sound]
+        let conversationId = userInfo["conversation_id"] as? String
+        let onScreen = services.accounts.lives.contains { entry in
+            (account == nil || entry.account.id == account?.id) && entry.live.openConversationId != nil
+                && entry.live.openConversationId == conversationId
+        }
+        return onScreen ? [] : [.banner, .list, .sound]
     }
 
     /// Tap on a notification: open its conversation, on its message when the push names it (#50;
-    /// an older server's does not). Ignored without a session (a notification left from before a logout).
+    /// an older server's does not), in the account of its `server`. Ignored without a session (a notification left
+    /// from before a logout).
     @MainActor
     static func open(_ notification: UNNotification) {
         open(userInfo: notification.request.content.userInfo)
@@ -100,18 +109,30 @@ enum NotificationRouting {
     @MainActor
     static func open(userInfo: [AnyHashable: Any]) {
         guard let target = PushTarget(userInfo: userInfo) else { return }
+        let server = userInfo["server"] as? String
         guard let services = AppServices.current else {
             // The store did not open yet (#287): kept until `AppLaunch` creates the services.
             AppLaunch.shared.pendingTarget = target
+            AppLaunch.shared.pendingServer = server
             return
         }
-        route(target, in: services)
+        route(target, server: server, in: services)
     }
 
-    /// Ignored without a session (a notification left from before a logout).
+    /// Ignored without a session (a notification left from before a logout), or for a server I left.
     @MainActor
-    static func route(_ target: PushTarget, in services: AppServices) {
-        guard services.session.live != nil else { return }
+    static func route(_ target: PushTarget, server: String?, in services: AppServices) {
+        guard !services.accounts.lives.isEmpty else { return }
+        var accountId: String?
+        if let server {
+            guard let account = services.accounts.account(forServer: server) else { return }
+            accountId = account.id
+            // A filter on another server would hide it: the list shows that server.
+            if services.accounts.effectiveFilter != .all && services.accounts.effectiveFilter != .account(account.id) {
+                services.accounts.filter = .account(account.id)
+            }
+        }
+        services.navigator.pendingAccountId = accountId
         switch target {
         case .bijou(let bijouId):
             services.navigator.section = .bijoux
@@ -120,10 +141,5 @@ enum NotificationRouting {
             services.navigator.notifiedMessage = messageId.map { NotifiedMessage(conversationId: conversationId, messageId: $0) }
             services.navigator.pendingConversationId = conversationId
         }
-    }
-
-    /// The server puts the conversation id at the top level of the payload.
-    private static func conversationId(of notification: UNNotification) -> String? {
-        notification.request.content.userInfo["conversation_id"] as? String
     }
 }

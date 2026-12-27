@@ -3,13 +3,141 @@ import GRDB
 import PhotosUI
 import SwiftUI
 
-/// Profile (name, avatar), « Inviter quelqu'un », message style, my reminders, the Agenda Bije, devices (list, revoke), server, help, logout, account deletion.
+/// « Réglages »: with one account, its settings as before plus « Ajouter un serveur »; with several (multi-server
+/// spec), « Comptes » first (each account opens its own settings), then what is common to the app.
 struct SettingsView: View {
     /// A sheet (the Mac) has « OK » and a small title; the iPhone's « Réglages » tab has neither.
     var inSheet = true
+    @Environment(AccountManager.self) private var accounts
+    @Environment(\.dismiss) private var dismiss
+    @State private var addingServer = false
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if accounts.hasSeveralAccounts {
+                    AccountsOverview(addingServer: $addingServer)
+                } else if let first = accounts.lives.first {
+                    AccountSettingsView(single: true, addingServer: $addingServer).accountScoped(first.account.id)
+                }
+            }
+            .navigationTitle("Réglages")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(inSheet ? .inline : .large)
+            #endif
+            .toolbar {
+                if inSheet { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+            }
+            .sheet(isPresented: $addingServer) { AddServerSheet().macSheet(width: 480, height: 680) }
+        }
+    }
+}
+
+/// « Comptes » (pastille, the server's name, « Moi : <nom> · <adresse> », its unread messages), « Ajouter un serveur »,
+/// then the settings common to the app.
+private struct AccountsOverview: View {
+    @Binding var addingServer: Bool
+    @Environment(AccountManager.self) private var accounts
+    #if os(macOS)
+    @AppStorage("replySuggestions.enabled") private var replySuggestionsEnabled = false
+    #endif
+
+    var body: some View {
+        Form {
+            Section("Comptes") {
+                ForEach(accounts.accounts) { account in
+                    NavigationLink {
+                        AccountSettingsView(single: false, addingServer: $addingServer)
+                            .accountScoped(account.id)
+                            .navigationTitle(account.serverName)
+                    } label: {
+                        AccountRow(account: account, badge: accounts.badges[account.id],
+                                   unread: accounts.unread[account.id] ?? 0)
+                    }
+                    .accessibilityIdentifier("settings.account.\(account.id)")
+                }
+                AddServerRow(addingServer: $addingServer)
+            }
+            #if os(macOS)
+            ReplySuggestionsSection(enabled: $replySuggestionsEnabled)
+            #endif
+        }
+    }
+}
+
+private struct AccountRow: View {
+    let account: Account
+    let badge: ServerBadge?
+    let unread: Int
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            if let badge { ServerBadgeView(badge: badge, size: 36) }
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                Text(account.serverName).font(Theme.Typography.listTitle).lineLimit(1)
+                Text("Moi : \(account.displayName ?? "…") · \(ServerKey.host(of: account.serverURL))")
+                    .font(.caption)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            if unread > 0 { UnreadBadge(count: Int64(unread)) }
+        }
+    }
+}
+
+private struct AddServerRow: View {
+    @Binding var addingServer: Bool
+    @Environment(AccountManager.self) private var accounts
+
+    var body: some View {
+        Button { addingServer = true } label: {
+            Label("Ajouter un serveur", systemImage: "plus.circle")
+        }
+        .disabled(accounts.list.isFull)
+        .accessibilityIdentifier("settings.addServer")
+    }
+}
+
+#if os(macOS)
+private struct ReplySuggestionsSection: View {
+    @Binding var enabled: Bool
+
+    var body: some View {
+        if LocalReplyModel.isAvailable {
+            Section {
+                Toggle(isOn: $enabled) {
+                    HStack(spacing: Theme.Spacing.s) {
+                        Text("Suggestions de réponse")
+                        Text("Expérimental")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(Theme.Palette.secondaryText.opacity(0.15)))
+                            .foregroundStyle(Theme.Palette.secondaryText)
+                    }
+                }
+                .accessibilityIdentifier("settings.replySuggestions")
+            } footer: {
+                Text("Une réponse proposée par l'IA de cet appareil. Rien n'est envoyé au serveur. Tab pour la reprendre.")
+                    .foregroundStyle(Theme.Palette.secondaryText)
+            }
+        }
+    }
+}
+#endif
+
+/// One account's settings: profile (name, avatar), « Inviter quelqu'un », message style, my reminders, the Agenda
+/// Bije, devices (list, revoke), « Sur cet appareil », « Mon serveur » for its administrator, help, logout, account
+/// deletion. With a single account it is the whole « Réglages » screen, « Ajouter un serveur » and the app's own
+/// settings included.
+struct AccountSettingsView: View {
+    /// The only account: the app's own settings and « Ajouter un serveur » are here too.
+    let single: Bool
+    @Binding var addingServer: Bool
     @Environment(LiveSession.self) private var live
     @Environment(SessionController.self) private var session
-    @Environment(\.dismiss) private var dismiss
+    @Environment(AccountManager.self) private var accounts
+    @Environment(\.accountId) private var accountId
     @State private var me: UserRecord?
     @State private var name = ""
     @State private var devices: [DeviceDTO] = []
@@ -28,9 +156,19 @@ struct SettingsView: View {
     @AppStorage("replySuggestions.enabled") private var replySuggestionsEnabled = false
     #endif
 
+    private var account: Account? { accountId.flatMap { accounts.account(id: $0) } }
+
+    /// « Se déconnecter de Asso du quartier » with several accounts.
+    private var logoutTitle: String {
+        guard accounts.hasSeveralAccounts, let account else { return "Se déconnecter" }
+        return "Se déconnecter de \(account.serverName)"
+    }
+
     var body: some View {
-        NavigationStack {
             Form {
+                if single {
+                    Section { AddServerRow(addingServer: $addingServer) }
+                }
                 Section("Profil") {
                     HStack(spacing: Theme.Spacing.l) {
                         AvatarView(user: me, size: Theme.Size.profileAvatar)
@@ -159,28 +297,25 @@ struct SettingsView: View {
                 }
 
                 #if os(macOS)
-                if LocalReplyModel.isAvailable {
-                    Section {
-                        Toggle(isOn: $replySuggestionsEnabled) {
-                            HStack(spacing: Theme.Spacing.s) {
-                                Text("Suggestions de réponse")
-                                Text("Expérimental")
-                                    .font(.caption2.weight(.semibold))
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Capsule().fill(Theme.Palette.secondaryText.opacity(0.15)))
-                                    .foregroundStyle(Theme.Palette.secondaryText)
-                            }
-                        }
-                        .accessibilityIdentifier("settings.replySuggestions")
-                    } footer: {
-                        Text("Une réponse proposée par l'IA de cet appareil. Rien n'est envoyé au serveur. Tab pour la reprendre.")
-                            .foregroundStyle(Theme.Palette.secondaryText)
-                    }
-                }
+                if single { ReplySuggestionsSection(enabled: $replySuggestionsEnabled) }
                 #endif
 
                 Section("Serveur") {
                     Text(live.serverURL.absoluteString).foregroundStyle(Theme.Palette.secondaryText).textSelection(.enabled)
+                    // The administrator: the server's name, colour and logo, for all its members.
+                    if let account, account.serverAdmin {
+                        NavigationLink {
+                            MyServerView(accountId: account.id)
+                        } label: {
+                            Label("Mon serveur", systemImage: "server.rack")
+                        }
+                        .accessibilityIdentifier("settings.myServer")
+                    }
+                }
+
+                // My own badge for this server, on this device only.
+                if accounts.hasSeveralAccounts, let account {
+                    DeviceAppearanceSection(account: account)
                 }
 
                 Section("Aide") {
@@ -202,7 +337,8 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Button("Se déconnecter", role: .destructive) { confirmLogout = true }
+                    Button(logoutTitle, role: .destructive) { confirmLogout = true }
+                        .accessibilityIdentifier("settings.logout")
                 }
 
                 Section {
@@ -210,14 +346,8 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.deleteAccount")
                 }
             }
-            .navigationTitle("Réglages")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(inSheet ? .inline : .large)
-            #endif
-            .toolbar {
-                if inSheet { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
-            }
-            .confirmationDialog("Se déconnecter de Bije ?", isPresented: $confirmLogout, titleVisibility: .visible) {
+            .confirmationDialog(accounts.hasSeveralAccounts ? "\(logoutTitle) ?" : "Se déconnecter de Bije ?",
+                                isPresented: $confirmLogout, titleVisibility: .visible) {
                 Button("Se déconnecter", role: .destructive) { Task { await session.logout() } }
             } message: {
                 Text("Les messages en cache sur \(DeviceInfo.thisDevice) seront effacés.")
@@ -260,7 +390,6 @@ struct SettingsView: View {
                     }
                 } catch {}
             }
-        }
     }
 
     #if os(macOS)
@@ -344,5 +473,5 @@ private struct AutoSavePhotosSetting: Equatable, Sendable {
 }
 
 #Preview("Settings") {
-    SettingsView().environment(PreviewData.session()).environment(PreviewData.controller())
+    SettingsView().environment(PreviewData.accounts())
 }

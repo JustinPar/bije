@@ -18,6 +18,8 @@ struct BijouView: View {
     /// (back to that conversation, or another one). Without it, the discussion opens from the list.
     var onOpenDiscussion: ((String) -> Void)?
     @Environment(LiveSession.self) private var live
+    /// The Bijou's account (multi-server): its discussion opens in it.
+    @Environment(\.accountId) private var accountId
     @Environment(AppNavigator.self) private var navigator
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -224,6 +226,7 @@ struct BijouView: View {
                 // The conversation opens on the card, like a notification's message.
                 navigator.notifiedMessage = NotifiedMessage(conversationId: card.conversationId, messageId: card.id)
                 if let onOpenDiscussion { onOpenDiscussion(card.conversationId) } else {
+                    navigator.pendingAccountId = accountId
                     navigator.pendingConversationId = card.conversationId
                 }
             }
@@ -389,6 +392,7 @@ struct BijouView: View {
     private func openDiscussion() {
         guard let id = content.bijou?.conversationId else { return }
         waitingForDiscussion = false
+        navigator.pendingAccountId = accountId
         navigator.pendingConversationId = id
     }
 

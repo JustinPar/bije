@@ -132,6 +132,18 @@ enum PreviewData {
         SessionController(store: store(), tokens: InMemoryTokenStore(), dependencies: .live)
     }
 
+    /// The account manager on the preview store: one account, restored, inactive (no socket).
+    @MainActor static func accounts() -> AccountManager {
+        let store = store()
+        try! store.setMeta(.serverURL, "http://preview.invalid")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("preview-\(UUID().uuidString)")
+        let manager = AccountManager(accountsStore: AccountsStore(directory: directory), dependencies: .live,
+                                     openStore: { _ in store }, makeTokens: { _ in InMemoryTokenStore("preview") })
+        manager.appIsActive = false
+        manager.restore()
+        return manager
+    }
+
     /// A controller restored on the preview store. Its server does not exist (`.invalid`), so the
     /// first sync fails and the offline banner shows; inactive, so no socket is opened.
     @MainActor static func signedInController() -> SessionController {

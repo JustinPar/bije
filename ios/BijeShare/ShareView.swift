@@ -123,14 +123,14 @@ struct ShareView: View {
                     TextField("Rechercher", text: $model.query)
                         .textFieldStyle(.roundedBorder)
                     #endif
-                    if model.targets?.conversations.isEmpty ?? true {
+                    if model.rows.isEmpty {
                         Text("Aucune conversation. Ouvre Bije pour en commencer une.")
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(model.conversations) { conversation in
-                        ConversationRow(conversation: conversation, isSelected: model.selected == conversation.id,
-                                        serverURL: model.targets?.serverURL, tokens: model.tokens) {
-                            model.toggle(conversation.id)
+                    ForEach(model.conversations) { row in
+                        ConversationRow(conversation: row.conversation, isSelected: model.selected == row.id,
+                                        serverURL: row.serverURL, tokens: row.tokens, badge: row.badge) {
+                            model.toggle(row.id)
                         }
                         .disabled(model.sending || model.resumesOnly)
                     }
@@ -215,6 +215,8 @@ private struct ConversationRow: View {
     let isSelected: Bool
     let serverURL: URL?
     let tokens: TokenStore
+    /// The server's badge, with two accounts or more: its letter on its colour.
+    let badge: ServerBadge?
     let onTap: () -> Void
 
     var body: some View {
@@ -223,6 +225,9 @@ private struct ConversationRow: View {
                 RemoteAvatar(name: conversation.title, isGroup: conversation.conversationKind.isGroup,
                              mediaId: conversation.avatarMediaId, emoji: conversation.avatarEmoji,
                              serverURL: serverURL, tokens: tokens)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let badge { ServerLetter(badge: badge).offset(x: 3, y: 3) }
+                    }
                 if let glyph = conversation.conversationKind.systemImage {
                     Image(systemName: glyph).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -238,6 +243,21 @@ private struct ConversationRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(conversation.title), \(conversation.conversationKind.accessibilityLabel)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// A server's letter on its colour, small, on the corner of a conversation's avatar.
+private struct ServerLetter: View {
+    let badge: ServerBadge
+
+    var body: some View {
+        let rgb = RGB(hex: badge.color) ?? RGB(red: 0.14, green: 0.31, blue: 1)
+        ZStack {
+            Circle().fill(Color(.sRGB, red: rgb.red, green: rgb.green, blue: rgb.blue))
+            Text(verbatim: badge.letter).font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.white)
+        }
+        .frame(width: 16, height: 16)
+        .accessibilityLabel(badge.shortName)
     }
 }
 

@@ -8,10 +8,10 @@ import SwiftUI
 /// macOS 26). The conversation list is the iPhone's (`ConversationListView`), driving a selection instead of a
 /// navigation stack.
 struct MacRootView: View {
-    @Environment(LiveSession.self) private var live
+    @Environment(AccountManager.self) private var accounts
     @Environment(AppNavigator.self) private var navigator
-    @State private var selection: String?
-    @State private var bijouSelection: String?
+    @State private var selection: ConversationRoute?
+    @State private var bijouSelection: BijouRoute?
     @State private var showSettings = false
 
     var body: some View {
@@ -33,10 +33,12 @@ struct MacRootView: View {
         }
         .onChange(of: navigator.pendingBijouId, initial: true) { _, id in
             guard let id else { return }
+            let accountId = navigator.pendingAccountId ?? accounts.lives.first?.account.id
             navigator.pendingBijouId = nil
+            navigator.pendingAccountId = nil
             showSettings = false
             navigator.section = .bijoux
-            bijouSelection = id
+            if let accountId { bijouSelection = BijouRoute(accountId: accountId, bijouId: id) }
         }
         // The « Conversations » menu from the Bijoux: back to the conversations first. Their list takes ⌘1 to ⌘9
         // and ⌃⇥ once shown; ⌘F is asked again once it is there (its search field must exist).
@@ -59,12 +61,13 @@ struct MacRootView: View {
     private var splitView: some View {
         NavigationSplitView {
             HStack(spacing: 0) {
-                MacSectionRail(section: navigator.section, bijouBadge: live.bijouBadge,
+                MacSectionRail(section: navigator.section,
+                               bijouBadge: accounts.lives.reduce(0) { $0 + $1.live.bijouBadge },
                                select: { navigator.section = $0 }, openSettings: { showSettings = true })
                 Group {
                     switch navigator.section {
                     case .bijoux:
-                        BijouxListView(onOpen: { bijouSelection = $0 }, selectedId: bijouSelection)
+                        BijouxListView(onOpen: { bijouSelection = $0 }, selected: bijouSelection)
                     default:
                         ConversationListView(selection: $selection)
                     }
@@ -78,10 +81,11 @@ struct MacRootView: View {
         } detail: {
             switch navigator.section {
             case .bijoux:
-                if let id = bijouSelection {
+                if let route = bijouSelection {
                     NavigationStack {
-                        BijouView(bijouId: id, onClose: { bijouSelection = nil }).id(id)
+                        BijouView(bijouId: route.bijouId, onClose: { bijouSelection = nil }).id(route)
                     }
+                    .accountScoped(route.accountId)
                 } else {
                     EmptyStateView(systemImage: "calendar", title: "Choisis un Bijou", message: "Il s'ouvrira ici.")
                 }
@@ -98,12 +102,10 @@ struct MacRootView: View {
     }
 
     @ViewBuilder private var conversationDetail: some View {
-        if let id = selection {
+        if let route = selection {
             NavigationStack {
-                // Its own identity per conversation, like the iPhone's stack (state never leaks).
-                ConversationView(conversationId: id)
-                    .id(id)
-                    .offlineBanner(live.connectivity.isOffline)
+                // Its own identity per conversation, like the iPhone's stack (state never leaks), as its account.
+                ConversationScreen(route: route)
             }
             .environment(\.closeConversation) { selection = nil }
         } else {

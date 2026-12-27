@@ -79,7 +79,7 @@ private struct LaunchRoot: View {
     var body: some View {
         if let services = launch.services {
             RootView()
-                .environment(services.session)
+                .environment(services.accounts)
                 .environment(services.navigator)
                 .tint(Theme.Palette.accent)
                 // A Bijou's link opens its page: from another app (a universal link, as a URL or as a browsing
