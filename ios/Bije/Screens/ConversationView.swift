@@ -167,6 +167,8 @@ struct ConversationView: View {
     @State private var showingPollComposer = false
     /// The question the poll form starts with: what followed « /sondage » (#267), empty from the « + » menu.
     @State private var pollQuestion = ""
+    /// « Votes » or « Ajouter une réponse », opened from a poll's card.
+    @State private var pollSheet: PollSheetRequest?
     /// « ⏰ Rappel programmé pour … » for two seconds after a `/rappel` or `/rappelperso` was set (#285).
     @State private var reminderNotice: String?
     /// A `/rappel` or `/rappelperso` waits for the server: a second « Envoyer » does not set it twice.
@@ -419,6 +421,7 @@ struct ConversationView: View {
             }
             .macSheet(width: 420, height: 560)
         }
+        .sheet(item: $pollSheet) { request in pollSheetContent(request) }
         .sheet(isPresented: $showingGifs) {
             GifPickerView(load: gifLoader, onPick: sendGif)
                 .environment(\.mediaBaseURL, mediaBaseURL)
@@ -1106,11 +1109,30 @@ struct ConversationView: View {
         return (try? live.store.reader.read { db in try Queries.user(db, id: userId) })??.displayName ?? fallback
     }
 
-    /// Votes and added answers of the poll cards; their errors show like the other actions'.
+    /// Read from the live rows: a vote or an answer arriving shows in the open sheet.
+    @ViewBuilder private func pollSheetContent(_ request: PollSheetRequest) -> some View {
+        let poll = rows.first { $0.message.id == request.messageId && !$0.message.isDeleted }?.message.poll
+        switch request.kind {
+        case .votes:
+            PollVotesSheet(poll: poll, actions: pollActions).macSheet(width: 360, height: 420)
+        case .add:
+            PollAddOptionSheet(poll: poll) { try await live.addPollOption(messageId: request.messageId, text: $0) }
+                .macSheet(width: 360, height: 200)
+        }
+    }
+
+    /// Votes and added answers of the poll cards; a vote's error shows like the other actions'.
     private var pollActions: PollActions {
         PollActions(
+            me: live.me,
             vote: { messageId, optionIds in
                 do {
+                    #if DEBUG
+                    if UITestHooks.usesFixtures {
+                        try await UITestHooks.votePollLocally(store: live.store, me: live.me, messageId: messageId, optionIds: optionIds)
+                        return true
+                    }
+                    #endif
                     try await live.votePoll(messageId: messageId, optionIds: optionIds)
                     return true
                 } catch let failure as APIError where failure.code == "blocked" {
@@ -1122,10 +1144,13 @@ struct ConversationView: View {
                     return false
                 }
             },
-            addOption: { messageId, text in
-                run(reportingTo: $error) { try await live.addPollOption(messageId: messageId, text: text) }
+            addOption: { pollSheet = PollSheetRequest(kind: .add, messageId: $0) },
+            showVotes: { pollSheet = PollSheetRequest(kind: .votes, messageId: $0) },
+            // A voter who left the group keeps their vote: they come from the users table.
+            user: { userId in
+                details?.members.first { $0.id == userId }?.user
+                    ?? (try? live.store.reader.read { db in try Queries.user(db, id: userId) }) ?? nil
             },
-            // A voter who left the group keeps their vote: their name comes from the users table.
             name: { userId in memberName(userId, fallback: "Compte supprimé") })
     }
 
