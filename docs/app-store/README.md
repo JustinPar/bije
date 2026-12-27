@@ -101,7 +101,7 @@ simulateur, par défaut le « Pro Max » le plus récent), ou `gh workflow run i
   5. `05-bijoux` : les Bijoux à venir ;
   6. `06-stats` : « Mes stats » (Réglages).
 - `appstore-screenshots-mac` : l'app Mac de Debug lancée une fois par écran, fenêtre de 1056 × 660 points (l'écran de la machine GitHub est petit), rendue à 2,727× = 2880 × 1800
-  dessinée à 2× (`-BijeUITestSnapshot`), donc 2880 × 1800 : `01-famille`, `02-vocal`, `03-bijou` (« Les 30 ans
+  (`-BijeUITestSnapshot`) : `01-famille`, `02-vocal`, `03-bijou` (« Les 30 ans
   de Rob » à côté de la liste des Bijoux), `04-bijoux-discussion` (les cartes de Bijou dans « Famille »).
 
 Les deux jobs passent sur `ios/scripts/check-appstore-shots.sh` : canal alpha retiré, taille vérifiée (une taille
