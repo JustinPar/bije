@@ -46,6 +46,7 @@ final class MultiAccountRulesTests: XCTestCase {
         XCTAssertEqual(ServerKey.canonical("https://bije.example.fr:443"), "https://bije.example.fr")
         XCTAssertEqual(ServerKey.canonical("http://localhost:8080"), "http://localhost:8080")
         XCTAssertEqual(ServerKey.canonical("bije.example.fr"), "https://bije.example.fr")
+        XCTAssertEqual(ServerKey.canonical("https://bije.example.fr/api/"), "https://bije.example.fr", "no path")
     }
 
     // MARK: Badge
@@ -112,10 +113,15 @@ final class MultiAccountRulesTests: XCTestCase {
         XCTAssertThrowsError(try list.add(account("b", "https://BIJE.example.fr/"))) { error in
             XCTAssertEqual(error as? AccountListError, .duplicate(accountId: "a"))
         }
-        // Another user on the same server is another account.
-        try list.add(account("b", "https://bije.example.fr", user: "other"))
-        for index in 2..<AccountList.limit { try list.add(account("x\(index)", "https://s\(index).example")) }
+        // One account per server (rule 1): another user there too is refused.
+        XCTAssertThrowsError(try list.add(account("b", "https://bije.example.fr:443", user: "other"))) { error in
+            XCTAssertEqual(error as? AccountListError, .duplicate(accountId: "a"))
+        }
+        XCTAssertEqual(list.refusal(forServer: URL(string: "https://bije.example.fr")!), .duplicate(accountId: "a"))
+        XCTAssertNil(list.refusal(forServer: URL(string: "https://autre.example")!))
+        for index in 1..<AccountList.limit { try list.add(account("x\(index)", "https://s\(index).example")) }
         XCTAssertTrue(list.isFull)
+        XCTAssertEqual(list.refusal(forServer: URL(string: "https://autre.example")!), .limitReached)
         XCTAssertThrowsError(try list.add(account("z", "https://z.example"))) { error in
             XCTAssertEqual(error as? AccountListError, .limitReached)
         }
@@ -158,9 +164,11 @@ final class MultiAccountRulesTests: XCTestCase {
             (accountId: "a", items: [item("a1", at: 30), item("a2", at: 10)]),
             (accountId: "b", items: [item("b1", at: 20), item("b2", at: 10)]),
         ])
-        XCTAssertEqual(merged.map(\.id), ["a1", "b1", "a2", "b2"], "equal times keep the accounts' order")
+        XCTAssertEqual(merged.map(\.item.id), ["a1", "b1", "a2", "b2"], "equal times keep the accounts' order")
         XCTAssertEqual(merged.map(\.accountId), ["a", "b", "a", "b"])
-        XCTAssertEqual(UnifiedList.filtered(merged, by: .account("b")).map(\.id), ["b1", "b2"])
+        XCTAssertEqual(UnifiedList.filtered(merged, by: .account("b")).map(\.item.id), ["b1", "b2"])
+        let twice = UnifiedList.merge([(accountId: "a", items: [item("same", at: 1)]), (accountId: "b", items: [item("same", at: 1)])])
+        XCTAssertEqual(Set(twice.map(\.id)).count, 2, "one row per account even for the same conversation id")
         XCTAssertEqual(UnifiedList.filtered(merged, by: .all).count, 4)
     }
 
@@ -341,8 +349,8 @@ final class SealedBoxTests: XCTestCase {
         try list.add(Account(id: "a", serverURL: URL(string: "https://autre.example")!, userId: "me", pushKeyId: "other"))
         try list.add(Account(id: "b", serverURL: URL(string: "https://bije.example.org")!, userId: "me", pushKeyId: "alice"))
 
-        let opened = try XCTUnwrap(RelayedPush.open(keyId: "alice", sealed: box.sealed, accounts: list,
-                                                    secretKey: keys.secretKey(keyId:)))
+        let outcome = RelayedPush.open(keyId: "alice", sealed: box.sealed, accounts: list, secretKey: keys.secretKey(keyId:))
+        guard case .opened(let opened) = outcome else { return XCTFail("not opened: \(outcome)") }
         XCTAssertEqual(opened.account.id, "b")
         XCTAssertEqual(opened.payload.kind, "message")
         XCTAssertEqual(opened.payload.title, "Léa dans Famille")
@@ -355,9 +363,13 @@ final class SealedBoxTests: XCTestCase {
         XCTAssertEqual(PushTarget(userInfo: info), .conversation("0b4c9f0e-6a4e-4d1e-9c55-2f5d1f7d8a01",
                                                                   messageId: "5f2b8c1d-3e4a-4b6c-8d9e-0f1a2b3c4d5e"))
 
-        XCTAssertNil(RelayedPush.open(keyId: "unknown", sealed: box.sealed, accounts: list, secretKey: keys.secretKey(keyId:)))
-        XCTAssertNil(RelayedPush.open(keyId: "alice", sealed: "pas du base64", accounts: list, secretKey: keys.secretKey(keyId:)))
-        XCTAssertNil(RelayedPush.open(keyId: nil, sealed: box.sealed, accounts: list, secretKey: keys.secretKey(keyId:)))
+        let b = try XCTUnwrap(list.account(id: "b"))
+        XCTAssertEqual(RelayedPush.open(keyId: "unknown", sealed: box.sealed, accounts: list, secretKey: keys.secretKey(keyId:)),
+                       .unknownKey)
+        XCTAssertEqual(RelayedPush.open(keyId: "alice", sealed: "pas du base64", accounts: list, secretKey: keys.secretKey(keyId:)),
+                       .unopened(b))
+        XCTAssertEqual(RelayedPush.open(keyId: nil, sealed: box.sealed, accounts: list, secretKey: keys.secretKey(keyId:)),
+                       .unknownKey)
 
         XCTAssertEqual(RelayedPush.title("Léa", shortName: "Asso", accountCount: 2), "Asso · Léa")
         XCTAssertEqual(RelayedPush.title("Léa", shortName: "Asso", accountCount: 1), "Léa")
@@ -381,12 +393,15 @@ final class AccountManagerTests: XCTestCase {
     private var tokens: [String: InMemoryTokenStore] = [:]
     private var removed: [String] = []
     private var directory: URL!
+    /// Accounts whose database does not open.
+    private var failingStores: Set<String> = []
 
     override func setUp() async throws {
         deps = SessionDependencyRecorder()
         stores = [:]
         tokens = [:]
         removed = []
+        failingStores = []
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("manager-\(UUID().uuidString)")
     }
 
@@ -394,10 +409,11 @@ final class AccountManagerTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func makeManager() -> AccountManager {
+    private func makeManager(pushKeys: PushKeyStore? = InMemoryPushKeyStore()) -> AccountManager {
         AccountManager(
             accountsStore: AccountsStore(directory: directory), dependencies: deps.dependencies,
             openStore: { [unowned self] id in
+                if self.failingStores.contains(id) { return nil }
                 if let store = self.stores[id] { return store }
                 let store = try? Store.inMemory()
                 self.stores[id] = store
@@ -409,7 +425,7 @@ final class AccountManagerTests: XCTestCase {
                 self.tokens[id] = tokens
                 return tokens
             },
-            pushKeys: InMemoryPushKeyStore(), ledgerURL: directory.appendingPathComponent(BadgeLedger.fileName),
+            pushKeys: pushKeys, ledgerURL: directory.appendingPathComponent(BadgeLedger.fileName),
             removeAccountFiles: { [unowned self] id in self.removed.append(id) })
     }
 
@@ -457,18 +473,27 @@ final class AccountManagerTests: XCTestCase {
         XCTAssertNil(manager.pending)
     }
 
-    func testTheSameAccountTwiceIsRefused() async throws {
+    /// Multi-server rule 1: one account per server, refused before any request (another user there too).
+    func testASecondAccountOnTheSameServerIsRefusedBeforeAnyRequest() async throws {
         try signedInMainStore()
         let manager = makeManager()
         manager.restore()
         let adding = try XCTUnwrap(manager.beginAdding())
-        deps.api.sessionResult = .success(SessionResponse(token: "again", user: Make.user(Make.me, "Moi"), deviceId: "d3"))
-        try await adding.login(serverURL: URL(string: "https://BIJE.example.fr")!, displayName: "Moi", password: "12345678",
-                               deviceName: nil)
+        deps.api.sessionResult = .success(SessionResponse(token: "again", user: Make.user("someone-else", "Léo"), deviceId: "d3"))
+        var thrown: Error?
+        do {
+            try await adding.login(serverURL: URL(string: "https://BIJE.example.fr:443/")!, displayName: "Léo",
+                                   password: "12345678", deviceName: nil)
+        } catch {
+            thrown = error
+        }
+        XCTAssertEqual(thrown as? OnboardingError, .alreadyHaveAccount(serverName: "bije.example.fr"))
+        XCTAssertEqual(UserFacingError.message(for: try XCTUnwrap(thrown)), "Tu as déjà un compte sur bije.example.fr")
+        XCTAssertFalse(deps.api.calls.contains("login"), "no request sent")
         XCTAssertEqual(manager.accounts.count, 1)
-        XCTAssertEqual(manager.lastAddOutcome, .duplicate(accountId: Account.mainId))
-        XCTAssertEqual(manager.filter, .account(Account.mainId))
-        await waitUntil("the extra session discarded") { adding.phase == .onboarding }
+        XCTAssertEqual(manager.filter, .account(Account.mainId), "the list shows that server")
+        XCTAssertEqual(adding.phase, .onboarding)
+        XCTAssertEqual(manager.refusal(forServer: URL(string: "https://bije.example.fr")!), .duplicate(accountId: Account.mainId))
     }
 
     func testLoggingOutOfOneAccountKeepsTheOther() async throws {
@@ -507,5 +532,136 @@ final class AccountManagerTests: XCTestCase {
         XCTAssertEqual(manager.account(id: Account.mainId)?.pushKeyId, keyId, "kept with the account")
         XCTAssertEqual(request.pushKey.flatMap { Data(base64Encoded: $0) }?.count, 32)
         XCTAssertEqual(manager.pushRequest(pushToken: "abcd", accountId: Account.mainId).keyId, keyId, "made once")
+    }
+
+    func testWithoutAPushKeyTheServerKeepsTheBadge() throws {
+        try signedInMainStore()
+        let manager = makeManager(pushKeys: nil)
+        manager.restore()
+        let request = manager.pushRequest(pushToken: "abcd", accountId: Account.mainId)
+        XCTAssertNil(request.pushKey)
+        XCTAssertNil(request.computesBadge, "computes_badge only with a push_key (rule 5)")
+    }
+
+    // MARK: Rule 2: never forget an account on a passing error
+
+    /// The main account and a second one, both signed in, as an earlier launch left them.
+    private func twoAccountsStored(secondTokenUnreadable: Bool = false) throws {
+        try signedInMainStore()
+        let store = try Store.inMemory()
+        try store.setMeta(.serverURL, "https://asso.example")
+        try store.setMeta(.meUserId, "other-me")
+        stores["second"] = store
+        let secondTokens = InMemoryTokenStore("second-token")
+        secondTokens.unreadable = secondTokenUnreadable
+        tokens["second"] = secondTokens
+        var list = AccountList()
+        try list.add(Account(id: Account.mainId, serverURL: URL(string: "https://bije.example.fr")!, userId: Make.me))
+        try list.add(Account(id: "second", serverURL: URL(string: "https://asso.example")!, userId: "other-me"))
+        try AccountsStore(directory: directory).save(list)
+    }
+
+    func testAnUnreadableTokenAtLaunchForgetsNoAccount() throws {
+        try twoAccountsStored(secondTokenUnreadable: true)
+        let manager = makeManager()
+        manager.restore()
+        XCTAssertEqual(manager.accounts.map(\.id), [Account.mainId, "second"], "kept, inactive")
+        XCTAssertNotNil(manager.live(for: Account.mainId))
+        XCTAssertNil(manager.live(for: "second"))
+        XCTAssertTrue(removed.isEmpty, "nothing deleted")
+        XCTAssertEqual(AccountsStore(directory: directory).load()?.accounts.map(\.id), [Account.mainId, "second"])
+        tokens["second"]?.unreadable = false
+        manager.resumeInactive()
+        XCTAssertNotNil(manager.live(for: "second"), "readable again (the first unlock): it resumes")
+    }
+
+    func testADatabaseThatDoesNotOpenKeepsItsAccount() throws {
+        try twoAccountsStored()
+        failingStores = ["second"]
+        let manager = makeManager()
+        manager.restore()
+        XCTAssertEqual(manager.accounts.map(\.id), [Account.mainId, "second"])
+        XCTAssertNil(manager.live(for: "second"))
+        XCTAssertTrue(removed.isEmpty)
+        failingStores = []
+        manager.resumeInactive()
+        XCTAssertNotNil(manager.live(for: "second"))
+    }
+
+    func testAnAbsentTokenForgetsTheAccountButTheRestoreDeletesNoFile() throws {
+        try twoAccountsStored()
+        tokens["second"]?.clear()
+        let manager = makeManager()
+        manager.restore()
+        XCTAssertEqual(manager.accounts.map(\.id), [Account.mainId])
+        XCTAssertTrue(removed.isEmpty, "the restore deletes no file")
+        XCTAssertEqual(AccountsStore(directory: directory).load()?.accounts.map(\.id), [Account.mainId])
+    }
+
+    func testACorruptAccountListIsNeverWrittenOver() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = AccountsStore(directory: directory).fileURL
+        let garbage = Data("{ pas du json".utf8)
+        try garbage.write(to: file)
+        try signedInMainStore()
+        let manager = makeManager()
+        manager.restore()
+        XCTAssertTrue(manager.loadBlocked)
+        XCTAssertTrue(manager.accounts.isEmpty)
+        XCTAssertNil(manager.pending, "no onboarding over the main account's database")
+        XCTAssertNil(manager.beginAdding())
+        XCTAssertEqual(try Data(contentsOf: file), garbage, "never written over")
+        manager.retryLoading()
+        XCTAssertTrue(manager.loadBlocked, "still unreadable")
+        XCTAssertEqual(try Data(contentsOf: file), garbage)
+    }
+
+    func testTheMigrationIsTriedAgainWhenTheTokenCannotBeRead() throws {
+        try signedInMainStore()
+        tokens[Account.mainId]?.unreadable = true
+        let manager = makeManager()
+        manager.restore()
+        XCTAssertTrue(manager.loadBlocked)
+        XCTAssertEqual(AccountsStore(directory: directory).read(), .missing, "not marked done")
+        XCTAssertNil(manager.pending)
+        tokens[Account.mainId]?.unreadable = false
+        manager.retryLoading()
+        XCTAssertFalse(manager.loadBlocked)
+        XCTAssertEqual(manager.accounts.map(\.id), [Account.mainId])
+        XCTAssertNotNil(manager.live(for: Account.mainId))
+        XCTAssertEqual(AccountsStore(directory: directory).load()?.accounts.map(\.id), [Account.mainId], "marked once done")
+    }
+
+    // MARK: Rule 10: « Notifications de ce serveur »
+
+    func testTurningOffAServersNotificationsDeletesItsPushToken() async throws {
+        try signedInMainStore()
+        let manager = makeManager()
+        manager.restore()
+        await manager.registerPushToken("abcd")
+        XCTAssertEqual(deps.api.pushTokenRequests.count, 1)
+        try await manager.setNotifications(accountId: Account.mainId, enabled: false)
+        XCTAssertTrue(deps.api.calls.contains("deletePushToken"))
+        XCTAssertEqual(manager.account(id: Account.mainId)?.notificationsEnabled, false)
+        XCTAssertEqual(AccountsStore(directory: directory).load()?.account(id: Account.mainId)?.pushDisabled, true)
+        await manager.registerPushToken("abcd")
+        XCTAssertEqual(deps.api.pushTokenRequests.count, 1, "nothing registered while off")
+        try await manager.setNotifications(accountId: Account.mainId, enabled: true)
+        XCTAssertEqual(deps.api.pushTokenRequests.count, 2, "registered again")
+        XCTAssertEqual(manager.account(id: Account.mainId)?.notificationsEnabled, true)
+    }
+
+    // MARK: Rule 16: the badge from every database
+
+    func testTheBadgeIsReadInEveryAccountsDatabase() throws {
+        try signedInMainStore()
+        let manager = makeManager()
+        manager.restore()
+        XCTAssertEqual(manager.totalUnread, 0)
+        let live = try XCTUnwrap(manager.live(for: Account.mainId))
+        let snapshot = Make.snapshot(messages: [Make.message("m1", in: "g", seq: 1), Make.message("m2", in: "g", seq: 2)],
+                                     myLastRead: 1)
+        try live.store.applySnapshot(snapshot, cursor: 5)
+        XCTAssertEqual(manager.totalUnread, 1, "read in the account's database, not the last recorded count")
     }
 }

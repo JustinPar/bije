@@ -2300,13 +2300,15 @@ struct ConversationView: View {
             error = "Termine la modification du message avant de joindre un fichier."
             return
         }
+        // In this server's folder: its logout deletes only its own staged files (multi-server rule 13).
+        let directory = StagedFile.directory(for: live.serverURL)
         Task {
             do {
                 let staged = try await Task.detached(priority: .userInitiated) { () throws -> StagedFile in
                     // A picked or dropped file is outside the sandbox: access is granted for this file.
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    return try StagedFile.stage(copying: url, mime: FileType.mime(of: url))
+                    return try StagedFile.stage(copying: url, mime: FileType.mime(of: url), directory: directory)
                 }.value
                 setPendingFile(staged)
             } catch {

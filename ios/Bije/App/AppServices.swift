@@ -26,10 +26,10 @@ final class AppServices {
     private var pushRequested = false
     /// The other accounts' databases, opened once.
     private var stores: [String: Store] = [:]
-    /// Each running account's server: what to clean once it is gone (its notifications, its share file).
+    /// Each running account's server: what to clean once it is gone (its notifications, its media cache).
     private var servers: [String: URL] = [:]
-    /// The account whose Bijoux 📅 follows (`BijouCalendar` follows one session).
-    private var calendarAccountId: String?
+    /// Nuke's disk cache, one folder per server: an account's logout empties only its server's.
+    private let mediaCache: ServerDataCache
 
     static var supportDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -111,6 +111,9 @@ final class AppServices {
         let imageLoader = AuthorizingDataLoader()
         self.imageLoader = imageLoader
         var configuration = ImagePipeline.Configuration.withDataCache
+        let mediaCache = ServerDataCache(shared: configuration.dataCache as? DataCache)
+        self.mediaCache = mediaCache
+        configuration.dataCache = mediaCache
         configuration.dataLoader = imageLoader
         ImagePipeline.shared = ImagePipeline(configuration: configuration)
 
@@ -166,24 +169,28 @@ final class AppServices {
         return opened
     }
 
-    /// A gone account's folder (database, outbox files). Never the main account's `bije.sqlite`.
+    /// A gone account's folder (database, outbox files), once its database is closed (multi-server rule 13). Never the
+    /// main account's `bije.sqlite`.
     private func removeFiles(_ accountId: String) {
         guard accountId != Account.mainId else { return }
-        stores[accountId] = nil
+        stores.removeValue(forKey: accountId)?.close()
         try? FileManager.default.removeItem(at: AccountsStore.databaseFolder(for: accountId,
                                                                              supportDirectory: Self.supportDirectory))
     }
 
-    // MARK: Sessions
+    /// The first unlock after a reboot: the accounts whose token or database could not be read at launch try again.
+    func resumeInactiveAccounts() {
+        if accounts.loadBlocked { accounts.retryLoading() } else { accounts.resumeInactive() }
+    }
 
-    /// The session of the conversation list's first account: what screens without an account of their own use.
-    var primaryLive: LiveSession? { accounts.lives.first?.live }
+    // MARK: Sessions
 
     private func started(_ account: Account, _ live: LiveSession) {
         servers[account.id] = live.serverURL
         imageLoader.setServer(live.serverURL, tokens: live.tokens, accountId: account.id)
+        let accountId = account.id
         #if os(macOS)
-        live.onLocalAlerts = { [unowned self] alerts in postLocalAlerts(alerts, accountId: account.id) }
+        live.onLocalAlerts = { [unowned self] alerts in postLocalAlerts(alerts, accountId: accountId) }
         #else
         // « Enregistrer les photos reçues »: the iPhone only (spec 2026-10-20-media-links-files-design.md). Never
         // asks for the Photos permission; a background task covers a save that started just before the app left
@@ -208,33 +215,33 @@ final class AppServices {
         #endif
         registerForPushIfActive()
         writeShareTargets(accountId: account.id, live: live)
-        // Bijoux added with 📅 follow their Bijou (#255): one account's (the first one's).
-        if calendarAccountId == nil {
-            calendarAccountId = account.id
-            BijouCalendar.shared.start(live)
-        }
+        // Bijoux added with 📅 follow their Bijou (#255): every account's, each with its own reconciler.
+        BijouCalendar.shared.start(live, accountId: accountId)
     }
 
+    /// Only what was this account's goes (multi-server rule 13): its media server's token and disk cache, its share
+    /// file, its notifications, its calendar follow-up (its push key, token and database: the account manager and
+    /// the session controller).
     private func ended(_ accountId: String) {
         imageLoader.removeServer(accountId: accountId)
         Self.removeShareTargets(accountId: accountId)
+        BijouCalendar.shared.stop(accountId: accountId)
         let server = servers.removeValue(forKey: accountId)
         if navigator.pendingAccountId == accountId {
             navigator.pendingAccountId = nil
             navigator.pendingConversationId = nil
             navigator.pendingBijouId = nil
+            navigator.notifiedMessage = nil
         }
-        if calendarAccountId == accountId {
-            BijouCalendar.shared.stop()
-            calendarAccountId = nil
-            if let next = accounts.lives.first {
-                calendarAccountId = next.account.id
-                BijouCalendar.shared.start(next.live)
-            }
+        if let server {
+            mediaCache.removeAll(server: server)
+            // Decoded images of that server would stay in memory until evicted: the memory cache is emptied, the other
+            // servers' disk caches stay.
+            ImagePipeline.shared.configuration.imageCache?.removeAll()
         }
         // The previews of the account must not stay in Notification Center (nor be tapped).
         let none = accounts.accounts.isEmpty
-        if let server { Task { await Self.removeNotifications(ofServer: server, all: none) } }
+        if let server { Task { await Self.removeNotifications(ofServer: server, accountId: accountId, all: none) } }
         guard accounts.accounts.isEmpty else { return }
         // No account left: nothing of any may stay on disk (Nuke's memory and disk caches, its staged removeAll
         // flushed now, the URLCache Nuke used before it had none, and the shared URLCache).
@@ -243,7 +250,7 @@ final class AppServices {
         navigator.pendingBijouId = nil
         navigator.section = .conversations
         ImagePipeline.shared.cache.removeAll()
-        (ImagePipeline.shared.configuration.dataCache as? DataCache)?.flush()
+        mediaCache.flush()
         DataLoader.sharedUrlCache.removeAllCachedResponses()
         URLCache.shared.removeAllCachedResponses()
         Self.setBadge(0)
@@ -261,13 +268,31 @@ final class AppServices {
         }
     }
 
-    /// Every account's session: syncs (a push, whatever account it is for), then the badge's sum and the read positions.
-    func syncAll() async -> (synced: Bool, badge: Int) {
+    /// A push arrived (multi-server rule 16): the account it is for syncs first (found by its `key_id` in clear or its
+    /// `server`), the others at the same time, in parallel. Then the badge: every account's unread messages, read in
+    /// each database (`AccountManager.totalUnread`).
+    func syncAll(first accountId: String? = nil) async -> (synced: Bool, badge: Int) {
+        let lives = accounts.lives
+        let concerned = lives.first { $0.account.id == accountId }?.live
         var synced = false
-        for (_, live) in accounts.lives {
-            if await live.handleRemoteNotification().synced { synced = true }
+        if let concerned { synced = await concerned.handleRemoteNotification().synced }
+        let others = lives.filter { $0.account.id != accountId }.map { $0.live }
+        await withTaskGroup(of: Bool.self) { group in
+            for live in others {
+                group.addTask { @MainActor in await live.handleRemoteNotification().synced }
+            }
+            for await result in group where result { synced = true }
         }
         return (synced, accounts.totalUnread)
+    }
+
+    /// The account a notification is for, by what it carries in clear (`account_id` written by the extension, its
+    /// `key_id`, its `server`, else the account that holds its conversation).
+    func account(of userInfo: [AnyHashable: Any]) -> Account? {
+        RelayedPush.account(userInfo: userInfo, accounts: accounts.list) { account, conversationId in
+            guard let live = accounts.live(for: account.id) else { return false }
+            return ((try? live.store.reader.read { db in try Queries.conversationExists(db, id: conversationId) }) ?? false)
+        }
     }
 
     // MARK: Share extension
@@ -330,6 +355,8 @@ final class AppServices {
         guard !NSApplication.shared.isActive else { return }
         let center = UNUserNotificationCenter.current()
         let account = accounts.account(id: accountId)
+        // « Notifications de ce serveur » turned off: nothing of it is shown here either.
+        guard account?.notificationsEnabled != false else { return }
         let count = accounts.accounts.count
         for alert in alerts {
             let content = UNMutableNotificationContent()
@@ -338,7 +365,8 @@ final class AppServices {
             content.sound = .default
             content.threadIdentifier = alert.conversationId
             // A click opens it (NotificationRouting); `seq` removes it once read (like a push's).
-            var info: [String: Any] = ["conversation_id": alert.conversationId, "seq": alert.seq, "message_id": alert.messageId]
+            var info: [String: Any] = ["conversation_id": alert.conversationId, "seq": alert.seq, "message_id": alert.messageId,
+                                       RelayedPush.accountIdKey: accountId]
             if let server = account?.serverURL.absoluteString { info["server"] = server }
             content.userInfo = info
             center.add(UNNotificationRequest(identifier: alert.messageId, content: content, trigger: nil))
@@ -359,9 +387,9 @@ final class AppServices {
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }
 
-    /// An account is gone: its notifications go (all of them when no account is left, also those of an older server
-    /// that did not name itself).
-    static func removeNotifications(ofServer server: URL, all: Bool) async {
+    /// An account is gone: its notifications go, by the `account_id` the extension wrote or the server they name (all
+    /// of them when no account is left, also those of an older server that did not name itself).
+    static func removeNotifications(ofServer server: URL, accountId: String, all: Bool) async {
         let center = UNUserNotificationCenter.current()
         if all {
             center.removeAllDeliveredNotifications()
@@ -369,8 +397,11 @@ final class AppServices {
         }
         let key = ServerKey.canonical(server)
         let ids = await center.deliveredNotifications().compactMap { notification -> String? in
-            guard let named = notification.request.content.userInfo["server"] as? String,
-                  ServerKey.canonical(named) == key else { return nil }
+            let info = notification.request.content.userInfo
+            if let named = info[RelayedPush.accountIdKey] as? String {
+                return named == accountId ? notification.request.identifier : nil
+            }
+            guard let named = info["server"] as? String, ServerKey.canonical(named) == key else { return nil }
             return notification.request.identifier
         }
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }

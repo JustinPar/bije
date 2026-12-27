@@ -12,6 +12,12 @@ public enum MediaAuth {
         URL(string: baseURL.absoluteString + "/gifs/preview/" + HTTPAPIClient.pathEncode(id))!
     }
 
+    /// `url` is on `baseURL`'s server (same canonical scheme, host and port): checked before any token is read.
+    public static func isOnServer(_ url: URL?, baseURL: URL) -> Bool {
+        guard let url else { return false }
+        return ServerKey.same(url, baseURL)
+    }
+
     /// Adds `Authorization: Bearer <token>` when `request` targets `/media/*` and the GIF previews `/gifs/*` on `baseURL`'s host.
     /// Any other request is returned unchanged, so the token never leaks to another host.
     public static func authorize(_ request: URLRequest, baseURL: URL, token: String?) -> URLRequest {

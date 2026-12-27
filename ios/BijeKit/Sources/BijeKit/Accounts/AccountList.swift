@@ -3,7 +3,7 @@ import Foundation
 public enum AccountListError: Error, Equatable {
     /// 8 accounts already.
     case limitReached
-    /// I already have this account (same server, same user).
+    /// I already have an account on this server (one per server, multi-server rule 1).
     case duplicate(accountId: String)
 }
 
@@ -21,7 +21,7 @@ public struct AccountList: Codable, Equatable, Sendable {
 
     public func account(id: String) -> Account? { accounts.first { $0.id == id } }
 
-    /// The account of a server (several users on one server: the first added).
+    /// The account of a server (one per server).
     public func account(forServer server: URL) -> Account? {
         let key = ServerKey.canonical(server)
         return accounts.first { ServerKey.canonical($0.serverURL) == key }
@@ -37,13 +37,16 @@ public struct AccountList: Codable, Equatable, Sendable {
         accounts.first { $0.pushKeyId == keyId }
     }
 
-    /// Appends an account, refused past the limit or when it is already there.
+    /// Why an account on `server` may not be added, before any request (« Ajouter un serveur », « Rejoindre »):
+    /// already one there, or 8 accounts. Nil when it may.
+    public func refusal(forServer server: URL) -> AccountListError? {
+        if let existing = account(forServer: server) { return .duplicate(accountId: existing.id) }
+        return isFull ? .limitReached : nil
+    }
+
+    /// Appends an account, refused past the limit or when I already have one on its server.
     public mutating func add(_ account: Account) throws {
-        let key = ServerKey.canonical(account.serverURL)
-        if let existing = accounts.first(where: { ServerKey.canonical($0.serverURL) == key && $0.userId == account.userId }) {
-            throw AccountListError.duplicate(accountId: existing.id)
-        }
-        guard !isFull else { throw AccountListError.limitReached }
+        if let refusal = refusal(forServer: account.serverURL) { throw refusal }
         accounts.append(account)
     }
 

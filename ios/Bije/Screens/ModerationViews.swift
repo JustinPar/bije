@@ -219,40 +219,48 @@ struct BlockedPeopleView: View {
 }
 
 /// The blocking « Conditions d'utilisation » sheet, over the whole app while my settings say I have not accepted
-/// them (an account made before #3, or by an older app). Accepted once, for every device of the account.
-struct TermsGate: ViewModifier {
-    let live: LiveSession
-    @State private var accepted = true
-
-    func body(content: Content) -> some View {
-        content
-            .sheet(isPresented: Binding(get: { !accepted }, set: { _ in })) {
-                TermsSheet(live: live)
-                    .interactiveDismissDisabled()
-                    .macSheet(width: 440, height: 420)
-            }
-            .task(id: ObjectIdentifier(live)) {
-                // Only once the server answered `GET /settings`: the defaults say « accepted ».
+/// them (an account made before #3, or by an older app). Accepted once, for every device of the account. With several
+/// accounts, each its own (`TermsGates` in RootView).
+enum TermsGate {
+    /// Whether that account's terms are accepted, at each change. Only once the server answered `GET /settings`: the
+    /// defaults say « accepted ».
+    @MainActor
+    static func acceptance(of live: LiveSession) -> AsyncStream<Bool> {
+        let reader = live.store.reader
+        return AsyncStream { continuation in
+            let task = Task {
                 let observation = ValueObservation.tracking { db -> Bool in
                     guard try Queries.settingsSupported(db) else { return true }
                     return try Queries.settings(db).termsAccepted
                 }
                 .removeDuplicates()
                 do {
-                    for try await value in observation.values(in: live.store.reader) { accepted = value }
+                    for try await value in observation.values(in: reader) { continuation.yield(value) }
                 } catch {}
+                continuation.finish()
             }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 }
 
-private struct TermsSheet: View {
+struct TermsSheet: View {
     let live: LiveSession
+    /// « Sur <nom du serveur> » under the title, with two accounts or more (multi-server rule 15).
+    var serverName: String? = nil
     @State private var busy = false
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
             Form {
+                if let serverName {
+                    Section {
+                        Text("Sur \(serverName)")
+                            .font(.headline)
+                            .accessibilityIdentifier("terms.server")
+                    }
+                }
                 Section {
                     Text(Blocking.termsSummary)
                     Link(Blocking.termsLink, destination: AppConfig.termsURL(for: live.serverURL))

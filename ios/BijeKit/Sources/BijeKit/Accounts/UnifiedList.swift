@@ -33,7 +33,8 @@ public struct AccountConversation: Identifiable, Equatable, Sendable {
         self.item = item
     }
 
-    public var id: String { item.id }
+    /// Account and conversation: the same conversation id could be on two servers.
+    public var id: String { accountId + "\u{1F}" + item.id }
 }
 
 /// One list for every account (spec « La liste des conversations »): « on pense en conversations, pas en serveurs ».

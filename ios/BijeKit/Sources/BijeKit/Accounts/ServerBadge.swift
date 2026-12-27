@@ -3,6 +3,16 @@ import Foundation
 /// The 8 colours a server may take, the same on the server and every app, readable in light and dark.
 public enum ServerPalette {
     public static let colors = ["#2450ff", "#0f9f6e", "#e8710a", "#7c3aed", "#db2777", "#0891b2", "#ca8a04", "#475569"]
+    /// What screen readers say of each colour, in the same order (multi-server rule 9).
+    public static let names = ["Bleu", "Vert", "Orange", "Violet", "Rose", "Turquoise", "Moutarde", "Ardoise"]
+    /// « Mon serveur » without a colour: the derived one applies.
+    public static let noneName = "Aucune"
+
+    /// A palette colour's name, nil for anything else.
+    public static func name(of color: String?) -> String? {
+        guard let color = normalized(color), let index = colors.firstIndex(of: color) else { return nil }
+        return names[index]
+    }
 
     /// FNV-1a 32 bits of the UTF-8 bytes of the canonical address (`ServerKey.canonical`), modulo 8
     /// (`contract/cases/server_color.json`, the same on the web and Android).

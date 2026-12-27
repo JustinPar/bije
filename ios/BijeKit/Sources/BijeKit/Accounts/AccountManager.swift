@@ -28,6 +28,10 @@ public final class AccountManager {
     }
     /// Unread messages per account, after each sync (the badge is their sum).
     public private(set) var unread: [String: Int] = [:]
+    /// The account list could not be loaded (`Accounts.json` there but unreadable, or the single account's token or
+    /// database unreadable before its migration): nothing is decided nor written, the app shows « Impossible d'ouvrir
+    /// les données de Bije » and `retryLoading()` tries again (multi-server rule 2).
+    public private(set) var loadBlocked = false
 
     /// Forwarded to every session (ruling R3), and applied to each new one.
     public var appIsActive = true {
@@ -60,6 +64,8 @@ public final class AccountManager {
     @ObservationIgnored private let removeAccountFiles: @MainActor (String) -> Void
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var pendingId: String?
+    /// `Accounts.json` is there but could not be read: it is never written over.
+    @ObservationIgnored private var listUnreadable = false
     /// The device's APNs token once known, posted to every account (and to each one added later).
     @ObservationIgnored public private(set) var pushToken: String?
     /// A Debug build's token is from Apple's sandbox.
@@ -118,31 +124,73 @@ public final class AccountManager {
     // MARK: Launch
 
     /// App launch: the account list (made from the single account the first time, `AccountMigration`), then every
-    /// account's stored session, without a network round trip. An account whose session does not resume goes.
+    /// account's stored session, without a network round trip. An account is forgotten only when its token is really
+    /// absent: an unreadable token or a database that does not open keeps it, inactive, tried again at the next launch
+    /// (or `resumeInactive()`). Nothing here deletes a file (multi-server rule 2).
     public func restore() {
-        if let stored = accountsStore.load() {
-            list = stored
-        } else {
-            var migrated = AccountList()
-            if let mainStore = openStore(Account.mainId),
-               let main = AccountMigration.legacyAccount(store: mainStore,
-                                                         hasToken: makeTokens(Account.mainId).token() != nil,
-                                                         now: now()) {
-                try? migrated.add(main)
-            }
-            list = migrated
-            save()
+        guard loadList() else {
+            loadBlocked = true
+            return
         }
-        for account in list.accounts {
-            guard let controller = makeController(id: account.id) else { continue }
-            controllers[account.id] = controller
-            controller.restore()
-        }
-        // Accounts whose session did not resume (no token, no store) are forgotten.
-        let gone = list.accounts.filter { controllers[$0.id]?.phase != .active }.map(\.id)
-        for id in gone { forget(id) }
-        if !gone.isEmpty { save() }
+        loadBlocked = false
+        resumeInactive()
         if list.accounts.isEmpty { _ = beginAdding() }
+    }
+
+    /// « Réessayer » on « Impossible d'ouvrir les données de Bije ».
+    public func retryLoading() {
+        guard loadBlocked else { return }
+        restore()
+    }
+
+    /// Every account whose session does not run yet tries to resume (a launch before the first unlock, a database that
+    /// did not open): the first unlock calls it again.
+    public func resumeInactive() {
+        guard !loadBlocked else { return }
+        var gone: [String] = []
+        for account in list.accounts where controllers[account.id]?.phase != .active {
+            guard let controller = controllers[account.id] ?? makeController(id: account.id) else {
+                Log.store.error("an account's database did not open: kept, tried again later")
+                continue
+            }
+            controllers[account.id] = controller
+            if controller.restore() == .noSession { gone.append(account.id) }
+        }
+        // Only a token really absent forgets an account; its files stay (the restore deletes nothing).
+        for id in gone { forget(id, removingFiles: false) }
+        if !gone.isEmpty { save() }
+    }
+
+    /// False when nothing may be decided yet (an unreadable file, a migration to try again).
+    private func loadList() -> Bool {
+        switch accountsStore.read() {
+        case .list(let stored):
+            listUnreadable = false
+            list = stored
+            return true
+        case .unreadable:
+            Log.store.fault("account list unreadable: kept as it is, never written over")
+            listUnreadable = true
+            return false
+        case .missing:
+            listUnreadable = false
+            switch AccountMigration.migrate(store: openStore(Account.mainId), token: makeTokens(Account.mainId).read(),
+                                            now: now()) {
+            case .account(let main):
+                var migrated = AccountList()
+                try? migrated.add(main)
+                list = migrated
+            case .nothing:
+                list = AccountList()
+            case .retryLater:
+                // Not marked done: the next launch (or « Réessayer ») migrates.
+                Log.store.error("single account not migrated yet: its token or database could not be read")
+                return false
+            }
+            // Written only now that the migration succeeded: the file is its mark.
+            save()
+            return true
+        }
     }
 
     // MARK: Adding
@@ -150,7 +198,8 @@ public final class AccountManager {
     /// The session for the onboarding or « Ajouter un serveur » (its own new database and token); nil with 8 accounts.
     public func beginAdding() -> SessionController? {
         if let pending { return pending }
-        guard !list.isFull else { return nil }
+        // Never while the list is unknown: the main account's database could be taken for a new one.
+        guard !loadBlocked, !list.isFull else { return nil }
         let id = list.newAccountId()
         guard let controller = makeController(id: id) else { return nil }
         pendingId = id
@@ -169,6 +218,24 @@ public final class AccountManager {
 
     public func clearAddOutcome() { lastAddOutcome = nil }
 
+    /// Before any request (« Ajouter un serveur », « Rejoindre »): an account on that server already, or 8 accounts.
+    public func refusal(forServer server: URL) -> AccountListError? { list.refusal(forServer: server) }
+
+    /// The session of `accountId` signing in on `server`: refused when another account is there (the filter then
+    /// shows it), or with 8 accounts for a new one.
+    private func refusal(server: URL, forAccount accountId: String) -> OnboardingError? {
+        guard list.account(id: accountId) == nil else { return nil }
+        switch list.refusal(forServer: server) {
+        case .duplicate(let existing):
+            filter = .account(existing)
+            return .alreadyHaveAccount(serverName: list.account(id: existing)?.serverName ?? ServerKey.host(of: server))
+        case .limitReached:
+            return .accountLimit
+        case nil:
+            return nil
+        }
+    }
+
     private func makeController(id: String) -> SessionController? {
         guard let store = openStore(id) else {
             Log.store.fault("an account's store did not open")
@@ -182,6 +249,7 @@ public final class AccountManager {
             self.started(id: id, controller: controller, live: live)
         }
         controller.onSessionEnded = { [weak self] in self?.ended(id: id) }
+        controller.refuseServer = { [weak self] server in self?.refusal(server: server, forAccount: id) }
         return controller
     }
 
@@ -246,7 +314,7 @@ public final class AccountManager {
 
     private func ended(id: String) {
         guard list.account(id: id) != nil else { return }
-        forget(id)
+        forget(id, removingFiles: true)
         save()
         onAccountEnded(id)
         if case .account(let filtered) = filter, filtered == id { filter = .all }
@@ -255,8 +323,8 @@ public final class AccountManager {
     }
 
     /// Everything of an account on this device: its place in the list, its session, push key, image, badge share and
-    /// (except for the main account) its folder.
-    private func forget(_ id: String) {
+    /// (except for the main account, and never at launch) its folder, once its database is closed (`removeAccountFiles`).
+    private func forget(_ id: String, removingFiles: Bool) {
         let account = list.account(id: id)
         list.remove(id: id)
         controllers[id] = nil
@@ -266,7 +334,7 @@ public final class AccountManager {
         var ledger = readLedger()
         ledger.remove(accountId: id)
         writeLedger(ledger)
-        if id != Account.mainId { removeAccountFiles(id) }
+        if removingFiles && id != Account.mainId { removeAccountFiles(id) }
     }
 
     // MARK: Appearance and choices
@@ -329,6 +397,10 @@ public final class AccountManager {
     }
 
     private func save() {
+        guard !listUnreadable else {
+            Log.store.error("account list not written: the file there could not be read")
+            return
+        }
         do { try accountsStore.save(list) } catch {
             Log.store.fault("account list not saved: \(String(describing: error))")
         }
@@ -336,7 +408,16 @@ public final class AccountManager {
 
     // MARK: Badge
 
-    public var totalUnread: Int { unread.values.reduce(0, +) }
+    /// The icon's badge: every account's unread messages read in its own database (the server's rule,
+    /// `Queries.totalUnread`), the last count recorded for an account whose database does not answer.
+    public var totalUnread: Int {
+        list.accounts.reduce(0) { sum, account in
+            if let live = live(for: account.id), let count = try? live.store.totalUnread(me: live.me) {
+                return sum + count
+            }
+            return sum + (unread[account.id] ?? 0)
+        }
+    }
 
     private func recordUnread(id: String, count: Int) {
         guard list.account(id: id) != nil else { return }
@@ -367,17 +448,34 @@ public final class AccountManager {
     /// `computes_badge`, `push_key`, `key_id` and `apns_sandbox`. Without a key (Keychain refused) the server sends
     /// directly, as to an older app.
     func register(pushToken: String, accountId: String) async {
-        guard let live = live(for: accountId) else { return }
+        guard let live = live(for: accountId), list.account(id: accountId)?.notificationsEnabled == true else { return }
         await live.registerPushToken(pushRequest(pushToken: pushToken, accountId: accountId))
     }
 
+    /// `computes_badge` only with a `push_key` (multi-server rule 5): without one the server sends directly, and its
+    /// `aps.badge` is all the badge such a push brings.
     func pushRequest(pushToken: String, accountId: String) -> PushTokenRequest {
-        var request = PushTokenRequest(apnsToken: pushToken, computesBadge: true, apnsSandbox: apnsSandbox)
+        var request = PushTokenRequest(apnsToken: pushToken, apnsSandbox: apnsSandbox)
         if let pair = pushKeyPair(accountId: accountId), let publicKey = pair.publicKeyBase64 {
             request.pushKey = publicKey
             request.keyId = pair.keyId
+            request.computesBadge = true
         }
         return request
+    }
+
+    /// « Notifications de ce serveur » (multi-server rule 10): off, `DELETE /devices/push-token` there (and nothing
+    /// of it is shown here meanwhile); on again, a new registration. Throws what the server answered (the switch
+    /// goes back).
+    public func setNotifications(accountId: String, enabled: Bool) async throws {
+        guard let live = live(for: accountId) else { return }
+        if enabled {
+            update(id: accountId) { $0.pushDisabled = nil }
+            if let pushToken { await register(pushToken: pushToken, accountId: accountId) }
+        } else {
+            try await live.unregisterPushToken()
+            update(id: accountId) { $0.pushDisabled = true }
+        }
     }
 
     private func pushKeyPair(accountId: String) -> PushKeyPair? {

@@ -7,6 +7,12 @@ public protocol APIClient: Sendable {
     func login(_ request: LoginRequest) async throws -> SessionResponse
     func logout() async throws
     func registerPushToken(_ request: PushTokenRequest) async throws
+    /// `DELETE /devices/push-token`: this device gets no more push from this server (« Notifications de ce serveur »
+    /// turned off, multi-server rule 10); its push key goes too.
+    func unregisterPushToken() async throws
+    /// `GET /auth/invite/{code}` (public, multi-server rule 11): whether an invitation still works, and who sent it.
+    /// 404 from an older server.
+    func checkInvite(code: String) async throws -> InviteCheckDTO
     /// `GET /users/me` (multi-server): me, with `server_admin`; 405 from an older server.
     func me() async throws -> MeDTO
     /// `GET /server/info` (public): the server's name, short name, colour and logo; 404 from an older server.

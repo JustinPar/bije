@@ -38,9 +38,6 @@ struct SettingsView: View {
 private struct AccountsOverview: View {
     @Binding var addingServer: Bool
     @Environment(AccountManager.self) private var accounts
-    #if os(macOS)
-    @AppStorage("replySuggestions.enabled") private var replySuggestionsEnabled = false
-    #endif
 
     var body: some View {
         Form {
@@ -58,10 +55,36 @@ private struct AccountsOverview: View {
                 }
                 AddServerRow(addingServer: $addingServer)
             }
-            #if os(macOS)
-            ReplySuggestionsSection(enabled: $replySuggestionsEnabled)
-            #endif
+            AppSection()
         }
+    }
+}
+
+/// « L'app » (multi-server rule 12): what lives on this device only, for every server at once. What is saved on a
+/// server stays in that account's settings.
+private struct AppSection: View {
+    #if os(macOS)
+    @AppStorage("replySuggestions.enabled") private var replySuggestionsEnabled = false
+    #endif
+
+    var body: some View {
+        #if os(macOS)
+        ReplySuggestionsSection(enabled: $replySuggestionsEnabled)
+        #else
+        Section {
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            } label: {
+                Label("Autorisations de l'app", systemImage: "gearshape")
+            }
+            .accessibilityIdentifier("settings.app.permissions")
+        } header: {
+            Text("L'app")
+        } footer: {
+            Text("Sur \(DeviceInfo.thisDevice), pour tous tes serveurs : notifications, photos, micro, agenda.")
+                .foregroundStyle(Theme.Palette.secondaryText)
+        }
+        #endif
     }
 }
 
@@ -117,6 +140,8 @@ private struct ReplySuggestionsSection: View {
                     }
                 }
                 .accessibilityIdentifier("settings.replySuggestions")
+            } header: {
+                Text("L'app")
             } footer: {
                 Text("Une réponse proposée par l'IA de cet appareil. Rien n'est envoyé au serveur. Tab pour la reprendre.")
                     .foregroundStyle(Theme.Palette.secondaryText)
@@ -152,9 +177,8 @@ struct AccountSettingsView: View {
     @State private var autoSave = AutoSavePhotosSetting()
     /// Turned on without the permission to add to Photos: the alert says how to allow it.
     @State private var photosDenied = false
-    #if os(macOS)
-    @AppStorage("replySuggestions.enabled") private var replySuggestionsEnabled = false
-    #endif
+    /// « Notifications de ce serveur » while the server answers.
+    @State private var notificationsBusy = false
 
     private var account: Account? { accountId.flatMap { accounts.account(id: $0) } }
 
@@ -296,9 +320,23 @@ struct AccountSettingsView: View {
                         .foregroundStyle(Theme.Palette.secondaryText)
                 }
 
-                #if os(macOS)
-                if single { ReplySuggestionsSection(enabled: $replySuggestionsEnabled) }
-                #endif
+                // Multi-server rule 10: off, this server stops sending to this device (and nothing of it shows).
+                if let account {
+                    Section {
+                        Toggle("Notifications de ce serveur", isOn: Binding(
+                            get: { account.notificationsEnabled },
+                            set: { setNotifications($0, accountId: account.id) }))
+                            .disabled(notificationsBusy)
+                            .accessibilityIdentifier("settings.serverNotifications")
+                    } header: {
+                        Text("Notifications")
+                    } footer: {
+                        Text("Seulement sur \(DeviceInfo.thisDevice). Tes autres serveurs continuent de t'avertir.")
+                            .foregroundStyle(Theme.Palette.secondaryText)
+                    }
+                }
+
+                if single { AppSection() }
 
                 Section("Serveur") {
                     Text(live.serverURL.absoluteString).foregroundStyle(Theme.Palette.secondaryText).textSelection(.enabled)
@@ -397,6 +435,14 @@ struct AccountSettingsView: View {
     #else
     private static let revokeHint = "Balaye un appareil vers la gauche pour le déconnecter."
     #endif
+
+    private func setNotifications(_ enabled: Bool, accountId: String) {
+        notificationsBusy = true
+        run(reportingTo: $error) {
+            defer { notificationsBusy = false }
+            try await accounts.setNotifications(accountId: accountId, enabled: enabled)
+        }
+    }
 
     private func revoke(_ device: DeviceDTO) {
         perform {

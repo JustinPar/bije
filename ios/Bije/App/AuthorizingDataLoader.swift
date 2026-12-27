@@ -30,14 +30,10 @@ final class AuthorizingDataLoader: DataLoading, @unchecked Sendable {
                   didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
                   completion: @escaping @Sendable (Error?) -> Void) -> any Cancellable {
         var outgoing = request
-        let candidates = lock.withLock { Array(servers.values) }
-        // `MediaAuth.authorize` leaves a request of another host unchanged: the first server it is for authorizes it.
-        for server in candidates {
-            let authorized = MediaAuth.authorize(request, baseURL: server.baseURL, token: server.tokens.token())
-            if authorized.value(forHTTPHeaderField: "Authorization") != nil {
-                outgoing = authorized
-                break
-            }
+        // The server of the request first, by its address alone: the Keychain is read only for that account.
+        let server = lock.withLock { servers.values.first { MediaAuth.isOnServer(request.url, baseURL: $0.baseURL) } }
+        if let server {
+            outgoing = MediaAuth.authorize(request, baseURL: server.baseURL, token: server.tokens.token())
         }
         return inner.loadData(with: outgoing, didReceiveData: didReceiveData, completion: completion)
     }

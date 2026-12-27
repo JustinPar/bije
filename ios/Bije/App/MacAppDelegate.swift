@@ -51,7 +51,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
         Task { @MainActor in
             guard let services = AppServices.current else { return }
-            let outcome = await services.syncAll()
+            let outcome = await services.syncAll(first: services.account(of: userInfo)?.id)
             try? await UNUserNotificationCenter.current().setBadgeCount(outcome.badge)
         }
     }

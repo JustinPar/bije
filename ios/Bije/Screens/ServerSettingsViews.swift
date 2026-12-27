@@ -97,7 +97,7 @@ struct PaletteRow: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(color ?? "Aucune")
+        .accessibilityLabel(ServerPalette.name(of: color) ?? ServerPalette.noneName)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

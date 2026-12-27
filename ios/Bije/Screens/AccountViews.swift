@@ -8,22 +8,36 @@ struct ConversationRoute: Hashable {
 }
 
 /// The screens below run as one account: its session, its controller (logout, account deletion), its media server.
-/// Without that account's session (gone meanwhile) the content keeps the surrounding one.
+/// Never another account's (multi-server rule 13): without that account's session (logged out meanwhile) the screen
+/// says « Ce compte n'est plus connecté. » and does nothing.
 struct AccountScoped: ViewModifier {
     let accountId: String?
     @Environment(AccountManager.self) private var accounts: AccountManager?
 
     func body(content: Content) -> some View {
-        if let accountId, let accounts, let live = accounts.live(for: accountId),
-           let controller = accounts.controllers[accountId] {
-            content
-                .environment(live)
-                .environment(controller)
-                .environment(\.mediaBaseURL, live.serverURL)
-                .environment(\.accountId, accountId)
+        if let accountId, let accounts {
+            if let live = accounts.live(for: accountId), let controller = accounts.controllers[accountId] {
+                content
+                    .environment(live)
+                    .environment(controller)
+                    .environment(\.mediaBaseURL, live.serverURL)
+                    .environment(\.accountId, accountId)
+            } else {
+                AccountGoneView()
+            }
         } else {
             content
         }
+    }
+}
+
+/// A screen of an account that is no longer connected.
+struct AccountGoneView: View {
+    static let text = "Ce compte n'est plus connecté."
+
+    var body: some View {
+        ContentUnavailableView(Self.text, systemImage: "person.crop.circle.badge.xmark")
+            .accessibilityIdentifier("account.gone")
     }
 }
 
@@ -99,9 +113,12 @@ struct AccountChoiceSheet<Content: View>: View {
         if let accountId = chosen ?? initialAccountId {
             content(accountId)
                 .accountScoped(accountId)
-                .onAppear { accounts.markUsed(accountId: accountId) }
         } else {
-            ServerPickerView(title: title, onPick: { chosen = $0 }, onCancel: { dismiss() })
+            ServerPickerView(title: title, onPick: { accountId in
+                // Chosen in « Sur quel serveur ? »: it heads the list next time.
+                accounts.markUsed(accountId: accountId)
+                chosen = accountId
+            }, onCancel: { dismiss() })
         }
     }
 }

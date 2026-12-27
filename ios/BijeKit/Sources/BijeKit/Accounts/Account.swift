@@ -20,6 +20,17 @@ public struct ServerInfoDTO: Codable, Equatable, Sendable {
     }
 }
 
+/// `GET /auth/invite/{code}` (public): « Rejoindre » says who invites me, or that the link no longer works.
+public struct InviteCheckDTO: Codable, Equatable, Sendable {
+    public var valid: Bool
+    public var inviterName: String?
+
+    public init(valid: Bool, inviterName: String? = nil) {
+        self.valid = valid
+        self.inviterName = inviterName
+    }
+}
+
 /// `GET /users/me`: my `UserDTO` plus what only I see of myself. Also the `user` of register and login.
 public struct MeDTO: Decodable, Equatable, Sendable {
     public var user: UserDTO
@@ -76,12 +87,15 @@ public struct Account: Codable, Equatable, Sendable, Identifiable {
     public var serverAdmin: Bool
     /// The `key_id` of this account's push key pair on this device (`PushKeyStore`).
     public var pushKeyId: String?
+    /// « Notifications de ce serveur » turned off on this device (multi-server rule 10): its push token is deleted
+    /// there. Optional so that a list written before it still reads.
+    public var pushDisabled: Bool?
 
     public static let mainId = "main"
 
     public init(id: String, serverURL: URL, userId: String, displayName: String? = nil, addedAt: Date = Date(),
                 lastUsedAt: Date? = nil, server: ServerInfoDTO? = nil, custom: AccountCustomization = AccountCustomization(),
-                serverAdmin: Bool = false, pushKeyId: String? = nil) {
+                serverAdmin: Bool = false, pushKeyId: String? = nil, pushDisabled: Bool? = nil) {
         self.id = id
         self.serverURL = serverURL
         self.userId = userId
@@ -92,7 +106,10 @@ public struct Account: Codable, Equatable, Sendable, Identifiable {
         self.custom = custom
         self.serverAdmin = serverAdmin
         self.pushKeyId = pushKeyId
+        self.pushDisabled = pushDisabled
     }
+
+    public var notificationsEnabled: Bool { pushDisabled != true }
 
     public var isMain: Bool { id == Self.mainId }
 
@@ -123,18 +140,27 @@ public struct Account: Codable, Equatable, Sendable, Identifiable {
 public enum ServerKey {
     public static func canonical(_ url: URL) -> String { canonical(url.absoluteString) }
 
-    /// The string the derived colour hashes (`contract/cases/server_color.json`), also how accounts are matched.
+    /// The string the derived colour hashes (`contract/cases/server_color.json`, `canonical`), also how accounts are
+    /// matched: scheme and host in lowercase, no path nor trailing `/`, no port when it is the scheme's default (443
+    /// in https, 80 in http). An address without a scheme is https. Multi-server rule 6.
     public static func canonical(_ raw: String) -> String {
-        guard let url = AppConfig.normalizedServerURL(raw),
-              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            var text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            while text.hasSuffix("/") { text.removeLast() }
-            return text
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.contains("://") { text = "https://" + text }
+        guard let parts = URLComponents(string: text), let scheme = parts.scheme?.lowercased(),
+              let host = parts.host?.lowercased(), !host.isEmpty else {
+            var fallback = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            while fallback.hasSuffix("/") { fallback.removeLast() }
+            return fallback
         }
-        if let port = parts.port, port == ["http": 80, "https": 443][parts.scheme ?? ""] { parts.port = nil }
-        var text = (parts.url?.absoluteString ?? url.absoluteString).lowercased()
-        while text.hasSuffix("/") { text.removeLast() }
-        return text
+        let hostPart = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        let defaultPort = ["http": 80, "https": 443][scheme]
+        let portPart = parts.port.flatMap { $0 == defaultPort ? nil : ":\($0)" } ?? ""
+        return "\(scheme)://\(hostPart)\(portPart)"
+    }
+
+    /// A folder name of the canonical address, for this server's caches on disk (one account per server).
+    public static func folderName(_ url: URL) -> String {
+        String(canonical(url).map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? $0 : "_" })
     }
 
     public static func host(of url: URL) -> String {

@@ -45,6 +45,10 @@ private struct BijouxTab: View {
                     BijouView(bijouId: route.bijouId).id(route).accountScoped(route.accountId)
                 }
         }
+        // An account gone: its Bijou closes (multi-server rule 13).
+        .onChange(of: accounts.accountIds) { _, ids in
+            path.removeAll { !ids.contains($0.accountId) }
+        }
         .onChange(of: navigator.pendingBijouId, initial: true) { _, id in
             guard let id else { return }
             let accountId = navigator.pendingAccountId ?? accounts.lives.first?.account.id

@@ -9,8 +9,6 @@ struct ConversationListView: View {
     /// The Mac's sidebar: the open conversation is this selection (shown in the window's second
     /// column). nil on the iPhone, where the list pushes conversations on its own stack.
     var selection: Binding<ConversationRoute?>? = nil
-    /// The first account's session (the root's): the search of the server and « Demander à l'IA » without a filter.
-    @Environment(LiveSession.self) private var live
     @Environment(AccountManager.self) private var accounts
     /// Absent in previews.
     @Environment(AppNavigator.self) private var navigator: AppNavigator?
@@ -22,12 +20,15 @@ struct ConversationListView: View {
     @State private var error: String?
     /// The search field (pull the list down): a flat list of matches while it holds text.
     @State private var query = ""
-    /// The search's « Messages » section (#31): the server's results, from 2 characters. Made on the first key.
-    @State private var messageSearch: MessageSearchModel?
-    /// The names those results show (#261), by conversation id then author id (the AI's sources too).
-    @State private var messageAuthorNames: [String: [String: String]] = [:]
-    /// « Demander à l'IA » at the top of the search (spec 2026-11-06-ask-ai-search-design.md). Made on the first key.
+    /// The search's « Messages » section (#31): each shown account's server results, from 2 characters, asked in
+    /// parallel and grouped by server (multi-server rule 14). Made on the first key.
+    @State private var messageSearches: [String: MessageSearchModel] = [:]
+    /// The names those results show (#261), by account, then conversation id, then author id (the AI's sources too).
+    @State private var messageAuthorNames: [String: [String: [String: String]]] = [:]
+    /// « Demander à l'IA » at the top of the search (spec 2026-11-06-ask-ai-search-design.md), of one server only: the
+    /// filter's, or the only account's. Made on the first key.
     @State private var askAI: AskAIModel?
+    @State private var askAccountId: String?
     #if os(macOS)
     /// The row under a drag of files or images (highlighted).
     @State private var dropTargetId: String?
@@ -51,13 +52,10 @@ struct ConversationListView: View {
         return accounts.lives.map { $0.account.id }
     }
 
-    /// The account the server's search and « Demander à l'IA » ask: the filter's, else the first one.
-    private var searchLive: LiveSession {
-        accounts.effectiveFilter.accountId.flatMap { accounts.live(for: $0) } ?? live
-    }
-
-    private var searchAccountId: String? {
-        accounts.effectiveFilter.accountId ?? accounts.lives.first?.account.id
+    /// The account « Demander à l'IA » asks: the filter's, or the only account; nil with « Tous » and several (it then
+    /// offers to choose the server).
+    private var askTargetId: String? {
+        accounts.effectiveFilter.accountId ?? (accounts.lives.count == 1 ? accounts.lives.first?.account.id : nil)
     }
 
     /// The badge a row shows on its avatar, with two accounts or more.
@@ -65,9 +63,9 @@ struct ConversationListView: View {
         several ? accounts.badges[accountId] : nil
     }
 
-    /// The account that holds a conversation (the list knows it), else the first one.
+    /// The account that holds a conversation (the list knows it): never another account's.
     private func accountId(of conversationId: String) -> String? {
-        allRows.first { $0.id == conversationId }?.accountId ?? accounts.lives.first?.account.id
+        allRows.first { $0.item.id == conversationId }?.accountId
     }
 
     /// The dot on « Groupes publics »: a group became public since my last visit of the list.
@@ -105,7 +103,7 @@ struct ConversationListView: View {
                 group.results.conversations.map { ConversationRoute(accountId: group.accountId, conversationId: $0.id) }
             }
         }
-        return rows.map { ConversationRoute(accountId: $0.accountId, conversationId: $0.id) }
+        return rows.map { ConversationRoute(accountId: $0.accountId, conversationId: $0.item.id) }
     }
 
     /// Opens a conversation: in the Mac's second column, or pushed on the iPhone's stack.
@@ -169,12 +167,23 @@ struct ConversationListView: View {
             .onChange(of: query) { _, text in search(text) }
             // Another filter: the server's search asks another account.
             .onChange(of: accounts.effectiveFilter) {
-                messageSearch = nil
+                messageSearches = [:]
                 askAI = nil
+                askAccountId = nil
                 if !trimmedQuery.isEmpty { search(query) }
             }
-            .onChange(of: messageSearch?.results.messages.map(\.id)) { readMessageAuthorNames() }
+            .onChange(of: messageSearches.mapValues { $0.results.messages.map(\.id) }) { readMessageAuthorNames() }
             .onChange(of: askAI?.sources.map(\.id)) { readMessageAuthorNames() }
+            // An account gone: its screens close (multi-server rule 13).
+            .onChange(of: accounts.accountIds) { _, ids in
+                path.removeAll { !ids.contains($0.accountId) }
+                if let route = selection?.wrappedValue, !ids.contains(route.accountId) { selection?.wrappedValue = nil }
+                messageSearches = messageSearches.filter { ids.contains($0.key) }
+                if let askAccountId, !ids.contains(askAccountId) {
+                    askAI = nil
+                    self.askAccountId = nil
+                }
+            }
             #if os(macOS)
             .onChange(of: navigator?.searchRequest) { MacSearchField.focus() }
             .onChange(of: navigator?.clearSearchRequest) { query = "" }
@@ -285,14 +294,24 @@ struct ConversationListView: View {
 
     // MARK: Search
 
+    /// Every shown account's server is searched at once; « Demander à l'IA » asks one server only.
     private func search(_ text: String) {
-        let searchLive = searchLive
-        let search = messageSearch ?? MessageSearchModel(availability: searchLive.searchAvailability,
-                                                         load: messageSearchLoader(searchLive))
-        if messageSearch == nil { messageSearch = search }
-        search.search(text)
-        let ask = askAI ?? AskAIModel(availability: searchLive.searchAvailability, load: askLoader(searchLive))
-        if askAI == nil { askAI = ask }
+        for id in shownAccountIds {
+            guard let live = accounts.live(for: id) else { continue }
+            let search = messageSearches[id] ?? MessageSearchModel(availability: live.searchAvailability,
+                                                                   load: messageSearchLoader(live))
+            if messageSearches[id] == nil { messageSearches[id] = search }
+            search.search(text)
+        }
+        guard let target = askTargetId, let live = accounts.live(for: target) else {
+            askAI = nil
+            askAccountId = nil
+            return
+        }
+        let ask = askAccountId == target ? askAI ?? AskAIModel(availability: live.searchAvailability, load: askLoader(live))
+                                         : AskAIModel(availability: live.searchAvailability, load: askLoader(live))
+        askAI = ask
+        askAccountId = target
         ask.update(text)
     }
 
@@ -312,11 +331,15 @@ struct ConversationListView: View {
         let groups = searchGroups
         let nothing = groups.allSatisfy { $0.results.isEmpty }
         // « Demander à l'IA » first, even when the words find nothing: that is where it helps most.
-        if let ask = askAI, ask.isShown {
-            let conversations = searchConversationsById
-            AskAICard(ask: ask, onSource: openMessage, keepsSource: { conversations[$0.conversationId] != nil }) { message in
-                messageRow(message, query: "", in: conversations)
+        if let ask = askAI, ask.isShown, let askId = askAccountId {
+            let conversations = conversationsById(askId)
+            AskAICard(ask: ask, onSource: { openMessage($0, accountId: askId) },
+                      keepsSource: { conversations[$0.conversationId] != nil }) { message in
+                messageRow(message, query: "", accountId: askId, in: conversations)
             }
+            .environment(\.mediaBaseURL, accounts.live(for: askId)?.serverURL)
+        } else if askTargetId == nil, trimmedQuery.count >= 2 {
+            askChooseServer
         }
         if nothing && messageSearchFoundNothing {
             Text("Aucun résultat pour « \(trimmedQuery) »")
@@ -373,66 +396,98 @@ struct ConversationListView: View {
         .accessibilityIdentifier("search.person.\(user.id)")
     }
 
-    /// « Messages » (#31): what the server found, a page at a time; its states in place of the rows. Hidden with a
-    /// server older than the search (404).
+    /// « Demander à l'IA » with « Tous » and several servers: the AI of one server reads only that server's
+    /// conversations, so the server is chosen first (the list then shows it).
+    private var askChooseServer: some View {
+        Menu {
+            ForEach(accounts.lives.map { $0.account }) { account in
+                Button(account.serverName) { accounts.filter = .account(account.id) }
+            }
+        } label: {
+            Label("Demander à l'IA… Choisis d'abord le serveur", systemImage: "sparkles")
+                .font(Theme.Typography.listPreview)
+        }
+        .accessibilityIdentifier("search.ask.chooseServer")
+    }
+
+    /// « Messages » (#31): what each server found, a page at a time; its states in place of the rows. A server older
+    /// than the search (404) shows nothing. With several servers shown, one section per server, under its badge.
     @ViewBuilder private var messageResults: some View {
-        if let search = messageSearch, search.phase != .idle, search.phase != .failed(.unavailable) {
-            let conversations = searchConversationsById
-            let messages = shownMessages(search)
-            Section(MessageSearch.sectionTitle) {
-                ForEach(messages, id: \.id) { message in
-                    Button { openMessage(message) } label: {
-                        messageRow(message, query: search.query, in: conversations)
+        let several = shownAccountIds.count > 1
+        ForEach(shownAccountIds, id: \.self) { accountId in
+            if let search = messageSearches[accountId], search.phase != .idle, search.phase != .failed(.unavailable) {
+                let conversations = conversationsById(accountId)
+                let messages = shownMessages(search, accountId: accountId)
+                Section {
+                    ForEach(messages, id: \.id) { message in
+                        Button { openMessage(message, accountId: accountId) } label: {
+                            messageRow(message, query: search.query, accountId: accountId, in: conversations)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("search.message.\(message.id)")
+                        .onAppear {
+                            if message.id == messages.last?.id { search.loadMore() }
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("search.message.\(message.id)")
-                    .onAppear {
-                        if message.id == messages.last?.id { search.loadMore() }
+                    MessageSearchStatus(search: search, emptyText: MessageSearch.noMessage, nothingShown: messages.isEmpty)
+                        .listRowSeparator(.hidden)
+                        // No row shown (every result so far of a conversation this device does not hold): no last row
+                        // to reach, so the next page at once, as the web does.
+                        .task(id: "\(search.query)|\(search.results.messages.count)") {
+                            if messages.isEmpty { search.loadMore() }
+                        }
+                } header: {
+                    if several, let badge = accounts.badges[accountId] {
+                        HStack(spacing: Theme.Spacing.xs) {
+                            ServerNameLabel(badge: badge, font: .subheadline)
+                            Text("· \(MessageSearch.sectionTitle)").font(.subheadline)
+                        }
+                    } else {
+                        Text(MessageSearch.sectionTitle)
                     }
                 }
-                MessageSearchStatus(search: search, emptyText: MessageSearch.noMessage, nothingShown: messages.isEmpty)
-                    .listRowSeparator(.hidden)
-                    // No row shown (every result so far of a conversation this device does not hold): no last row to
-                    // reach, so the next page at once, as the web does.
-                    .task(id: "\(search.query)|\(search.results.messages.count)") {
-                        if messages.isEmpty { search.loadMore() }
-                    }
+                .environment(\.mediaBaseURL, accounts.live(for: accountId)?.serverURL)
             }
-            .environment(\.mediaBaseURL, searchLive.serverURL)
         }
     }
 
-    /// The conversations of the account the server's search asks.
-    private var searchConversationsById: [String: ConversationListItem] {
-        let items = searchAccountId.flatMap { lists.contents[$0]?.items } ?? []
+    /// The conversations of one account, by id.
+    private func conversationsById(_ accountId: String) -> [String: ConversationListItem] {
+        let items = lists.contents[accountId]?.items ?? []
         return Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// A message found (or an AI's source, with no `query`: nothing in bold), as the « Messages » section shows it.
-    private func messageRow(_ message: MessageDTO, query: String,
+    private func messageRow(_ message: MessageDTO, query: String, accountId: String,
                             in conversations: [String: ConversationListItem]) -> MessageSearchRow {
         let conversation = conversations[message.conversationId]
         return MessageSearchRow(
             message: message, query: query, conversation: conversation,
-            author: MessageSearch.lineAuthor(isMine: message.authorId == searchLive.me, isGroup: conversation?.isGroup == true,
-                                             name: messageAuthorNames[message.conversationId]?[message.authorId]))
+            author: MessageSearch.lineAuthor(isMine: message.authorId == accounts.live(for: accountId)?.me,
+                                             isGroup: conversation?.isGroup == true,
+                                             name: messageAuthorNames[accountId]?[message.conversationId]?[message.authorId]))
     }
 
-    /// The results the section shows: one of a conversation this device does not hold (yet) is left out, as on the
+    /// The results a section shows: one of a conversation this device does not hold (yet) is left out, as on the
     /// web: it would open on nothing.
-    private func shownMessages(_ search: MessageSearchModel) -> [MessageDTO] {
-        let known = Set(searchConversationsById.keys)
+    private func shownMessages(_ search: MessageSearchModel, accountId: String) -> [MessageDTO] {
+        let known = Set(conversationsById(accountId).keys)
         return search.results.messages.filter { known.contains($0.conversationId) }
     }
 
-    /// No message to show and none coming: below 2 characters, nothing found, or a server without the search.
+    /// No message to show and none coming from any server: below 2 characters, nothing found, or servers without the
+    /// search.
     private var messageSearchFoundNothing: Bool {
-        guard let search = messageSearch else { return true }
-        switch search.phase {
-        case .idle, .empty, .failed(.unavailable): return true
-        // Results, none of them shown, and no page left to ask.
-        case .results: return shownMessages(search).isEmpty && !search.results.hasMore && search.results.failure == nil
-        case .searching, .failed: return false
+        shownAccountIds.allSatisfy { accountId in
+            guard let search = messageSearches[accountId] else { return true }
+            switch search.phase {
+            case .idle, .empty, .failed(.unavailable): return true
+            // Results, none of them shown, and no page left to ask.
+            case .results:
+                return shownMessages(search, accountId: accountId).isEmpty && !search.results.hasMore
+                    && search.results.failure == nil
+            case .searching, .failed: return false
+            }
         }
     }
 
@@ -452,21 +507,29 @@ struct ConversationListView: View {
         return { question in try await live.askAI(question: question, conversationId: nil) }
     }
 
+    /// Each account's names, read in its own database.
     private func readMessageAuthorNames() {
-        let found = (messageSearch?.results.messages ?? []) + (askAI?.sources ?? [])
-        messageAuthorNames = (try? searchLive.store.reader.read { db in try Queries.searchAuthorNames(db, for: found) }) ?? [:]
+        var names: [String: [String: [String: String]]] = [:]
+        for entry in accounts.lives {
+            let id = entry.account.id
+            var found = messageSearches[id]?.results.messages ?? []
+            if askAccountId == id { found += askAI?.sources ?? [] }
+            guard !found.isEmpty else { continue }
+            names[id] = (try? entry.live.store.reader.read { db in try Queries.searchAuthorNames(db, for: found) }) ?? [:]
+        }
+        messageAuthorNames = names
     }
 
-    /// A message found opens its conversation on it, highlighted, as a notification does: the search stays as it is
-    /// for the way back.
-    private func openMessage(_ message: MessageDTO) {
+    /// A message found opens its conversation on it, in its account, highlighted, as a notification does: the search
+    /// stays as it is for the way back.
+    private func openMessage(_ message: MessageDTO, accountId: String) {
         guard let navigator else {
-            open(message.conversationId, accountId: searchAccountId)
+            open(message.conversationId, accountId: accountId)
             return
         }
         navigator.notifiedMessage = NotifiedMessage(conversationId: message.conversationId, messageId: message.id,
                                                     seq: message.seq)
-        navigator.pendingAccountId = searchAccountId
+        navigator.pendingAccountId = accountId
         navigator.pendingConversationId = message.conversationId
     }
 

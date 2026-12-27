@@ -94,12 +94,12 @@ struct BijouView: View {
         }
         // Already in the calendar from another device sharing it (or the old 📅): « Dans mon agenda » at once.
         .onChange(of: content.bijou?.id, initial: true) { _, id in
-            if id != nil, !content.inCalendar, let bijou = content.bijou { BijouCalendar.shared.attachExisting(bijou) }
+            if id != nil, !content.inCalendar, let bijou = content.bijou { BijouCalendar.shared.attachExisting(bijou, accountId: accountId, live: live) }
         }
         .modifier(CalendarPrompts(ask: $calendarAsk, refused: $calendarRefused, remove: $calendarRemove,
                                   onAllow: { Task { await allowCalendar() } },
                                   onFrozen: { if let bijou = content.bijou { frozenCopy(bijou) } },
-                                  onRemove: { error = BijouCalendar.shared.remove(bijouId: bijouId) }))
+                                  onRemove: { error = BijouCalendar.shared.remove(bijouId: bijouId, accountId: accountId, live: live) }))
     }
 
     // MARK: Data
@@ -517,7 +517,7 @@ struct BijouView: View {
     }
 
     private func addFollowed(_ bijou: BijouDTO) {
-        if let failure = BijouCalendar.shared.add(bijou) { error = failure }
+        if let failure = BijouCalendar.shared.add(bijou, accountId: accountId, live: live) { error = failure }
     }
 
     private func frozenCopy(_ bijou: BijouDTO) {

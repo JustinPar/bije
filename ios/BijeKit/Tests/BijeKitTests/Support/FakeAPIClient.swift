@@ -137,6 +137,10 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         lock.withLock { pushTokenRequests.append(request) }
         try voidResult.get()
     }
+    func unregisterPushToken() async throws { record("deletePushToken"); try voidResult.get() }
+    /// `GET /auth/invite/{code}` (default: unscripted).
+    var inviteCheckResult: Result<InviteCheckDTO, Error> = .failure(FakeAPIClient.unscripted)
+    func checkInvite(code: String) async throws -> InviteCheckDTO { record("checkInvite:\(code)"); return try inviteCheckResult.get() }
     /// `GET /users/me` (default: unscripted).
     var meResult: Result<MeDTO, Error> = .failure(FakeAPIClient.unscripted)
     func me() async throws -> MeDTO { record("me"); return try meResult.get() }

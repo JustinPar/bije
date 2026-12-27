@@ -24,6 +24,14 @@ final class DevFileTokenStore: TokenStore, @unchecked Sendable {
         lock.withLock { try? String(contentsOf: url, encoding: .utf8) }
     }
 
+    func read() -> TokenRead {
+        lock.withLock {
+            guard FileManager.default.fileExists(atPath: url.path) else { return .absent }
+            guard let token = try? String(contentsOf: url, encoding: .utf8) else { return .unreadable }
+            return .present(token)
+        }
+    }
+
     func save(_ token: String) throws {
         try lock.withLock {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -12,6 +12,9 @@ struct JoinServerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var controller: SessionController?
     @State private var info: ServerInfoDTO?
+    /// `GET /auth/invite/{code}` (rule 11): who invites me, or that the link no longer works. Nil before the answer and
+    /// from an older server (the address is shown).
+    @State private var invite: InviteCheckDTO?
     @State private var name = ""
     @State private var password = ""
     @State private var acceptedTerms = false
@@ -33,9 +36,16 @@ struct JoinServerView: View {
                     VStack(spacing: Theme.Spacing.m) {
                         if let badge { ServerBadgeView(badge: badge, size: 64) }
                         Text(serverName).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
-                        Text(ServerKey.canonical(serverURL))
-                            .font(.footnote)
-                            .foregroundStyle(Theme.Palette.secondaryText)
+                        if let inviter = invite?.inviterName, !inviter.isEmpty {
+                            Text("\(inviter) t'invite sur ce serveur Bije.")
+                                .font(.footnote)
+                                .multilineTextAlignment(.center)
+                                .accessibilityIdentifier("join.inviter")
+                        } else {
+                            Text(ServerKey.canonical(serverURL))
+                                .font(.footnote)
+                                .foregroundStyle(Theme.Palette.secondaryText)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Theme.Spacing.m)
@@ -44,7 +54,12 @@ struct JoinServerView: View {
 
                 if controller == nil {
                     Section {
-                        Text("Tu as déjà \(AccountList.limit) serveurs. Déconnecte-toi de l'un d'eux pour en rejoindre un autre.")
+                        Text(OnboardingError.accountLimitText)
+                    }
+                } else if invite?.valid == false {
+                    Section {
+                        Text("Ce lien d'invitation n'est plus valable.")
+                            .accessibilityIdentifier("join.invalid")
                     }
                 } else {
                     Section {
@@ -124,6 +139,11 @@ struct JoinServerView: View {
             let api = HTTPAPIClient(baseURL: serverURL, tokens: InMemoryTokenStore())
             info = try? await api.serverInfo()
         }
+        .task(id: controller == nil) {
+            // Public too: who invites me (an older server answers 404: the address stays).
+            guard let controller, let code = InviteCode.parse(link) else { return }
+            invite = try? await controller.checkInvite(serverURL: serverURL, code: code)
+        }
     }
 
     private func join() async {
@@ -146,7 +166,7 @@ struct JoinServerView: View {
         case .duplicate(let accountId)?:
             navigator?.alreadyMember = accounts.account(id: accountId)?.serverName ?? serverName
         case .limitReached?:
-            error = "Tu as déjà \(AccountList.limit) serveurs."
+            error = OnboardingError.accountLimitText
             return
         case .added?, nil:
             break
@@ -171,8 +191,7 @@ struct AddServerSheet: View {
                 if let controller {
                     OnboardingView().environment(controller)
                 } else if started {
-                    ContentUnavailableView("Tu as déjà \(AccountList.limit) serveurs", systemImage: "server.rack",
-                                           description: Text("Déconnecte-toi d'un serveur pour en ajouter un autre."))
+                    ContentUnavailableView(OnboardingError.accountLimitText, systemImage: "server.rack")
                 }
             }
             .navigationTitle("Ajouter un serveur")

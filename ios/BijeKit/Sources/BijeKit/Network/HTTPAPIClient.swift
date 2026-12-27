@@ -44,6 +44,14 @@ public final class HTTPAPIClient: APIClient, @unchecked Sendable {
         try await sendNoContent("POST", "/devices/push-token", body: request)
     }
 
+    public func unregisterPushToken() async throws {
+        try await sendNoContent("DELETE", "/devices/push-token")
+    }
+
+    public func checkInvite(code: String) async throws -> InviteCheckDTO {
+        try await send("GET", "/auth/invite/\(Self.pathEncode(code))", authenticated: false)
+    }
+
     public func me() async throws -> MeDTO {
         try await send("GET", "/users/me")
     }

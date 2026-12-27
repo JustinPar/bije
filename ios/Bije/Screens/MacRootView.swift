@@ -40,6 +40,11 @@ struct MacRootView: View {
             navigator.section = .bijoux
             if let accountId { bijouSelection = BijouRoute(accountId: accountId, bijouId: id) }
         }
+        // An account gone: its conversation and its Bijou close (multi-server rule 13).
+        .onChange(of: accounts.accountIds) { _, ids in
+            if let route = selection, !ids.contains(route.accountId) { selection = nil }
+            if let route = bijouSelection, !ids.contains(route.accountId) { bijouSelection = nil }
+        }
         // The « Conversations » menu from the Bijoux: back to the conversations first. Their list takes ⌘1 to ⌘9
         // and ⌃⇥ once shown; ⌘F is asked again once it is there (its search field must exist).
         .onChange(of: navigator.positionRequest) { _, request in

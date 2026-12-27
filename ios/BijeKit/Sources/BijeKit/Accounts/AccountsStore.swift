@@ -19,11 +19,27 @@ public struct AccountsStore: Sendable {
 
     public var fileURL: URL { directory.appendingPathComponent(Self.fileName, isDirectory: false) }
 
-    /// Nil when there is no file yet: the first launch of this version, when the single account becomes the first
-    /// one (`AccountMigration`), or a fresh install.
+    /// What the file holds. Unreadable is not absent (multi-server rule 2): such a file is never written over.
+    public enum Loaded: Equatable, Sendable {
+        case list(AccountList)
+        /// No file yet: the first launch of this version, when the single account becomes the first one
+        /// (`AccountMigration`), or a fresh install.
+        case missing
+        /// There, but it could not be read or decoded (locked device, a damaged file).
+        case unreadable
+    }
+
+    public func read() -> Loaded {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return .missing }
+        guard let data = try? Data(contentsOf: fileURL),
+              let list = try? JSONDecoder().decode(AccountList.self, from: data) else { return .unreadable }
+        return .list(list)
+    }
+
+    /// The list, nil when there is none or it could not be read (the extensions, which never write it).
     public func load() -> AccountList? {
-        guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? JSONDecoder().decode(AccountList.self, from: data)
+        if case .list(let list) = read() { return list }
+        return nil
     }
 
     public func save(_ list: AccountList) throws {
@@ -70,6 +86,16 @@ public struct AccountsStore: Sendable {
 /// The single account of the versions before several (spec « Migration »): its database, token and server become
 /// account n° 1, with nothing downloaded again nor asked.
 public enum AccountMigration {
+    /// What the single-account app left.
+    public enum Outcome: Equatable, Sendable {
+        /// Its account, to keep as n° 1.
+        case account(Account)
+        /// Nothing to keep (never signed in, or the token really absent): the migration is done.
+        case nothing
+        /// The token or the database could not be read: nothing is decided, the next launch tries again.
+        case retryLater
+    }
+
     /// The main account read from what the single-account app left: its store's server and user, and a token.
     public static func legacyAccount(store: Store, hasToken: Bool, now: Date = Date()) -> Account? {
         guard hasToken,
@@ -77,5 +103,22 @@ public enum AccountMigration {
               let raw = try? store.meta(.serverURL), let server = AppConfig.normalizedServerURL(raw) else { return nil }
         let name = (try? store.reader.read { db in try Queries.user(db, id: userId) })?.displayName
         return Account(id: Account.mainId, serverURL: server, userId: userId, displayName: name, addedAt: now)
+    }
+
+    /// `store` nil: the main database did not open. Idempotent: run again until it answers something else than
+    /// `retryLater`.
+    public static func migrate(store: Store?, token: TokenRead, now: Date = Date()) -> Outcome {
+        guard let store else { return .retryLater }
+        switch token {
+        case .unreadable:
+            return .retryLater
+        case .absent:
+            return .nothing
+        case .present:
+            let userId: String?
+            do { userId = try store.meta(.meUserId) } catch { return .retryLater }
+            guard userId != nil else { return .nothing }
+            return legacyAccount(store: store, hasToken: true, now: now).map(Outcome.account) ?? .nothing
+        }
     }
 }

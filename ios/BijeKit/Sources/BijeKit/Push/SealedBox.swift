@@ -27,7 +27,8 @@ public enum SealedBox {
         guard let ephemeralKey = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: Data(ephemeral)),
               let secret = try? privateKey.sharedSecretFromKeyAgreement(with: ephemeralKey) else { return nil }
         let shared = secret.withUnsafeBytes { [UInt8]($0) }
-        guard shared.count == 32 else { return nil }
+        // A low-order ephemeral key gives an all-zero secret, which anyone knows: refused, like libsodium does.
+        guard shared.count == 32, !isAllZero(shared) else { return nil }
         let boxKey = Salsa20.hsalsa20(key: shared, input: [UInt8](repeating: 0, count: 16))
         let nonce = Blake2b.hash(ephemeral + recipient, outputLength: 24)
         let stream = Salsa20.xsalsa20Stream(key: boxKey, nonce: nonce, count: 32 + ciphertext.count)
@@ -38,6 +39,13 @@ public enum SealedBox {
             clear[index] = ciphertext[index] ^ stream[32 + index]
         }
         return Data(clear)
+    }
+
+    /// Constant time, like the tag's comparison.
+    static func isAllZero(_ bytes: [UInt8]) -> Bool {
+        var accumulated: UInt8 = 0
+        for byte in bytes { accumulated |= byte }
+        return accumulated == 0
     }
 
     static func constantTimeEqual(_ a: [UInt8], _ b: [UInt8]) -> Bool {

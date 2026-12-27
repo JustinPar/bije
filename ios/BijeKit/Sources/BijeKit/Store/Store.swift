@@ -159,6 +159,14 @@ public final class Store: Sendable {
         }
     }
 
+    /// Closes the database before its files are deleted (an account forgotten, multi-server rule 13): any later
+    /// access throws.
+    public func close() {
+        do { try writer.close() } catch {
+            Log.store.error("store not closed: \(String(describing: error))")
+        }
+    }
+
     /// A write outside any transaction with no read in progress: a barrier on a pool, a plain write on a queue
     /// (in-memory stores, which have no concurrent readers).
     private func exclusively(_ body: (Database) throws -> Void) throws {

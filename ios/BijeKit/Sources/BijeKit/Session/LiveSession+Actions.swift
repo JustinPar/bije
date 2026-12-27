@@ -660,6 +660,11 @@ extension LiveSession {
         }
     }
 
+    /// « Notifications de ce serveur » turned off: `DELETE /devices/push-token` on this server (its push key goes too).
+    public func unregisterPushToken() async throws {
+        try await api.unregisterPushToken()
+    }
+
     // MARK: Helpers
 
     private func flushOutbox() {

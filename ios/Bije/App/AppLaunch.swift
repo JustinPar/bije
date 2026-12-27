@@ -14,8 +14,8 @@ final class AppLaunch {
     @ObservationIgnored var onReady: (() -> Void)?
     /// A notification tapped before the services existed: opened as soon as they do.
     @ObservationIgnored var pendingTarget: PushTarget?
-    /// ... and the server it named.
-    @ObservationIgnored var pendingServer: String?
+    /// ... and what it carried (its account).
+    @ObservationIgnored var pendingUserInfo: [AnyHashable: Any] = [:]
 
     private init() {}
 
@@ -32,8 +32,8 @@ final class AppLaunch {
             onReady?()
             if let target = pendingTarget {
                 pendingTarget = nil
-                NotificationRouting.route(target, server: pendingServer, in: services)
-                pendingServer = nil
+                NotificationRouting.route(target, userInfo: pendingUserInfo, in: services)
+                pendingUserInfo = [:]
             }
         case .failure(let failure):
             self.failure = failure

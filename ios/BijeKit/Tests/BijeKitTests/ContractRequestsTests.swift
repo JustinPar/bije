@@ -40,6 +40,8 @@ final class ContractRequestsTests: XCTestCase {
                                                                 pushKey: "mQKJY/+3Muj/R2bkFdMy6oykjipgFEv1lLx8fH/Nezg=",
                                                                 keyId: "k1_A-b", apnsSandbox: true))
             },
+            Case(method: "unregisterPushToken") { try await $0.unregisterPushToken() },
+            Case(method: "checkInvite") { _ = try await $0.checkInvite(code: "9f86d081884c7d65") },
             Case(method: "me") { _ = try await $0.me() },
             Case(method: "serverInfo") { _ = try await $0.serverInfo() },
             Case(method: "updateServerInfo") { _ = try await $0.updateServerInfo(ServerInfoChange(name: "Asso du quartier", shortName: "Asso", color: .set("#7c3aed"))) },

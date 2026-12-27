@@ -369,4 +369,11 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertEqual(list.map(\.usesLeft), [10, 1])
         XCTAssertEqual(list[1].expiresAt, Timestamp.parse("2027-01-02T18:40:12Z"))
     }
+
+    /// « Rejoindre » (multi-server rule 11): `GET /auth/invite/{code}` (`invite_info`).
+    func testInviteInfoExample() throws {
+        XCTAssertEqual(try Fixture.decode(InviteCheckDTO.self, "invite_info"), InviteCheckDTO(valid: true, inviterName: "Léa"))
+        let invalid = try BijeJSON.decoder().decode(InviteCheckDTO.self, from: Data(#"{"valid":false,"inviter_name":null}"#.utf8))
+        XCTAssertEqual(invalid, InviteCheckDTO(valid: false, inviterName: nil))
+    }
 }

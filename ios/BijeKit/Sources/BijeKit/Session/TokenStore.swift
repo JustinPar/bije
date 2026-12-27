@@ -1,11 +1,35 @@
 import Foundation
 import Security
 
+/// What reading the token found: an account is forgotten only when its token is really absent, never when the
+/// Keychain could not be read (locked device, a passing error): multi-server rule 2.
+public enum TokenRead: Equatable, Sendable {
+    case present(String)
+    /// No item (`errSecItemNotFound`), or none ever saved.
+    case absent
+    /// Any other answer of the Keychain: the token may well be there.
+    case unreadable
+
+    public var token: String? {
+        if case .present(let token) = self { return token }
+        return nil
+    }
+}
+
 /// Where the session token lives. The app uses the Keychain; tests use memory.
 public protocol TokenStore: Sendable {
     func token() -> String?
     func save(_ token: String) throws
     func clear()
+    /// Like `token()`, telling an absent token from an unreadable one.
+    func read() -> TokenRead
+}
+
+extension TokenStore {
+    /// A store that cannot fail to read (memory, a file): no token is an absent one.
+    public func read() -> TokenRead {
+        token().map(TokenRead.present) ?? .absent
+    }
 }
 
 public final class InMemoryTokenStore: TokenStore, @unchecked Sendable {
@@ -16,9 +40,24 @@ public final class InMemoryTokenStore: TokenStore, @unchecked Sendable {
         value = token
     }
 
-    public func token() -> String? { lock.withLock { value } }
+    private var isUnreadable = false
+
+    /// Tests: the Keychain refusing to answer (multi-server rule 2).
+    public var unreadable: Bool {
+        get { lock.withLock { isUnreadable } }
+        set { lock.withLock { isUnreadable = newValue } }
+    }
+
+    public func token() -> String? { lock.withLock { isUnreadable ? nil : value } }
     public func save(_ token: String) throws { lock.withLock { value = token } }
     public func clear() { lock.withLock { value = nil } }
+
+    public func read() -> TokenRead {
+        lock.withLock {
+            if isUnreadable { return .unreadable }
+            return value.map(TokenRead.present) ?? .absent
+        }
+    }
 }
 
 public struct KeychainError: Error, Equatable {
@@ -56,15 +95,23 @@ public final class KeychainTokenStore: TokenStore, @unchecked Sendable {
         return query
     }
 
-    public func token() -> String? {
-        if let token = read(query()) { return token }
+    public func token() -> String? { read().token }
+
+    public func read() -> TokenRead {
+        let current = read(query())
+        if case .present = current { return current }
         #if os(macOS)
         // The app only (the extension never owned a legacy item, and reading another's would prompt the user).
-        guard accessGroup == nil, let legacy = read(query(legacy: true)) else { return nil }
+        guard accessGroup == nil else { return current }
+        let old = read(query(legacy: true))
+        guard case .present(let legacy) = old else {
+            // Absent only when neither keychain has it; unreadable when either could not answer.
+            return current == .unreadable || old == .unreadable ? .unreadable : .absent
+        }
         if (try? add(legacy, to: query())) != nil { SecItemDelete(query(legacy: true) as CFDictionary) }
-        return legacy
+        return old
         #else
-        return nil
+        return current
         #endif
     }
 
@@ -89,14 +136,17 @@ public final class KeychainTokenStore: TokenStore, @unchecked Sendable {
         #endif
     }
 
-    private func read(_ base: [String: Any]) -> String? {
+    private func read(_ base: [String: Any]) -> TokenRead {
         var query = base
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return .absent }
+        guard status == errSecSuccess, let data = item as? Data, let token = String(data: data, encoding: .utf8) else {
+            return .unreadable
+        }
+        return .present(token)
     }
 
     /// Updates the item, else adds it.
