@@ -79,7 +79,7 @@ final class InvitesTests: XCTestCase {
 
     func testTheHostingLink() {
         XCTAssertEqual(AppConfig.hostingPrompt, "Pas encore de serveur ? Héberger le tien")
-        XCTAssertEqual(AppConfig.hostingURL.absoluteString, "https://bije.dev/heberger.html")
+        XCTAssertEqual(AppConfig.hostingURL.absoluteString, "https://chat.bije.dev/heberger.html")
     }
 }
 

@@ -8,7 +8,7 @@ remplit l'adresse du serveur, et pour un compte existant on tape cette adresse.
 Compter un abonnement Railway (le serveur et Postgres tournent en continu) et une dizaine de minutes la première fois.
 
 Le plus simple : le bouton [« Deploy on Railway »](https://railway.com/deploy/_aT9gZ?referralCode=t3ZYlw) (aussi sur la page
-[Héberger ton serveur](https://bije.dev/heberger.html)), qui prépare tout ce qui suit et ne demande que
+[Héberger ton serveur](https://chat.bije.dev/heberger.html)), qui prépare tout ce qui suit et ne demande que
 `OPERATOR_NAME` et `OPERATOR_CONTACT`. Cette page décrit aussi l'installation à la main, et comment publier le modèle
 (dernière section).
 

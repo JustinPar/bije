@@ -10,10 +10,10 @@ l'app est un client pour n'importe quel serveur Bije, pas l'app d'un serveur.
 
 ## Décisions
 
-### 1. Site vitrine (Cloudflare Pages, `bije.dev`)
+### 1. Site vitrine (Cloudflare Pages, `chat.bije.dev`)
 
 - Dossier `site/` du repo, HTML statique sans outil de build, publié sur GitHub Pages
-  (`https://bije.dev/` tant qu'il n'y a pas de domaine dédié) par un workflow
+  (`https://chat.bije.dev/` tant qu'il n'y a pas de domaine dédié) par un workflow
   `.github/workflows/pages.yml` (exécuteur hébergé par GitHub, `ubuntu-latest`, jamais un exécuteur auto-hébergé :
   le repo est public). Déclenché par un push sur `main` touchant `site/`, et à la main (`workflow_dispatch`).
 - Pages :
@@ -86,4 +86,4 @@ iPhone, Mac et Android. Le web est servi par son serveur : sans objet.
 - Plusieurs serveurs en même temps dans l'app (#4).
 - Migration de la production hors d'alwaysdata.
 
-_Mise à jour du 2026-12-27 : le site est publié par Cloudflare Pages sur `https://bije.dev` (domaine du projet) ; le workflow GitHub Pages est retiré._
+_Mise à jour du 2026-12-27 : le site est publié par Cloudflare Pages sur `https://chat.bije.dev` (domaine du projet) ; le workflow GitHub Pages est retiré._

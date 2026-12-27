@@ -4,11 +4,11 @@ import XCTest
 final class AppConfigTests: XCTestCase {
     /// No server is built in (#5): before one is known, the legal pages are the showcase site's.
     func testLegalPagesGoToTheShowcaseSiteBeforeAServerIsKnown() {
-        XCTAssertEqual(AppConfig.showcaseURL.absoluteString, "https://bije.dev/")
+        XCTAssertEqual(AppConfig.showcaseURL.absoluteString, "https://chat.bije.dev/")
         XCTAssertEqual(AppConfig.privacyURL(for: nil).absoluteString,
-                       "https://bije.dev/confidentialite.html")
-        XCTAssertEqual(AppConfig.supportURL(for: nil).absoluteString, "https://bije.dev/support.html")
-        XCTAssertEqual(AppConfig.termsURL(for: nil).absoluteString, "https://bije.dev/conditions.html")
+                       "https://chat.bije.dev/confidentialite.html")
+        XCTAssertEqual(AppConfig.supportURL(for: nil).absoluteString, "https://chat.bije.dev/support.html")
+        XCTAssertEqual(AppConfig.termsURL(for: nil).absoluteString, "https://chat.bije.dev/conditions.html")
     }
 
     func testLegalPagesAreTheServersOnceItIsKnown() {
