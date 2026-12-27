@@ -44,6 +44,8 @@
   import BijouRow from './BijouRow.svelte'
   import { router } from './router.svelte'
   import { MAX_MEMBER_TITLE, MAX_NICKNAME, memberName, nicknameError, nicknameProblem } from '../lib/logic/memberName'
+  import { blockError, blockLabel, canBlock, unblockLabel } from '../lib/logic/blocking'
+  import BlockConfirm from './BlockConfirm.svelte'
 
   let { session, conversationId, onClose }: { session: Session; conversationId: Uuid; onClose: () => void } = $props()
 
@@ -187,7 +189,7 @@
   const addable = $derived.by(() => {
     const ids = new Set(Object.keys(session.data.members[conversationId] ?? {}))
     const query = fold(addQuery.trim())
-    return addableUsers(Object.values(session.data.users), session.me.id, ids).filter((u) => !query || fold(u.display_name).includes(query))
+    return addableUsers(Object.values(session.data.users), session.me.id, ids, session.blocked).filter((u) => !query || fold(u.display_name).includes(query))
   })
 
   $effect(() => {
@@ -264,7 +266,8 @@
   }
 
   function dismiss() {
-    if (nicknameSheet) nicknameSheet = false
+    if (confirmingBlock) confirmingBlock = null
+    else if (nicknameSheet) nicknameSheet = false
     else if (photoMenu) photoMenu = false
     else if (muteMenu) muteMenu = false
     else if (renaming) renaming = false
@@ -482,6 +485,28 @@
       addError = groupActionError(e, 'add')
     } finally {
       adding = null
+    }
+  }
+
+  /** « Bloquer Max » or « Débloquer Max » (#3): a person who is not me, from a direct conversation or a member's menu. */
+  const blockText = (user: User) => (session.blocked.has(user.id) ? unblockLabel(user.display_name) : blockLabel(user.display_name))
+  let blockFailure = $state('')
+  /** « Bloquer <nom> ? », asked before blocking (not before unblocking). */
+  let confirmingBlock = $state<{ user: User; report: (message: string) => void } | null>(null)
+  function toggleBlock(user: User, report: (message: string) => void) {
+    menuFor = null
+    if (session.blocked.has(user.id)) void setBlock(user, false, report)
+    else confirmingBlock = { user, report }
+  }
+  async function setBlock(user: User, block: boolean, report: (message: string) => void) {
+    busy = true
+    report('')
+    try {
+      await session.setBlocked(user.id, block)
+    } catch (e) {
+      report(blockError(e, block))
+    } finally {
+      busy = false
     }
   }
 
@@ -857,6 +882,13 @@
             {/if}
           </section>
         {/if}
+        {#if !isGroup && other && canBlock(other, session.me.id)}
+          {@const person = other}
+          <section>
+            <button type="button" class="button-plain block-person" onclick={() => toggleBlock(person, (m) => (blockFailure = m))} disabled={busy} data-testid="info-block">{blockText(person)}</button>
+            {#if blockFailure}<p class="error-text" role="alert">{blockFailure}</p>{/if}
+          </section>
+        {/if}
         {#if g && g.conversation.kind === 'group'}
           <section class="members-section">
             <h3>{memberCountText(g.members.length)}</h3>
@@ -865,7 +897,8 @@
               {#each memberRows as row (row.id)}
                 {@const actions = actionsFor(row)}
                 {@const memberPhoto = personPhoto(row.user)}
-                <li oncontextmenu={(e) => { if (actions.length) { e.preventDefault(); menuFor = row.id } }}>
+                {@const blockable = canBlock(row.user, session.me.id) ? row.user : undefined}
+                <li oncontextmenu={(e) => { if (actions.length || blockable) { e.preventDefault(); menuFor = row.id } }}>
                   <Crowned king={isKing(conversation, row.id)} size={32}>
                     {#if memberPhoto}
                       <button type="button" class="photo" onclick={() => show(memberPhoto, `Photo de profil de ${row.name}`)} aria-label="Voir la photo de {row.name}">
@@ -892,7 +925,7 @@
                   {#if row.user?.kind === 'bot'}<span class="tag">IA</span>{/if}
                   <span class="spacer"></span>
                   {#if roleLabel(g, row)}<span class="role">{roleLabel(g, row)}</span>{/if}
-                  {#if actions.length}
+                  {#if actions.length || blockable}
                     <span class="menu-anchor">
                       <button type="button" class="more" aria-label="Actions pour {row.name}" aria-haspopup="menu" aria-expanded={menuFor === row.id}
                         disabled={busy} onclick={() => (menuFor = menuFor === row.id ? null : row.id)} data-testid="member.{row.id}.menu">⋯</button>
@@ -902,6 +935,11 @@
                             <button type="button" role="menuitem" class:danger={action === 'remove'} onclick={() => perform(action, row)}
                               data-testid="member.{row.id}.{action}">{ACTION_TITLES[action]}</button>
                           {/each}
+                          {#if blockable}
+                            {@const person = blockable}
+                            <button type="button" role="menuitem" class="danger" onclick={() => toggleBlock(person, (m) => (actionError = m))}
+                              data-testid="member.{row.id}.block">{blockText(person)}</button>
+                          {/if}
                         </div>
                       {/if}
                     </span>
@@ -971,6 +1009,11 @@
 
 {#if viewer}<PhotoViewer mediaId={viewer.mediaId} date={new Date()} label={viewer.label} onClose={() => (viewer = null)} />{/if}
 {#if pickingEmoji}<EmojiPicker onClose={() => (pickingEmoji = false)} onPick={emojiPicked} />{/if}
+{#if confirmingBlock}
+  {@const asked = confirmingBlock}
+  <BlockConfirm name={asked.user.display_name} onCancel={() => (confirmingBlock = null)}
+    onConfirm={() => { void setBlock(asked.user, true, asked.report); confirmingBlock = null }} />
+{/if}
 
 <style>
   .backdrop { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.35); display: grid; place-items: center; padding: 16px; }
@@ -1031,7 +1074,8 @@
     background: var(--bg); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
   .menu button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 6px; color: inherit; }
   .menu button:hover { background: var(--hover); }
-  .menu button.danger, .leave { color: var(--failure); }
+  .menu button.danger, .leave, .block-person { color: var(--failure); }
+  .block-person { font-weight: 500; margin-left: -8px; }
   .segmented { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--hover); border: 1px solid var(--border); }
   .segmented button { border: 0; background: none; min-width: 96px; padding: 6px 16px; border-radius: 7px; font-weight: 500; color: var(--meta); }
   .segmented button:hover:not(.on) { color: var(--text); }

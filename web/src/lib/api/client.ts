@@ -8,7 +8,7 @@
 
 import type { PathsWithMethod, SuccessResponse } from 'openapi-typescript-helpers'
 import type { components, paths } from './schema'
-import type { AiMemory, AskAnswer, Bijou, BijouEdit, BijouDraft, BijouPage, BijouStatus, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Leaderboard, Message, MessagesPage, MyStats, NewBijou, NewPoll, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, SyncResponse, Timestamp, TranslationLanguage, Upload, User, Uuid, Visibility, WebPushKey, WebSession } from './types'
+import type { AiMemory, AskAnswer, AuthSetup, Invite, InviteList, Bijou, BijouEdit, BijouDraft, BijouPage, BijouStatus, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Leaderboard, Message, MessagesPage, MyStats, NewBijou, NewPoll, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, SyncResponse, Timestamp, TranslationLanguage, Upload, User, Uuid, Visibility, WebPushKey, WebSession } from './types'
 import { isTranslation } from '../logic/slashCommands'
 
 export class ApiError extends Error {
@@ -208,9 +208,27 @@ export class Api {
   login(display_name: string, password: string, device_name: string): Promise<WebSession> {
     return this.call('post', '/auth/web/login', { body: { display_name, password, device_name } })
   }
-  register(invite_code: string, display_name: string, password: string, device_name: string): Promise<WebSession> {
-    return this.call('post', '/auth/web/register', { body: { invite_code, display_name, password, device_name } })
+  /** `accepted_terms`: the box « J'accepte les conditions d'utilisation » was ticked (#3). */
+  register(invite_code: string, display_name: string, password: string, device_name: string, accepted_terms: boolean): Promise<WebSession> {
+    return this.call('post', '/auth/web/register', { body: { invite_code, display_name, password, device_name, accepted_terms } })
   }
+  /** Whether the server waits for its first account, and whether a setup code is set (public); 404 from an older server. */
+  authSetup(): Promise<AuthSetup> { return this.call('get', '/auth/setup', {}) }
+  /** A new invitation link (`uses` sign-ups, valid 7 days); 400 `bad_request` past 20 running, 404 from an older server. */
+  createInvite(uses: number): Promise<Invite> { return this.call('post', '/invites', { body: { uses } }) }
+  /** My running invitations, the most recent first. */
+  invites(): Promise<InviteList> { return this.call('get', '/invites', {}) }
+  /** Withdraws one of my invitations. 204; 404 `not_found` when it is gone or not mine. */
+  revokeInvite(code: string): Promise<void> { return this.call('delete', '/invites/{code}', { path: { code } }) }
+  /** Accepts the terms of use, once for the account (#3). 204. */
+  acceptTerms(): Promise<void> { return this.call('put', '/users/me/terms', {}) }
+  /** Reports a message to the server's operator (#3); `reason` up to 500 characters. 204; 400, 403 `not_member`, 404. */
+  reportMessage(messageId: Uuid, reason: string | null): Promise<void> {
+    return this.call('post', '/messages/{id}/report', { path: { id: messageId }, body: { reason } })
+  }
+  /** Blocks a person (#3), idempotent. 204; 400 for me or an account that is not a person. */
+  blockUser(userId: Uuid): Promise<void> { return this.call('put', '/users/{id}/block', { path: { id: userId } }) }
+  unblockUser(userId: Uuid): Promise<void> { return this.call('delete', '/users/{id}/block', { path: { id: userId } }) }
   logout(): Promise<void> { return this.call('post', '/auth/logout', {}) }
   /** Deletes my account for good (#86); 401 `invalid_credentials` on a wrong password. */
   deleteAccount(password: string): Promise<void> { return this.call('delete', '/users/me', { body: { password } }, { checksPassword: true }) }

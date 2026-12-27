@@ -22,10 +22,11 @@
 <main>
 <img src="/bije-logo.svg" alt="">
 <h1>Politique de confidentialité de Bije</h1>
-<p class="muted">Dernière mise à jour : 14 octobre 2026</p>
+<p class="muted">Dernière mise à jour : 26 décembre 2026</p>
 
-<p>Bije est une messagerie privée, sur invitation, pour un cercle de famille et d'amis. Elle est gérée à titre
-personnel et non commercial par Justin Pariente, responsable du traitement. Contact : <a href="mailto:bije@pariente.org">bije@pariente.org</a>.</p>
+<p>Bije est une messagerie privée, sur invitation, pour un cercle de famille et d'amis. Chaque serveur Bije a son
+exploitant, responsable du traitement de tes données{{#name}} : ce serveur est exploité par {{operator_name}}{{/name}}.{{#contact}}
+Contact : {{operator_contact}}.{{/contact}}</p>
 
 <p>En bref : Bije ne contient ni publicité, ni pistage, ni outil de mesure d'audience. Tes données ne sont ni
 vendues, ni utilisées à d'autres fins que de faire fonctionner la messagerie.</p>
@@ -34,7 +35,7 @@ vendues, ni utilisées à d'autres fins que de faire fonctionner la messagerie.<
 <ul>
   <li><strong>Compte</strong> : ton nom, ton mot de passe (conservé uniquement sous forme chiffrée irréversible, Argon2), ta photo de profil.</li>
   <li><strong>Contenu</strong> : tes messages, photos, réactions, réponses, le style de tes bulles, tes réactions rapides, et ta position de lecture dans chaque conversation.</li>
-  <li><strong>Appareils</strong> : le nom de chaque appareil connecté, sa date de dernière connexion, un jeton de session et, si tu acceptes les notifications, le jeton de notification fourni par Apple. Un agent IA que tu connectes (voir plus bas) compte comme un appareil.</li>
+  <li><strong>Appareils</strong> : le nom de chaque appareil connecté, sa date de dernière connexion, un jeton de session et, si tu acceptes les notifications, le jeton de notification fourni par Apple, Google ou ton navigateur. Un agent IA que tu connectes (voir plus bas) compte comme un appareil.</li>
   <li><strong>Technique</strong> : ton adresse IP est utilisée, en mémoire seulement, pour limiter les tentatives de connexion abusives. L'hébergeur peut la conserver dans ses journaux techniques.</li>
   <li><strong>Sur ton appareil</strong> : l'app garde une copie de tes conversations pour fonctionner hors ligne. Elle est effacée quand tu te déconnectes ou supprimes l'app.</li>
 </ul>
@@ -43,13 +44,13 @@ vendues, ni utilisées à d'autres fins que de faire fonctionner la messagerie.<
 <h2>L'IA de Bije</h2>
 <p>Quand quelqu'un écrit <code>@ia</code> dans un groupe, jusqu'aux 40 derniers messages de la conversation sont envoyés
 au modèle d'IA pour qu'il réponde. Quand tu demandes un résumé, les messages non lus de la conversation lui sont
-envoyés. Le modèle tourne sur un ordinateur personnel de l'administrateur, joint par une connexion chiffrée : l'IA de
-Bije ne transmet aucun message à un fournisseur d'IA tiers. Les demandes et les réponses de l'IA sont conservées dans
+envoyés. Le modèle d'IA tourne là où l'exploitant du serveur l'a installé, sur une machine qu'il gère ou qu'il loue :
+le logiciel Bije n'envoie ces messages à aucun autre service d'IA. Sans IA installée, rien n'est envoyé. Les demandes et les réponses de l'IA sont conservées dans
 un journal sur le serveur, pour corriger les erreurs.</p>
 
 <h2>Les agents IA que tu connectes toi-même</h2>
 <p>Tu peux brancher ton propre assistant (Claude, ChatGPT, Cursor…) sur ton compte, en ajoutant l'adresse
-<code>https://bije.pariente.org/mcp</code> dans cet assistant. Rien ne se fait sans toi : une page de Bije te demande
+<code>{{server_url}}/mcp</code> dans cet assistant. Rien ne se fait sans toi : une page de Bije te demande
 ton nom et ton mot de passe, et te dit ce que l'agent pourra faire. Ce choix est le tien, et il a des conséquences :</p>
 <ul>
   <li><strong>Ce que l'agent lit part chez son fournisseur</strong> (Anthropic, OpenAI…) : tes conversations, y compris
@@ -94,8 +95,9 @@ texte des recherches n'est ni écrit sur disque ni journalisé par Bije ; il res
 
 <h2>Où sont les données</h2>
 <ul>
-  <li>Le serveur et la base de données sont hébergés par alwaysdata, en France.</li>
-  <li>Les notifications passent par le service de notifications d'Apple (APNs). Elles contiennent le nom de l'expéditeur, le nom de la conversation et un aperçu du message.</li>
+  <li>Le serveur et la base de données sont hébergés par {{operator_name}}, ou par l'hébergeur de son choix.</li>
+  <li>Les notifications passent par le service de notifications d'Apple (APNs), de Google (Firebase Cloud Messaging)
+  ou de ton navigateur, selon ton appareil. Elles contiennent le nom de l'expéditeur, le nom de la conversation et un aperçu du message.</li>
   <li>Les échanges entre l'app et le serveur sont chiffrés (HTTPS).</li>
 </ul>
 
@@ -118,17 +120,21 @@ immédiate et définitive :</p>
 
 <h2>Tes droits</h2>
 <p>Conformément au RGPD, tu peux demander l'accès à tes données, leur rectification ou leur effacement, y compris
-celui des messages que tu as envoyés, en écrivant à <a href="mailto:bije@pariente.org">bije@pariente.org</a>. Tu peux aussi
+celui des messages que tu as envoyés, {{#contact}}en écrivant à {{operator_contact}}{{/contact}}{{^contact}}en t'adressant à
+{{operator_name}}{{/contact}}. Tu peux aussi
 adresser une réclamation à la CNIL (<a href="https://www.cnil.fr">cnil.fr</a>).</p>
 
 <h2>Contenus et comportements interdits</h2>
 <p>Bije n'accepte aucun contenu illégal, haineux, violent, à caractère sexuel impliquant des mineurs, ni aucun
-harcèlement. Un contenu ou un compte signalé est examiné sous 24 heures et peut être supprimé, et son auteur exclu.</p>
+harcèlement : voir les <a href="/conditions.html">conditions d'utilisation</a>. Un message signalé est transmis à
+{{operator_name}} pour examen : son texte (ou son type, pour une photo, une vidéo ou un fichier), son auteur, la
+conversation et la raison donnée. Il est examiné sous 24 heures et peut être supprimé, et son auteur exclu.</p>
+<p>La liste des personnes que tu bloques reste privée : elle n'est jamais montrée à ces personnes.</p>
 
 <h2>Mineurs</h2>
 <p>Bije ne s'adresse pas aux enfants de moins de 13 ans.</p>
 
-<p class="muted">Aide : <a href="/support.html">page d'assistance</a>.</p>
+<p class="muted">Aide : <a href="/support.html">page d'assistance</a>. <a href="/conditions.html">Conditions d'utilisation</a>.</p>
 </main>
 </body>
 </html>

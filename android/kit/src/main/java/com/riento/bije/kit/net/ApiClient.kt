@@ -12,6 +12,7 @@ import com.riento.bije.kit.model.ConversationWithMembers
 import com.riento.bije.kit.model.DeviceDto
 import com.riento.bije.kit.model.FileDto
 import com.riento.bije.kit.model.GifPage
+import com.riento.bije.kit.model.InviteDto
 import com.riento.bije.kit.model.LeaderboardResponse
 import com.riento.bije.kit.model.MessageDto
 import com.riento.bije.kit.model.MessagesPage
@@ -66,6 +67,14 @@ interface ApiClient {
     suspend fun updateProfile(body: JsonObject): UserDto
     /** Deletes my account for good (#86); 401 `invalid_credentials` for a wrong password. */
     suspend fun deleteMe(password: String)
+    /** `PUT /users/me/terms` (#3): I accept the terms of use, once for the account. */
+    suspend fun acceptTerms()
+    /** `PUT /users/{id}/block` (#3), idempotent; 400 for me or an account that is not a person's. */
+    suspend fun blockUser(id: String)
+    /** `DELETE /users/{id}/block` (#3), idempotent. */
+    suspend fun unblockUser(id: String)
+    /** `POST /messages/{id}/report` (#3): 400 `bad_request` (system line, mine, reason too long), 403 `not_member`, 404. */
+    suspend fun reportMessage(id: String, reason: String?)
     suspend fun sync(since: Long): SyncResponse
     suspend fun createConversation(body: JsonObject): ConversationWithMembers
     suspend fun updateConversation(id: String, body: JsonObject): ConversationDto
@@ -206,6 +215,15 @@ interface ApiClient {
     suspend fun myReminders(): List<ReminderDto>
     /** `DELETE /reminders/{id}`: 404 once fired or not mine. */
     suspend fun deleteReminder(id: String)
+
+    // Invitations from the app (spec 2026-12-27-one-click-server-design.md). 404 on an older server.
+
+    /** `POST /invites` (201): 400 `bad_request` out of bounds or past 20 active invitations. */
+    suspend fun createInvite(uses: Int, days: Int? = null): InviteDto
+    /** `GET /invites`: my active invitations, newest first. */
+    suspend fun invites(): List<InviteDto>
+    /** `DELETE /invites/{code}` (204); 404 `not_found` when it is not mine or no longer exists. */
+    suspend fun revokeInvite(code: String)
 }
 
 sealed class ApiError(message: String) : Exception(message) {

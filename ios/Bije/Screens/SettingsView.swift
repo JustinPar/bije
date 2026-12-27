@@ -3,7 +3,7 @@ import GRDB
 import PhotosUI
 import SwiftUI
 
-/// Profile (name, avatar), message style, my reminders, the Agenda Bije, devices (list, revoke), server, help, logout, account deletion.
+/// Profile (name, avatar), « Inviter quelqu'un », message style, my reminders, the Agenda Bije, devices (list, revoke), server, help, logout, account deletion.
 struct SettingsView: View {
     /// A sheet (the Mac) has « OK » and a small title; the iPhone's « Réglages » tab has neither.
     var inSheet = true
@@ -53,6 +53,17 @@ struct SettingsView: View {
                     }
                 }
 
+                // « Inviter quelqu'un », always offered (spec 2026-12-27-one-click-server-design.md): on an
+                // older server, `InviteView` says so at its first call.
+                Section {
+                    NavigationLink {
+                        InviteView()
+                    } label: {
+                        Label(Invites.title, systemImage: "person.badge.plus")
+                    }
+                    .accessibilityIdentifier("settings.invite")
+                }
+
                 Section("Mes messages") {
                     NavigationLink {
                         MessageStyleView()
@@ -80,6 +91,13 @@ struct SettingsView: View {
                         Label("Mes rappels", systemImage: "alarm")
                     }
                     .accessibilityIdentifier("settings.reminders")
+                    // #3: the people I blocked, each with « Débloquer ».
+                    NavigationLink {
+                        BlockedPeopleView()
+                    } label: {
+                        Label(Blocking.blockedPeopleTitle, systemImage: "hand.raised")
+                    }
+                    .accessibilityIdentifier("settings.blockedPeople")
                 }
 
                 #if os(iOS)
@@ -171,6 +189,11 @@ struct SettingsView: View {
                     }
                     .linkCursor()
                     .accessibilityIdentifier("settings.privacy")
+                    Link(destination: AppConfig.termsURL(for: live.serverURL)) {
+                        Label(Blocking.termsTitle, systemImage: "doc.text")
+                    }
+                    .linkCursor()
+                    .accessibilityIdentifier("settings.terms")
                     Link(destination: AppConfig.supportURL(for: live.serverURL)) {
                         Label("Assistance", systemImage: "questionmark.circle")
                     }

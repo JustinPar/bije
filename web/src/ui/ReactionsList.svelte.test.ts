@@ -24,7 +24,7 @@ function open() {
   })
   const toggleReaction = vi.fn()
   const onClose = vi.fn()
-  const session = { me: ME, data, toggleReaction } as unknown as Session
+  const session = { me: ME, data, toggleReaction, blocked: new Set() } as unknown as Session
   render(ReactionsList, { props: { session, message, onClose } })
   const rows = () => [...document.querySelectorAll('li')].map((li) => `${li.querySelector('.name')?.textContent} ${li.querySelector('.emoji')?.textContent}`)
   return { data, toggleReaction, onClose, rows }

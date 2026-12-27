@@ -80,6 +80,8 @@ export interface PublicConversations {
 export interface ConversationWithMembers {
   conversation: Conversation
   members: Member[]
+  /** Creating a group: the people asked for but not added, because they blocked me (#3). Absent from older servers. */
+  skipped_member_ids?: Uuid[]
 }
 
 export interface Member {
@@ -475,6 +477,10 @@ export interface Settings {
   auto_save_photos?: boolean
   /** My own choice for some conversations, over `auto_save_photos`; absent from older servers. */
   auto_save_photos_overrides?: { conversation_id: Uuid; auto_save_photos: boolean }[]
+  /** The terms of use are accepted (#3); false: the blocking « Conditions d'utilisation » first. Absent from older servers. */
+  terms_accepted?: boolean
+  /** The people I blocked (#3), oldest first; private. Absent from older servers: none. */
+  blocked_user_ids?: Uuid[]
 }
 
 export interface ConversationSettings {
@@ -514,7 +520,7 @@ export interface AskAnswer {
 export type SettingsResp = Omit<Settings, 'conversations'> & { conversations?: ConversationSettings[] }
 
 /** What `PATCH /settings` changes: the general settings only. */
-export type SettingsChanges = Partial<Omit<Settings, 'conversations' | 'auto_save_photos_overrides'>>
+export type SettingsChanges = Partial<Omit<Settings, 'conversations' | 'auto_save_photos_overrides' | 'terms_accepted' | 'blocked_user_ids'>>
 
 export type ServerFrame =
   | { type: 'poke' }
@@ -600,4 +606,24 @@ export interface Reminder {
 export interface BijouDraft {
   title: string
   starts_at: Timestamp | null
+}
+
+/** `GET /auth/setup`: the server still waits for its first account; a setup code (`SETUP_CODE`) is set. */
+export interface AuthSetup {
+  needs_first_account: boolean
+  setup_code: boolean
+}
+
+/** One of my invitations (`POST /invites`, `GET /invites`). */
+export interface Invite {
+  code: string
+  /** `<PUBLIC_URL>/invite/<code>`: the link to send. */
+  link: string
+  uses_left: number
+  expires_at: Timestamp
+  created_at: Timestamp
+}
+
+export interface InviteList {
+  invites: Invite[]
 }

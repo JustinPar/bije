@@ -46,7 +46,6 @@ targets:
         CFBundleDevelopmentRegion: fr
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        BijeServerURL: $(BIJE_SERVER_URL)
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.social-networking
         UILaunchScreen: {}
@@ -74,6 +73,7 @@ targets:
         com.apple.security.application-groups: [group.com.riento.bije]
         # A Bijou's link (`/b/<id>`) opens in the app: the server publishes /.well-known/apple-app-site-association
         # (server/src/app_links.rs). The Associated Domains capability must be on the App ID (ios/README.md).
+        # The reference instance stays declared (#5), though no server is built in: other servers' links are pasted.
         com.apple.developer.associated-domains: [applinks:bije.pariente.org]
     settings:
       base:
@@ -83,11 +83,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-      configs:
-        Debug:
-          BIJE_SERVER_URL: http://localhost:8080
-        Release:
-          BIJE_SERVER_URL: https://bije.pariente.org
   # The share extension: Bije in the system's share sheet, for a link, a text, photos, videos or files. It sends
   # itself (BijeKit's ShareSender), with the app's token (Keychain group below) and the conversations the app wrote
   # in the App Group (ShareTargets).

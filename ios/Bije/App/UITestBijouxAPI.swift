@@ -13,8 +13,8 @@ final class UITestBijouxAPI: APIClient, @unchecked Sendable {
     private let now: Date
     private let lock = NSLock()
     private var bijoux: [String: BijouDTO]
-    private var feed = CalendarFeedDTO(url: "webcal://bije.pariente.org/agenda/uitest.ics",
-                                       httpsUrl: "https://bije.pariente.org/agenda/uitest.ics", offered: false)
+    private var feed = CalendarFeedDTO(url: "webcal://bije.example.org/agenda/uitest.ics",
+                                       httpsUrl: "https://bije.example.org/agenda/uitest.ics", offered: false)
     private let gone = UserDefaults.standard.string(forKey: "BijeUITestBijouGone")
     private let store: Store?
     private var suggestions: [BijouSuggestionDTO]
@@ -101,8 +101,8 @@ final class UITestBijouxAPI: APIClient, @unchecked Sendable {
 
     func resetCalendarFeed() async throws -> CalendarFeedDTO {
         lock.withLock {
-            feed.url = "webcal://bije.pariente.org/agenda/uitest-2.ics"
-            feed.httpsUrl = "https://bije.pariente.org/agenda/uitest-2.ics"
+            feed.url = "webcal://bije.example.org/agenda/uitest-2.ics"
+            feed.httpsUrl = "https://bije.example.org/agenda/uitest-2.ics"
             return feed
         }
     }
@@ -216,6 +216,13 @@ final class UITestBijouxAPI: APIClient, @unchecked Sendable {
     func users() async throws -> [UserDTO] { try await base.users() }
     func updateProfile(_ request: UpdateProfileRequest) async throws -> UserDTO { try await base.updateProfile(request) }
     func deleteAccount(password: String) async throws { try await base.deleteAccount(password: password) }
+    func acceptTerms() async throws { try await base.acceptTerms() }
+    func blockUser(id: String) async throws { try await base.blockUser(id: id) }
+    func unblockUser(id: String) async throws { try await base.unblockUser(id: id) }
+    func reportMessage(id: String, reason: String?) async throws { try await base.reportMessage(id: id, reason: reason) }
+    func createInvite(_ request: CreateInviteRequest) async throws -> InviteDTO { try await base.createInvite(request) }
+    func invites() async throws -> [InviteDTO] { try await base.invites() }
+    func revokeInvite(code: String) async throws { try await base.revokeInvite(code: code) }
     func sync(since: Int64) async throws -> SyncResponse { try await base.sync(since: since) }
     func createConversation(_ request: CreateConversationRequest) async throws -> ConversationWithMembers { try await base.createConversation(request) }
     func updateConversation(id: String, _ request: UpdateConversationRequest) async throws -> ConversationDTO { try await base.updateConversation(id: id, request) }

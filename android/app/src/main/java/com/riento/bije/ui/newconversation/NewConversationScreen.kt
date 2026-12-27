@@ -85,6 +85,7 @@ fun NewConversationScreen(live: LiveSession, onBack: () -> Unit, onJoinPublic: (
     LaunchedEffect(Unit) { suspendRunCatching { live.refreshDirectory() } }
     LaunchedEffect(group) { (if (group) titleFocus else searchFocus).requestFocus() }
     val trimmed = query.trim()
+    // The directory never lists the people I blocked (#3).
     val shown = (if (group) users else users.filter { !it.isBot })
         .filter { trimmed.isEmpty() || ConversationSearch.matches(it.displayName, trimmed) }
     val myself by remember { live.store.observeUser(live.me) }.collectAsStateWithLifecycle(null)
@@ -95,6 +96,7 @@ fun NewConversationScreen(live: LiveSession, onBack: () -> Unit, onJoinPublic: (
         busy = true
         scope.launch {
             try {
+                // Those who blocked me are not added, silently (#3): saying so would tell them apart.
                 onCreated(live.createConversation(kind, title, members, visibility))
             } catch (e: Exception) {
                 Toast.makeText(context, UserFacingError.message(e), Toast.LENGTH_LONG).show()

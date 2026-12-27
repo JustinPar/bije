@@ -389,6 +389,17 @@ final class SavePhotosTests: XCTestCase {
         try store.reader.read { db in try Queries.autoSavePhotos(db, among: messages, me: Make.me, unmetered: unmetered) }
     }
 
+    /// #3: the photos and videos of someone I blocked never save themselves; others' still do.
+    func testNothingOfSomeoneIBlockedSavesItself() throws {
+        let store = try Store.inMemory()
+        let messages = [photo("p1", seq: 1), photo("p2", seq: 2, author: "eve"), video("v3", seq: 3, author: "eve")]
+        try store.applySnapshot(Make.snapshot(messages: messages), cursor: 1)
+        try store.replaceSettings(SettingsDTO(autoSavePhotos: true, autoSaveVideos: true, blockedUserIds: ["eve"]))
+        XCTAssertEqual(try found(store, messages, unmetered: true).map(\.mediaId), ["media-p1"])
+        try store.setBlocked("eve", false)
+        XCTAssertEqual(try found(store, messages, unmetered: true).map(\.mediaId), ["media-p1", "media-p2", "media-v3"])
+    }
+
     func testAVideoSavesItselfOnlyOnTheWiFiAndWhenBothSettingsSaySo() throws {
         let store = try Store.inMemory()
         let messages = [photo("p1", seq: 1), video("v2", seq: 2), video("mine", seq: 3, author: Make.me)]

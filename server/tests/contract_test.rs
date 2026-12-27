@@ -352,6 +352,17 @@ async fn web_push_key_matches_the_contract() {
 }
 
 #[tokio::test]
+async fn auth_setup_and_invites_match_the_contract() {
+    let app = TestApp::spawn_with(|c| c.setup_code = Some(bijsender::config::Secret::new("setup-code-0123456789"))).await;
+    assert_matches_fixture("auth_setup", &json_of(app.get("/auth/setup").send().await.unwrap(), 200).await);
+    let lea = app.register("Léa").await;
+    let invite = app.auth_post(&lea, "/invites").json(&json!({"uses": 10})).send().await.unwrap();
+    assert_matches_fixture("invite", &json_of(invite, 201).await);
+    app.auth_post(&lea, "/invites").json(&json!({})).send().await.unwrap();
+    assert_matches_fixture("invite_list", &json_of(app.auth_get(&lea, "/invites").send().await.unwrap(), 200).await);
+}
+
+#[tokio::test]
 async fn web_session_and_history_match_the_contract() {
     let w = world().await;
     let app = &w.app;

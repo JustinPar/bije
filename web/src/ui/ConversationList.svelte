@@ -32,7 +32,7 @@
   const found = $derived(
     query.trim()
       ? listSearch(query, all.map((row) => ({ id: row.id, kind: row.conversationKind === 'direct' ? ('direct' as const) : ('group' as const), title: row.title, row })),
-          searchContext(session.data, session.me.id))
+          searchContext(session.data, session.me.id, session.blocked))
       : null,
   )
 

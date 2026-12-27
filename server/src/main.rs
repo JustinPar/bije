@@ -14,6 +14,44 @@ fn init_tracing() {
     tracing_subscriber::fmt().with_env_filter(filter).json().init();
 }
 
+/// The server's state, also for the commands that post or delete like the API (`server delete-message`).
+fn build_state(config: &Config, pool: sqlx::PgPool) -> anyhow::Result<AppState> {
+    let web_push_key = bijsender::push::webpush::key_from_config(config);
+    Ok(AppState {
+        web_push_key: web_push_key.as_ref().map(|k| k.public_key()),
+        db: pool,
+        config: Arc::new(config.clone()),
+        presence: Arc::new(bijsender::presence::InMemoryPresence::default()),
+        media: Arc::new(bijsender::media::LocalMediaStore::new(config.media_dir.clone())),
+        ai: bijsender::ai::build_provider(config)?,
+        transcriber: bijsender::transcription::build_transcriber(config)?,
+        link_previews: Arc::new(bijsender::link_preview::Previewer::new(config)),
+        oauth: Arc::new(bijsender::oauth::OAuthState::new(config)),
+        gifs: Arc::new(bijsender::gifs::Gifs::new(config)),
+        asks: Arc::default(),
+        push: Arc::new(bijsender::push::ProviderRouter {
+            apns: match &config.apns {
+                Some(cfg) => Arc::new(bijsender::push::apns::ApnsSender::new(cfg)?),
+                None => {
+                    tracing::warn!("APNS_KEY_PATH not set, no push to iPhone and Mac");
+                    Arc::new(bijsender::push::NoopPushSender)
+                }
+            },
+            fcm: match &config.fcm_service_account {
+                Some(path) => Arc::new(bijsender::push::fcm::FcmSender::new(path)?),
+                None => {
+                    tracing::warn!("FCM_SERVICE_ACCOUNT_PATH not set, no push to Android");
+                    Arc::new(bijsender::push::NoopPushSender)
+                }
+            },
+            web: match web_push_key {
+                Some(key) => Arc::new(bijsender::push::webpush::WebPushSender::new(key, config.web_push_subject.clone())?),
+                None => Arc::new(bijsender::push::NoopPushSender),
+            },
+        }),
+    })
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // Before anything else: deploy/remote/release.sh runs it to check a new binary on the server.
@@ -50,6 +88,63 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    // `server moderation-group [<name or id> | off]`: the group where bije_app posts the reports (#3).
+    if args.get(1).map(String::as_str) == Some("moderation-group") {
+        let name = (args.len() > 2).then(|| args[2..].join(" "));
+        println!("{}", bijsender::moderation::moderation_group_command(&pool, name.as_deref()).await?);
+        return Ok(());
+    }
+    // `server reports`: the reports not handled yet.
+    if args.get(1).map(String::as_str) == Some("reports") {
+        println!("{}", bijsender::moderation::reports_command(&pool).await?);
+        return Ok(());
+    }
+    // `server delete-message <id>` and `server remove-user <name>`: act on a report; bije_app confirms in the
+    // moderation group, whose push is sent before the command ends.
+    if let Some(command @ ("delete-message" | "remove-user")) = args.get(1).map(String::as_str) {
+        let arg = args[2..].join(" ");
+        if arg.trim().is_empty() {
+            anyhow::bail!("usage : server {command} <{}>", if command == "delete-message" { "id du message" } else { "nom" });
+        }
+        let state = build_state(&config, pool)?;
+        let line = if command == "delete-message" {
+            let id: uuid::Uuid = arg.trim().parse().map_err(|_| anyhow::anyhow!("id de message invalide : {arg}"))?;
+            bijsender::moderation::delete_message_command(&state, id).await?
+        } else {
+            bijsender::moderation::remove_user_command(&state, &arg).await?
+        };
+        bijsender::tasks::wait_idle(Duration::from_secs(20)).await;
+        println!("{line}");
+        return Ok(());
+    }
+
+    // `server demo-seed [--reset-passwords]`: the accounts and conversations of a demonstration server (App Store review).
+    if args.get(1).map(String::as_str) == Some("demo-seed") {
+        let reset = match args.get(2).map(String::as_str) {
+            None => false,
+            Some("--reset-passwords") => true,
+            Some(other) => anyhow::bail!("usage : server demo-seed [--reset-passwords] (reçu : {other})"),
+        };
+        let state = build_state(&config, pool)?;
+        let report = bijsender::demo::demo_seed_command(&state, reset).await?;
+        bijsender::tasks::wait_idle(Duration::from_secs(20)).await;
+        println!("{report}");
+        return Ok(());
+    }
+
+    // A fresh server (no account yet, e.g. a one-click Railway deployment): the first invitation, in the logs. Not
+    // with a setup code: that code makes the first account, and an invitation in the logs would be a second way in.
+    let first_invite = match config.setup_code {
+        Some(_) => None,
+        None => bijsender::auth::first_invite(&pool).await?,
+    };
+    if let Some(code) = first_invite {
+        tracing::warn!(
+            link = %format!("{}/invite/{code}", config.public_url.trim_end_matches('/')),
+            "no account yet: open this first invitation to create one (1 use, 7 days)"
+        );
+    }
+
     // Handlers installed before binding: a restart signal is never fatal from here on.
     let signal = shutdown::signal();
     // Cancelled with the first signal: the periodic jobs (jobs.rs) start no new pass.
@@ -61,43 +156,12 @@ async fn main() -> anyhow::Result<()> {
             jobs_stop.cancel();
         }
     };
-    let web_push_key = bijsender::push::webpush::key_from_config(&config);
-    let state = AppState {
-        web_push_key: web_push_key.as_ref().map(|k| k.public_key()),
-        db: pool,
-        config: Arc::new(config.clone()),
-        presence: Arc::new(bijsender::presence::InMemoryPresence::default()),
-        media: Arc::new(bijsender::media::LocalMediaStore::new(config.media_dir.clone())),
-        ai: bijsender::ai::build_provider(&config)?,
-        transcriber: bijsender::transcription::build_transcriber(&config)?,
-        link_previews: Arc::new(bijsender::link_preview::Previewer::new(&config)),
-        oauth: Arc::new(bijsender::oauth::OAuthState::new(&config)),
-        gifs: Arc::new(bijsender::gifs::Gifs::new(&config)),
-        asks: Arc::default(),
-        push: Arc::new(bijsender::push::ProviderRouter {
-            apns: match &config.apns {
-                Some(cfg) => Arc::new(bijsender::push::apns::ApnsSender::new(cfg)?),
-                None => {
-                    tracing::warn!("APNS_KEY_PATH not set, no push to iPhone and Mac");
-                    Arc::new(bijsender::push::NoopPushSender)
-                }
-            },
-            fcm: match &config.fcm_service_account {
-                Some(path) => Arc::new(bijsender::push::fcm::FcmSender::new(path)?),
-                None => {
-                    tracing::warn!("FCM_SERVICE_ACCOUNT_PATH not set, no push to Android");
-                    Arc::new(bijsender::push::NoopPushSender)
-                }
-            },
-            web: match web_push_key {
-                Some(key) => Arc::new(bijsender::push::webpush::WebPushSender::new(key, config.web_push_subject.clone())?),
-                None => Arc::new(bijsender::push::NoopPushSender),
-            },
-        }),
-    };
+    let state = build_state(&config, pool)?;
     if !state.gifs.enabled() {
         tracing::warn!("KLIPY_API_KEY not set, no GIF search");
     }
+    bijsender::moderation::warn_without_moderation_group(&state.db).await;
+    bijsender::legal::warn_without_operator(&config);
     bijsender::jobs::spawn_all(&state, &jobs_stop);
     app::spawn_release_announcement(state.clone());
     let router = app::build_router(state, &jobs_stop);

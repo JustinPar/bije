@@ -17,6 +17,7 @@ function setup() {
   const inviteToBijou = vi.fn(async () => {})
   const users = Object.fromEntries([person('Léa'), person('Ana'), person('Bob'), person('Rob'), { ...person(BOT_USER_ID), kind: 'bot' as const }].map((u) => [u.id, u]))
   const session = {
+    blocked: new Set(),
     me: users['Léa'],
     data: {
       users,

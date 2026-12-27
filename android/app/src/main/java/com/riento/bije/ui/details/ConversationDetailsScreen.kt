@@ -107,6 +107,10 @@ import com.riento.bije.ui.bijoux.BijouInviteSheet
 import com.riento.bije.kit.store.observeDirectory
 import com.riento.bije.kit.store.observeQuickReactionsSupported
 import com.riento.bije.kit.store.observeSettings
+import com.riento.bije.kit.presentation.Blocking
+import com.riento.bije.kit.store.UserRecord
+import com.riento.bije.ui.safety.ConfirmBlockDialog
+import androidx.compose.material.icons.filled.Block
 import com.riento.bije.ui.MUTE_FOREVER
 import com.riento.bije.ui.components.Avatar
 import com.riento.bije.ui.components.AvatarKind
@@ -149,6 +153,12 @@ fun ConversationDetailsScreen(live: LiveSession, conversationId: String, onBack:
     val details by remember { live.store.observeConversationDetails(conversationId, live.me) }.collectAsStateWithLifecycle(null)
     val quickSupported by remember { live.store.observeQuickReactionsSupported() }.collectAsStateWithLifecycle(false)
     val settings by remember { live.store.observeSettings() }.collectAsStateWithLifecycle(MySettings())
+    // #3: the people I blocked.
+    val blocked = settings.values.blocked
+    // Signaler and Bloquer only once the server knows them.
+    val blocksAvailable = Blocking.isAvailable(settings)
+    // « Bloquer <nom> ? »: the person waiting for the confirmation.
+    var confirmBlock by remember { mutableStateOf<UserRecord?>(null) }
     val askStorage = rememberAutoSavePermission()
     var renaming by remember { mutableStateOf(false) }
     var editingNickname by remember { mutableStateOf(false) }
@@ -481,6 +491,20 @@ fun ConversationDetailsScreen(live: LiveSession, conversationId: String, onBack:
                 }
             }
 
+            // #3: the other person of a direct conversation can be blocked, and unblocked, here.
+            if (blocksAvailable && !d.isGroup && !d.isSelf) d.members.firstOrNull { it.member.userId != live.me }?.user?.takeIf { Blocking.canBlock(it, live.me) }?.let { other ->
+                Box(Modifier.padding(top = Spacing.xl))
+                if (other.id in blocked) {
+                    NavRow("${Blocking.UNBLOCK} ${other.displayName}", Icons.Filled.Block, color = palette.accent, chevron = false, tag = "details.unblock") {
+                        run { live.unblock(other.id) }
+                    }
+                } else {
+                    NavRow(Blocking.blockAction(other.displayName), Icons.Filled.Block, color = palette.failure, chevron = false, tag = "details.block") {
+                        confirmBlock = other
+                    }
+                }
+            }
+
             if (d.isGroup) {
                 SectionHeader(MessageText.memberCount(d.members.size))
                 // My own row first (#261): a tap edits my nickname and title in this group.
@@ -492,7 +516,10 @@ fun ConversationDetailsScreen(live: LiveSession, conversationId: String, onBack:
                     val isBot = member.user?.isBot == true
                     // Admins manage everyone but the owner; on their own row, they can only step down.
                     // The AI of a Bijou's discussion has nothing to offer: it can be neither promoted nor removed.
-                    val hasMenu = d.amAdmin && !isOwner && !(isBot && d.bijouId != null)
+                    val adminMenu = d.amAdmin && !isOwner && !(isBot && d.bijouId != null)
+                    // #3: anyone can block (or unblock) another person of the group.
+                    val canBlockMember = blocksAvailable && Blocking.canBlock(member.user, live.me)
+                    val hasMenu = adminMenu || canBlockMember
                     Box {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = Sizes.minTapTarget)
@@ -529,7 +556,16 @@ fun ConversationDetailsScreen(live: LiveSession, conversationId: String, onBack:
                         }
                         DropdownMenu(menu, { menu = false }) {
                             fun act(block: suspend () -> Unit) { menu = false; run(block) }
-                            if (isMe) {
+                            if (canBlockMember) {
+                                if (userId in blocked) {
+                                    DropdownMenuItem({ Text("${Blocking.UNBLOCK} ${member.displayName}") }, { act { live.unblock(userId) } }, Modifier.testTag("groupInfo.unblock"))
+                                } else {
+                                    DropdownMenuItem({ Text(Blocking.blockAction(member.displayName), color = palette.failure) }, { menu = false; confirmBlock = member.user }, Modifier.testTag("groupInfo.block"))
+                                }
+                            }
+                            if (!adminMenu) {
+                                // Nothing more for a member who is not admin.
+                            } else if (isMe) {
                                 DropdownMenuItem({ Text("Ne plus être admin") }, { menu = false; confirmStepDown = true }, Modifier.testTag("groupInfo.stepDown"))
                             } else {
                                 // The AI always stays a member.
@@ -553,7 +589,8 @@ fun ConversationDetailsScreen(live: LiveSession, conversationId: String, onBack:
                         }
                     }
                 }
-                if (d.amAdmin) SectionFooter("Appui long sur un membre pour changer son rôle ou le retirer.")
+                if (d.amAdmin) SectionFooter(if (blocksAvailable) "Appui long sur un membre pour changer son rôle, le retirer ou le bloquer." else "Appui long sur un membre pour changer son rôle ou le retirer.")
+                else if (blocksAvailable) SectionFooter("Appui long sur un membre pour le bloquer.")
                 if (d.bijouId != null) {
                     // Leaving is answering « Non »; the owner cannot leave.
                     if (bijou?.ownerId != live.me && d.conversation.ownerUserId != live.me) {
@@ -729,6 +766,9 @@ fun ConversationDetailsScreen(live: LiveSession, conversationId: String, onBack:
             text = { Text("${next.displayName} deviendra propriétaire du groupe. Tu resteras admin.") },
         )
     }
+    confirmBlock?.let { user ->
+        ConfirmBlockDialog(user.displayName, onConfirm = { run { live.block(user.id) } }) { confirmBlock = null }
+    }
     if (confirmStepDown) {
         AlertDialog(
             { confirmStepDown = false },
@@ -751,7 +791,11 @@ fun ConversationDetailsScreen(live: LiveSession, conversationId: String, onBack:
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = Sizes.minTapTarget).clickable {
                             addingMember = false
-                            run { live.addMember(conversationId, user.id) }
+                            scope.launch {
+                                suspendRunCatching { live.addMember(conversationId, user.id) }.onFailure {
+                                    Toast.makeText(context, Blocking.addRefusal(it) ?: UserFacingError.message(it), Toast.LENGTH_LONG).show()
+                                }
+                            }
                         }.padding(horizontal = Spacing.l, vertical = Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                     ) {

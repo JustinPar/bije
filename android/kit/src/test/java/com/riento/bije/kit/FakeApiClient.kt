@@ -21,6 +21,7 @@ import com.riento.bije.kit.model.PublicConversationDto
 import com.riento.bije.kit.model.PublicConversationsResponse
 import com.riento.bije.kit.model.QuickReactionsResponse
 import com.riento.bije.kit.model.ReminderDto
+import com.riento.bije.kit.model.InviteDto
 import com.riento.bije.kit.model.SearchPage
 import com.riento.bije.kit.model.SessionResponse
 import com.riento.bije.kit.model.SettingsDto
@@ -137,6 +138,10 @@ class FakeApiClient : ApiClient {
     var reminderHandler: ((String, String, String, String?) -> ReminderDto)? = null
     var myRemindersResult: Result<List<ReminderDto>> = Result.failure(unscripted)
     var deleteReminderResult: Result<Unit> = Result.success(Unit)
+    /** `POST /invites`, given the number of sign-ups. */
+    var createInviteHandler: ((Int) -> InviteDto)? = null
+    var invitesResult: Result<List<InviteDto>> = Result.failure(unscripted)
+    var revokeInviteResult: Result<Unit> = Result.success(Unit)
     /** Fields `PATCH /settings` leaves out, like a server older than them. */
     var settingsPatchIgnores: Set<String> = emptySet()
     /** `PUT …/auto-save-photos`; on success the choice joins [serverSettings]. */
@@ -187,6 +192,14 @@ class FakeApiClient : ApiClient {
     }
 
     override suspend fun deleteMe(password: String) { record("deleteMe"); deleteMePasswords += password; deleteMeResult.getOrThrow() }
+
+    override suspend fun acceptTerms() { record("acceptTerms"); voidResult.getOrThrow() }
+    /** Runs inside `blockUser`, before its answer (a sync landing meanwhile). */
+    var blockHook: () -> Unit = {}
+    override suspend fun blockUser(id: String) { record("block:$id"); blockHook(); voidResult.getOrThrow() }
+    override suspend fun unblockUser(id: String) { record("unblock:$id"); voidResult.getOrThrow() }
+    val reportReasons = mutableListOf<String?>()
+    override suspend fun reportMessage(id: String, reason: String?) { record("report:$id"); reportReasons += reason; voidResult.getOrThrow() }
 
     override suspend fun sync(since: Long): SyncResponse {
         record("sync:$since")
@@ -336,6 +349,12 @@ class FakeApiClient : ApiClient {
     }
     override suspend fun myReminders(): List<ReminderDto> { record("myReminders"); return myRemindersResult.getOrThrow() }
     override suspend fun deleteReminder(id: String) { record("deleteReminder:$id"); deleteReminderResult.getOrThrow() }
+    override suspend fun createInvite(uses: Int, days: Int?): InviteDto {
+        record("createInvite:$uses:${days ?: "default"}")
+        return (createInviteHandler ?: throw unscripted)(uses)
+    }
+    override suspend fun invites(): List<InviteDto> { record("invites"); return invitesResult.getOrThrow() }
+    override suspend fun revokeInvite(code: String) { record("revokeInvite:$code"); revokeInviteResult.getOrThrow() }
 
     override suspend fun settings(): SettingsDto {
         record("settings")

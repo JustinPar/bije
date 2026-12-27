@@ -68,12 +68,14 @@ object SavePhotos {
     /**
      * Others' new messages, as the sync received them (never a snapshot nor older history): the photos to save
      * now under [settings], and the videos when [unmetered] (#358), each media once. [isSaved] reads this device's marks.
+     * Never those of a person I blocked (#3).
      */
     fun candidates(
         incoming: List<MessageDto>, me: String, settings: SettingsDto, unmetered: Boolean = false, isSaved: (String) -> Boolean,
     ): List<AutoSavePhoto> =
         incoming.mapNotNull { message ->
             val mediaId = message.mediaId ?: return@mapNotNull null
+            if (settings.blockedUserIds?.contains(message.authorId) == true) return@mapNotNull null
             val conversation = conversationChoice(settings, message.conversationId)
             val facts = Facts.of(message, me)
             if (message.kind == "video") {

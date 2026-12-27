@@ -62,6 +62,13 @@ public enum DateLabels {
         return "le \(day) à \(spokenTime(date, calendar: calendar))"
     }
 
+    /// A short day, without the time: « 3 janvier », with the year after the month when it is not this year's
+    /// (« 3 janvier 2027 »). « Invitations en cours »: « jusqu'au 3 janvier ».
+    public static func dayMonth(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        return formatter(sameYear ? "d MMMM" : "d MMMM yyyy", calendar).string(from: date)
+    }
+
     private static func formatter(_ format: String, _ calendar: Calendar) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = locale

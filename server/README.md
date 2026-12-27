@@ -6,7 +6,10 @@
     createdb bijsender
     cargo run
 
-Les migrations s'appliquent au démarrage. Le serveur écoute sur `BIND_ADDR` (127.0.0.1:8080 par défaut).
+Les migrations s'appliquent au démarrage. Le serveur écoute sur `IP` et `PORT` quand les deux sont donnés (alwaysdata),
+sinon sur `BIND_ADDR`, sinon sur `0.0.0.0:PORT` quand seul `PORT` est donné (Railway, Docker), sinon sur
+`127.0.0.1:8080`. `PUBLIC_URL` vaut par défaut `https://` + `RAILWAY_PUBLIC_DOMAIN` sur Railway, sinon
+`http://localhost:8080`. Image Docker et Railway : [`deploy/railway.md`](../deploy/railway.md).
 
 ## Site web
 
@@ -42,6 +45,68 @@ ceux des clients : `contract/README.md`.
     cargo run -- invite 5 14     # 5 inscriptions, valable 14 jours
 
 Affiche le lien `PUBLIC_URL/invite/<code>`.
+
+Tant qu'aucun compte n'existe (un serveur neuf), le serveur écrit au démarrage une première invitation dans ses logs
+(`no account yet: open this first invitation…`, 1 inscription, 7 jours), la même à chaque redémarrage tant qu'elle n'a
+pas servi. Pas avec un `SETUP_CODE` réglé : le code fait le premier compte.
+
+Le code d'installation `SETUP_CODE` vaut une invitation tant qu'aucun compte humain n'existe : `POST /auth/register`
+(et `/auth/web/register`) l'accepte comme `invite_code`, puis plus jamais. Format : 16 caractères hexadécimaux en
+minuscules (par exemple `3f9a0c7e12b45d86`, `openssl rand -hex 8`), celui des invitations, le seul que les apps
+acceptent (`InviteCode.parse`) ; un autre code ne marche que depuis le navigateur, avec un `warn` au démarrage. Plus
+court que 12 caractères, il est ignoré (`warn`). Il est comparé sans les espaces autour et en minuscules. Avec un code
+réglé, le serveur n'écrit pas de première invitation dans ses logs. `GET /auth/setup` dit au site si le serveur est neuf et si un code est réglé. Spec :
+`docs/superpowers/specs/2026-12-27-one-click-server-design.md`.
+
+Chaque compte invite aussi depuis l'app (`POST /invites`, `GET /invites`, `DELETE /invites/{code}` : 1 à 20
+inscriptions, 1 à 30 jours, 20 invitations en cours au plus par personne). `users.invited_by` retient l'auteur de
+l'invitation utilisée ; un compte supprimé perd ses invitations en cours.
+
+## Modération (signalements, blocages)
+
+Spec : `docs/superpowers/specs/2026-12-26-report-block-design.md` (#3). Pas de rôle d'administrateur dans l'app :
+l'exploitant agit par ces commandes. Le premier compte humain d'un serveur sans groupe de modération reçoit un groupe
+« Modération » (lui seul, administrateur), choisi comme groupe de modération, où bije_app explique son rôle ; un
+échec est seulement écrit dans les logs.
+
+    cargo run -- moderation-group "Modération"   # groupe où bije_app poste les signalements (sans argument : l'actuel ; off)
+    cargo run -- reports                          # signalements non traités, du plus ancien au plus récent (« invité par … »)
+    cargo run -- delete-message <id>              # retire le message (« Message supprimé »), signalements traités
+    cargo run -- remove-user <nom>                # supprime le compte comme DELETE /users/me, signalements traités
+
+Choisir le groupe de modération fait partie de l'installation. Ses membres lisent les messages signalés : il ne
+contient que l'exploitant (et ses éventuels modérateurs), jamais d'autres personnes. Aucun autre groupe ne le remplace
+(pas même celui de l'alerte disque) : sans lui, les signalements sont seulement enregistrés (table `reports`) et écrits
+dans les logs (`warn`), et le serveur le rappelle par un `warn` à chaque démarrage. `delete-message` et `remove-user`
+confirment dans ce groupe (« ✅ … ») ; si la confirmation ne peut pas y être postée, la commande réussit quand même
+(un `warn` dans les logs). Lancées à côté du serveur, ces deux commandes écrivent en base et
+envoient les notifications push, mais ne réveillent pas les WebSocket du serveur en marche : les apps ouvertes voient
+le changement à leur prochaine synchronisation (la notification de la confirmation en déclenche une chez les
+modérateurs).
+
+## Pages de l'exploitant (confidentialité, assistance, conditions)
+
+`/confidentialite.html`, `/support.html` et `/conditions.html` sont des modèles (`server/legal/`), inclus dans le
+binaire et servis par des routes du serveur, avant le site web et même sans lui (#5, spec
+`docs/superpowers/specs/2026-12-26-app-store-prep-design.md`, section 2). Variables :
+
+- `OPERATOR_NAME` : qui exploite le serveur (personne ou association). Absente : « l'exploitant de ce serveur ».
+- `OPERATOR_CONTACT` : une adresse e-mail (lien `mailto:`) ou une adresse `https://…` (lien) ; autre chose s'affiche
+  tel quel. Absente : la phrase de contact disparaît et le serveur écrit un `warn` au démarrage.
+
+Dans `.env`, entre apostrophes droites : `OPERATOR_NAME='Prénom Nom'`. Les valeurs sont échappées pour le HTML.
+Marqueurs des modèles : `{{operator_name}}`, `{{operator_contact}}`, `{{server_url}}` (`PUBLIC_URL`), et les blocs
+`{{#name}}…{{/name}}`, `{{#contact}}…{{/contact}}` (gardés si la variable est réglée), `{{^contact}}…{{/contact}}`
+(gardé sinon). Tests : `cargo test --lib legal` et `cargo test --test legal_pages_test`.
+
+## Serveur de démonstration
+
+    cargo run -- demo-seed                    # comptes « Apple Review », « Camille », « Hugo », groupe « Les copains »…
+    cargo run -- demo-seed --reset-passwords  # nouveaux mots de passe pour les trois comptes
+
+Pour un serveur dédié à la démonstration (relecture de l'App Store), jamais la production. Idempotente ; affiche les
+mots de passe générés ; ne touche pas au groupe de modération. Mode d'emploi : `deploy/README.md`, section Serveur de
+démonstration.
 
 ## Derrière un proxy
 

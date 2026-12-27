@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Bije, la messagerie privée sur invitation pour la famille et les amis, avec une IA qui participe et un résumé des non-lus. Chaque communauté héberge son serveur.">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/svg+xml" href="bije-logo.svg">
+<link rel="stylesheet" href="style.css">
+<title>Bije · Messagerie privée, avec une IA qui participe</title>
+</head>
+<body>
+<header class="site">
+  <a class="brand" href="./"><img src="bije-logo.svg" alt="Bije"></a>
+  <nav aria-label="Pages">
+    <a href="./" aria-current="page">Accueil</a>
+    <a href="heberger.html">Héberger</a>
+    <a href="support.html">Assistance</a>
+    <a href="confidentialite.html">Confidentialité</a>
+    <a href="conditions.html">Conditions</a>
+  </nav>
+</header>
+<main>
+<section class="hero">
+  <img src="bije-logo.svg" alt="">
+  <h1>La messagerie de ton cercle</h1>
+  <p class="lead">Privée, sur invitation, avec une IA qui participe aux conversations et un résumé de ce que tu as manqué.</p>
+</section>
+
+<h2>Ce qu'est Bije</h2>
+<ul class="cards">
+  <li><h3>Privée, sur invitation</h3><p>On n'entre dans Bije que par un lien d'invitation. Pas de publicité, pas de pistage, pas d'outil d'analyse.</p></li>
+  <li><h3>Une IA dans le groupe</h3><p>Écris <code>@ia</code> dans un groupe : l'IA lit les derniers messages et répond dans la conversation.</p></li>
+  <li><h3>Le résumé des non-lus</h3><p>De retour après une journée chargée ? L'IA résume pour toi seul ce que tu as manqué, par sujet.</p></li>
+  <li><h3>Tout ce qu'on attend</h3><p>Groupes, photos, vidéos, messages vocaux, réactions, sondages, événements, notifications, hors ligne.</p></li>
+</ul>
+
+<h2>Sur quels appareils</h2>
+<ul>
+  <li><strong>iPhone et Mac</strong> : l'app Bije.</li>
+  <li><strong>Android</strong> : l'app Bije.</li>
+  <li><strong>Ordinateur</strong> : chaque serveur Bije sert aussi l'app web, dans le navigateur.</li>
+</ul>
+
+<h2>Comment ça marche</h2>
+<p>Bije n'est pas un service centralisé : chaque famille, groupe d'amis ou association fait tourner <strong>son propre
+serveur</strong>, et l'app se connecte au serveur que tu choisis.</p>
+<ol>
+  <li>Quelqu'un qui utilise déjà un serveur Bije t'envoie un lien d'invitation (<code>https://&lt;serveur&gt;/invite/…</code>),
+    créé dans l'app (Réglages › « Inviter quelqu'un »).</li>
+  <li>Tu installes l'app et tu colles le lien : l'app y trouve l'adresse du serveur et le code.</li>
+  <li>Tu choisis un nom et un mot de passe. Tes messages restent sur ce serveur.</li>
+</ol>
+<p class="note">Celui qui exploite le serveur est responsable de tes données et publie ses propres règles :
+<code>&lt;serveur&gt;/confidentialite.html</code> et <code>&lt;serveur&gt;/conditions.html</code>.
+Ce que fait l'app elle-même est expliqué dans la <a href="confidentialite.html">politique de confidentialité de l'app</a>.</p>
+
+<h2>Héberger ton serveur</h2>
+<p>Pour ta famille, ton association ou ton groupe d'amis : un bouton « Deploy on Railway », deux champs à remplir,
+puis le premier compte se crée depuis le navigateur et les invitations s'envoient depuis l'app. L'IA est facultative :
+un modèle ouvert servi par Ollama, sur la machine de ton choix.
+<a href="heberger.html">Héberger ton serveur</a>, ou, pour l'installer à la main (Docker), le
+<a href="https://github.com/JustinPar/bije#héberger-son-serveur">README du projet</a>.</p>
+
+<h2>Code ouvert</h2>
+<p>Serveur, apps et site sont publics sur <a href="https://github.com/JustinPar/bije">GitHub</a>, sous licence MIT. Une idée, un bug ?
+Ouvre une <a href="https://github.com/JustinPar/bije/issues">issue</a>.</p>
+</main>
+<footer class="site">
+  <nav aria-label="Liens">
+    <a href="heberger.html">Héberger ton serveur</a>
+    <a href="support.html">Assistance</a>
+    <a href="confidentialite.html">Confidentialité</a>
+    <a href="conditions.html">Conditions d'utilisation</a>
+    <a href="https://github.com/JustinPar/bije">Code source</a>
+  </nav>
+  <p>Bije est un logiciel libre (licence MIT), développé par les contributeurs du projet.</p>
+</footer>
+</body>
+</html>

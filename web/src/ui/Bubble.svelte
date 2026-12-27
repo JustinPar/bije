@@ -26,6 +26,7 @@
   import { memberNameIn } from '../lib/logic/memberName'
   import { translatedText, TRANSLATION_TEXT } from '../lib/logic/privateTranslation'
   import { formatVideoDuration, uploadPercentLabel, VIDEO_TEXT } from '../lib/logic/video'
+  import { visibleReactions } from '../lib/logic/blocking'
 
   let {
     row, session, isGroup, names, quick, onReply, onShowPhoto, onJump, onMenu, onReactions, onVoiceError,
@@ -158,7 +159,8 @@
     return receiptLabel(readReceipt(readBy(message, members, session.me.id)))
   })
 
-  const chips = $derived(message ? reactionChips(data.reactions[message.id] ?? [], session.me.id) : [])
+  /** Without the reactions of the people I blocked (#3). */
+  const chips = $derived(message ? reactionChips(visibleReactions(data.reactions[message.id] ?? [], session.blocked), session.me.id) : [])
   function who(userIds: string[]): string {
     return userIds.map((id) => (id === session.me.id ? 'Toi' : data.users[id] ? nameOf(id).text : '?')).join(', ')
   }

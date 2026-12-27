@@ -663,3 +663,50 @@ describe('Api private translation', () => {
     expect(calls.length).toBe(2)
   })
 })
+
+describe('Api report, block and terms (#3)', () => {
+  it('sends the sign-up with accepted_terms, then the report, the block and the terms routes', async () => {
+    const { api, calls } = recording(204)
+    await api.reportMessage('m1', 'Insultes')
+    await api.reportMessage('m1', null)
+    await api.blockUser('max')
+    await api.unblockUser('max')
+    await api.acceptTerms()
+    expect(calls.map((c) => [c.init.method, c.path, c.init.body ?? null])).toEqual([
+      ['POST', '/messages/m1/report', JSON.stringify({ reason: 'Insultes' })],
+      ['POST', '/messages/m1/report', JSON.stringify({ reason: null })],
+      ['PUT', '/users/max/block', null],
+      ['DELETE', '/users/max/block', null],
+      ['PUT', '/users/me/terms', null],
+    ])
+    expect(calls.every((c) => (c.init.headers as Record<string, string>)['X-Bije-Client'] === 'web')).toBe(true)
+    const signUp = recording(200, { user: {}, device_id: 'd' })
+    await signUp.api.register('code', 'Léa', 'motdepasse', 'Firefox', true)
+    expect(JSON.parse(signUp.calls[0].init.body as string)).toEqual({ invite_code: 'code', display_name: 'Léa', password: 'motdepasse', device_name: 'Firefox', accepted_terms: true })
+  })
+})
+
+describe('Serveur en un clic', () => {
+  it('GET /auth/setup, without the web header', async () => {
+    const { api, calls } = recording(200, { needs_first_account: true, setup_code: false })
+    expect(await api.authSetup()).toEqual({ needs_first_account: true, setup_code: false })
+    expect(calls[0].path).toBe('/auth/setup')
+    expect(calls[0].init.method).toBe('GET')
+  })
+
+  it('POST /invites with the sign-ups, GET /invites, DELETE /invites/{code}', async () => {
+    const created = recording(201, { code: 'abc', link: 'https://x/invite/abc', uses_left: 10, expires_at: '2027-01-03T09:15:00Z', created_at: '2026-12-27T09:15:00Z' })
+    expect((await created.api.createInvite(10)).code).toBe('abc')
+    expect(created.calls[0].path).toBe('/invites')
+    expect(created.calls[0].init.method).toBe('POST')
+    expect((created.calls[0].init.headers as Record<string, string>)['X-Bije-Client']).toBe('web')
+    expect(JSON.parse(created.calls[0].init.body as string)).toEqual({ uses: 10 })
+    const listed = recording(200, { invites: [] })
+    expect(await listed.api.invites()).toEqual({ invites: [] })
+    expect(listed.calls[0].path).toBe('/invites')
+    const revoked = recording(204)
+    await revoked.api.revokeInvite('a b')
+    expect(revoked.calls[0].path).toBe('/invites/a%20b')
+    expect(revoked.calls[0].init.method).toBe('DELETE')
+  })
+})

@@ -24,6 +24,7 @@ function show(
   const onShowPhoto = extra.onShowPhoto ?? (() => {})
   const savedMedia = new SavedMedia('me')
   const session = {
+    blocked: new Set(),
     me: ME, data: { users: { me: ME, tom: TOM }, messages: {}, members: {}, reactions: {}, conversations: {}, privateTranslations: extra.privateTranslations ?? {} },
     showOthersStyles: true, showOthersStylesIn: () => true, savedMedia, translating: extra.translating ?? {},
   } as unknown as Session
@@ -89,6 +90,7 @@ describe('Bubble video (docs/superpowers/specs/2026-11-12-video-messages-design.
       jpeg: null, audio: null, duration_ms: 65_000, attachment: new Blob(['x']), file: null, media_id: null, poster: null, video: { width: 720, height: 1280 },
     }
     const session = {
+      blocked: new Set(),
       me: ME, data: { users: { me: ME, tom: TOM }, messages: {}, members: {}, reactions: {}, conversations: {} }, showOthersStyles: true, showOthersStylesIn: () => true,
       savedMedia: new SavedMedia('me'), uploadProgress: progress,
     } as unknown as Session
@@ -132,6 +134,7 @@ describe('Bubble author in a group', () => {
   })
   function showIn(members: Record<string, unknown>) {
     const session = {
+      blocked: new Set(),
       me: ME, savedMedia: new SavedMedia('me'), showOthersStyles: true, showOthersStylesIn: () => true,
       data: { users: { me: ME, tom: TOM }, messages: {}, members: { c: members }, reactions: {}, conversations: { c: { id: 'c', kind: 'group' } } },
     } as unknown as Session
@@ -167,6 +170,7 @@ describe('Bubble reaction chips', () => {
       { message_id: 'm', user_id: 'me', emoji: '❤️', created_at: '2026-10-20T10:02:00Z' },
     ] }
     const session = {
+      blocked: new Set(),
       me: ME, savedMedia: new SavedMedia('me'), showOthersStyles: true, showOthersStylesIn: () => true, toggleReaction,
       data: { users: { me: ME, tom: TOM }, messages: {}, members: {}, reactions, conversations: {} },
     } as unknown as Session

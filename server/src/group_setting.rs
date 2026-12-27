@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::error::AppResult;
 
 /// The group chosen for `key`, `None` until one is chosen (or once it is gone).
-pub async fn group(db: &PgPool, key: &str) -> AppResult<Option<Uuid>> {
+pub async fn group<'e, E: sqlx::PgExecutor<'e>>(db: E, key: &str) -> AppResult<Option<Uuid>> {
     Ok(sqlx::query_scalar(
         "SELECT c.id FROM server_settings s JOIN conversations c ON c.id::text = s.value AND c.kind = 'group'
          WHERE s.key = $1",

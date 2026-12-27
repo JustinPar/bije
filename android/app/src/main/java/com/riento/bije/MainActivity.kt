@@ -15,7 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riento.bije.kit.presentation.AppLink
-import com.riento.bije.kit.session.InviteCode
+import com.riento.bije.kit.session.InviteLink
 import com.riento.bije.kit.session.SessionController
 import com.riento.bije.push.MessageNotifications
 import com.riento.bije.ui.MainScreen
@@ -24,7 +24,7 @@ import com.riento.bije.ui.onboarding.OnboardingScreen
 import com.riento.bije.ui.theme.BijeTheme
 
 class MainActivity : ComponentActivity() {
-    /** Code of an invite link that opened the app (`https://…/invite/<code>`). */
+    /** An invite link that opened the app (`https://<server>/invite/<code>`), whole: it names the server (#5). */
     private var invite by mutableStateOf<String?>(null)
 
     /** Conversation (and message), or Bijou, of a tapped notification, until the navigation has opened it. */
@@ -54,7 +54,8 @@ class MainActivity : ComponentActivity() {
         conversationOf(intent)?.let { openConversation = it }
     }
 
-    private fun inviteOf(intent: Intent?): String? = intent?.data?.toString()?.let(InviteCode::parse)
+    /** The whole link, so the onboarding screen reads its server too (#5). */
+    private fun inviteOf(intent: Intent?): String? = intent?.data?.toString()?.takeIf { InviteLink.parse(it) != null }
 
     /**
      * A notification's tap (`MessageNotifications`), a conversation or a Bijou, or a Bijou's link of the session's
@@ -84,9 +85,9 @@ private fun Root(services: AppServices, invite: String?, openConversation: Messa
         OnboardingScreen(
             object : OnboardingActions {
                 override val serverUrl get() = session.serverUrl
-                override suspend fun register(serverUrl: String, invite: String, displayName: String, password: String) =
+                override suspend fun register(serverUrl: String?, invite: String, displayName: String, password: String) =
                     session.register(serverUrl, invite, displayName, password, services.deviceName)
-                override suspend fun login(serverUrl: String, displayName: String, password: String) =
+                override suspend fun login(serverUrl: String?, displayName: String, password: String) =
                     session.login(serverUrl, displayName, password, services.deviceName)
             },
             initialInvite = invite,

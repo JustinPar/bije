@@ -57,6 +57,25 @@ extension Store {
         }
     }
 
+    /// Blocks (or unblocks) `userId` in my settings at once, without waiting for the server (its answer is a 204;
+    /// `settings.changed` brings the settings back).
+    public func setBlocked(_ userId: String, _ blocked: Bool, generation: Int? = nil) throws {
+        try writer.write { db in
+            try checkGeneration(generation)
+            try Self.writeSettings(db, try Queries.settings(db).settingBlocked(userId, blocked))
+        }
+    }
+
+    /// The terms of use accepted (#3), at once: the blocking sheet goes without waiting for `settings.changed`.
+    public func setTermsAccepted(generation: Int? = nil) throws {
+        try writer.write { db in
+            try checkGeneration(generation)
+            var settings = try Queries.settings(db)
+            settings.termsAccepted = true
+            try Self.writeSettings(db, settings)
+        }
+    }
+
     private static func writeSettings(_ db: Database, _ settings: SettingsDTO) throws {
         let data = try BijeJSON.encoder().encode(settings)
         try setMeta(db, .settings, String(decoding: data, as: UTF8.self))

@@ -26,6 +26,10 @@ pub struct RegisterReq {
     pub password: String,
     #[serde(default)]
     pub device_name: Option<String>,
+    /// `true`: the person ticked « J'accepte les conditions d'utilisation » (#3). Optional so that older apps still
+    /// sign up: without it the account is asked once, through `terms_accepted` in the settings.
+    #[serde(default)]
+    pub accepted_terms: Option<bool>,
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -97,7 +101,7 @@ async fn fetch_user(db: &PgPool, id: Uuid) -> AppResult<UserDto> {
     operation_id = "register",
     tag = "Auth",
     summary = r#"Sign up with an invitation"#,
-    description = r#"Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    description = r#"Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made in the apps (`POST /invites`) or on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. While the server has no human account, its setup code (`SETUP_CODE`, see `GET /auth/setup`) is accepted as `invite_code` too; the first account then gets a « Modération » group, chosen as the moderation group if none is. `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
     responses(
         (status = 201, description = r#"Account created."#, body = crate::auth::routes::SessionResp),
         (status = 400, description = r#"`invalid_invite`: unknown, expired or used up code; `bad_request`: name or password refused, name taken."#, body = crate::error::ErrorBody),
@@ -114,37 +118,90 @@ pub async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq
         .map_err(AppError::internal)??;
 
     let mut tx = state.db.begin().await?;
-    let invite: Option<(i32,)> = sqlx::query_as(
-        "SELECT uses_left FROM invites WHERE code = $1 AND uses_left > 0 AND expires_at > now() FOR UPDATE",
+    // One sign-up at a time: « the first account » and the setup code's « no account yet » stay true until commit.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('bije_register'))").execute(&mut *tx).await?;
+    let first_account = !crate::auth::has_human_account(&mut *tx).await?;
+    let invite: Option<(Option<Uuid>,)> = sqlx::query_as(
+        "SELECT created_by FROM invites WHERE code = $1 AND uses_left > 0 AND expires_at > now() FOR UPDATE",
     )
     .bind(&req.invite_code)
     .fetch_optional(&mut *tx)
     .await?;
-    if invite.is_none() {
-        return Err(AppError::new(ErrorCode::InvalidInvite, "invite is invalid, expired or exhausted"));
-    }
+    // The setup code (`SETUP_CODE`) is an invitation only while the server has no human account. Trimmed and in
+    // lowercase on both sides: the apps send the code in lowercase.
+    let setup_code = || {
+        state.config.setup_code.as_ref().is_some_and(|code| crate::auth::secret_matches(&req.invite_code.trim().to_lowercase(), &code.expose().trim().to_lowercase()))
+    };
+    let invited_by = match invite {
+        Some((created_by,)) => created_by,
+        None if first_account && setup_code() => None,
+        None => return Err(AppError::new(ErrorCode::InvalidInvite, "invite is invalid, expired or exhausted")),
+    };
 
     let user_id = Uuid::new_v4();
-    let inserted = sqlx::query("INSERT INTO users (id, display_name, password_hash, kind) VALUES ($1, $2, $3, 'human')")
-        .bind(user_id)
-        .bind(&name)
-        .bind(&password_hash)
-        .execute(&mut *tx)
-        .await;
+    let inserted = sqlx::query(
+        "INSERT INTO users (id, display_name, password_hash, kind, terms_accepted_at, invited_by)
+         VALUES ($1, $2, $3, 'human', CASE WHEN $4 THEN now() END, $5)",
+    )
+    .bind(user_id)
+    .bind(&name)
+    .bind(&password_hash)
+    .bind(req.accepted_terms == Some(true))
+    .bind(invited_by)
+    .execute(&mut *tx)
+    .await;
     match inserted {
         Ok(_) => {}
         Err(e) if is_unique_violation(&e) => return Err(AppError::bad_request("display_name already taken")),
         Err(e) => return Err(e.into()),
     }
-    sqlx::query("UPDATE invites SET uses_left = uses_left - 1 WHERE code = $1")
+    // Without a matching row (the setup code), nothing to count.
+    sqlx::query("UPDATE invites SET uses_left = uses_left - 1 WHERE code = $1 AND uses_left > 0")
         .bind(&req.invite_code)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
 
+    // The first account of a fresh server gets the moderation group, unless one is chosen. The account exists: a
+    // failure here is only logged.
+    if first_account && state.config.auto_moderation_group {
+        if let Err(error) = crate::moderation::ensure_moderation_group(&state, user_id).await {
+            tracing::warn!(%error, "moderation group not created for the first account");
+        }
+    }
+
     let (device_id, token) = create_device(&state.db, user_id, req.device_name).await?;
     let user = fetch_user(&state.db, user_id).await?;
     Ok((StatusCode::CREATED, Json(SessionResp { token, user, device_id })))
+}
+
+/// What the sign-in screen of a fresh server needs to know, and nothing more.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct AuthSetupResp {
+    /// The server has no human account yet: the first one is to be created.
+    pub needs_first_account: bool,
+    /// A setup code (`SETUP_CODE`) is set on the server: while `needs_first_account`, it signs up as an `invite_code`.
+    pub setup_code: bool,
+}
+
+#[utoipa::path(
+    get,
+    path = "/auth/setup",
+    operation_id = "getAuthSetup",
+    tag = "Auth",
+    summary = r#"Is this server new?"#,
+    description = r#"Whether the server still waits for its first account, and whether a setup code (`SETUP_CODE`) is set: the site's sign-in screen then offers to create the first account with that code (`POST /auth/register` with it as `invite_code`), or else points to the first invitation written in the server's logs. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    responses(
+        (status = 200, description = r#"The server's state."#, body = crate::auth::routes::AuthSetupResp),
+        (status = 429, description = r#"`rate_limited`."#, body = crate::error::ErrorBody),
+    ),
+    security(()),
+)]
+pub async fn setup(State(state): State<AppState>) -> AppResult<Json<AuthSetupResp>> {
+    Ok(Json(AuthSetupResp {
+        needs_first_account: !crate::auth::has_human_account(&state.db).await?,
+        setup_code: state.config.setup_code.is_some(),
+    }))
 }
 
 #[utoipa::path(
@@ -652,19 +709,28 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
     if !ok {
         return Err(AppError::new(ErrorCode::InvalidCredentials, "invalid password"));
     }
+    delete_account(&state, auth.user_id).await?;
+    Ok((StatusCode::NO_CONTENT, cleared_session_cookie()))
+}
 
+/// Deletes the account as `DELETE /users/me` does, without its password check: also `server remove-user` (#3).
+pub async fn delete_account(state: &AppState, user_id: Uuid) -> AppResult<()> {
     let mut tx = crate::events::begin(&state.db).await?;
+    // Its row locked first, as `POST /invites` does: an invitation made meanwhile is either deleted below, or refused
+    // once this deletion is committed.
+    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE").bind(user_id).execute(&mut *tx).await?;
+    let moderation = crate::moderation::moderation_group(&mut *tx).await?;
     let groups: Vec<Uuid> = sqlx::query_scalar(
         "SELECT m.conversation_id FROM members m JOIN conversations c ON c.id = m.conversation_id
          WHERE m.user_id = $1 AND c.kind = 'group'",
     )
-    .bind(auth.user_id)
+    .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
     // Bijoux first, while the account is still in their discussions: hand over or cancel what it owns.
-    let cancelled = crate::bijoux::discussion::on_account_deleted(&mut tx, auth.user_id).await?;
+    let cancelled = crate::bijoux::discussion::on_account_deleted(&mut tx, user_id).await?;
     for &id in &groups {
-        crate::conversations::leave_group(&mut tx, id, auth.user_id).await?;
+        crate::conversations::leave_group(&mut tx, id, user_id).await?;
     }
     // A discussion whose owner left by the usual rule (last organizer gone): its Bijou follows, unless it was just
     // cancelled for want of an organizer (or earlier): a cancelled Bijou keeps its owner.
@@ -672,14 +738,18 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
         "UPDATE bijoux b SET owner_id = c.owner_user_id FROM conversations c
          WHERE c.id = b.conversation_id AND b.owner_id = $1 AND c.owner_user_id IS NOT NULL AND b.cancelled_at IS NULL",
     )
-    .bind(auth.user_id)
+    .bind(user_id)
     .execute(&mut *tx)
     .await?;
+    // Its invitations still active stop working; the accounts made with them keep `invited_by`.
+    sqlx::query("DELETE FROM invites WHERE created_by = $1 AND uses_left > 0").bind(user_id).execute(&mut *tx).await?;
+    // The people it blocked: a private list, gone with the account.
+    sqlx::query("DELETE FROM blocks WHERE blocker_id = $1").bind(user_id).execute(&mut *tx).await?;
     for table in ["devices", "member_quick_reactions", "member_settings", "ai_requests", "oauth_codes"] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE user_id = $1")).bind(auth.user_id).execute(&mut *tx).await?;
+        sqlx::query(&format!("DELETE FROM {table} WHERE user_id = $1")).bind(user_id).execute(&mut *tx).await?;
     }
     // The direct conversations keep their member row: its private choices go back to their defaults too.
-    sqlx::query("UPDATE members SET auto_save_photos = NULL WHERE user_id = $1").bind(auth.user_id).execute(&mut *tx).await?;
+    sqlx::query("UPDATE members SET auto_save_photos = NULL WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
     sqlx::query(
         "UPDATE users SET display_name = $2, password_hash = NULL, avatar_media_id = NULL, bubble_color = NULL,
                 text_color = NULL, font = NULL, quick_reactions = NULL, show_others_styles = DEFAULT,
@@ -688,7 +758,7 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
                 deleted_at = now()
          WHERE id = $1",
     )
-    .bind(auth.user_id)
+    .bind(user_id)
     .bind(DELETED_NAME)
     .execute(&mut *tx)
     .await?;
@@ -700,20 +770,31 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
            AND NOT EXISTS (SELECT 1 FROM bijoux WHERE banner_media_id = md.id)
          RETURNING md.path, md.thumb_path",
     )
-    .bind(auth.user_id)
+    .bind(user_id)
     .fetch_all(&mut *tx)
     .await?;
-    let user = fetch_user_in(&mut tx, auth.user_id).await?;
+    let user = fetch_user_in(&mut tx, user_id).await?;
     crate::events::emit(&mut tx, None, crate::events::EventType::UserUpdated, &serde_json::json!({ "user": user })).await?;
     tx.commit().await?;
 
-    crate::events::poke_everyone(&state);
-    if let Err(error) = crate::bijoux::discussion::notify_cancelled(&state, auth.user_id, &cancelled).await {
+    if let Some(group) = moderation.filter(|group| groups.contains(group)) {
+        match crate::moderation::has_moderator(&state.db, group).await {
+            Ok(true) => {}
+            Ok(false) => tracing::warn!(
+                conversation_id = %group,
+                "the deleted account was the last person in the moderation group: reports are posted there, unread \
+                 (server moderation-group <name>)"
+            ),
+            Err(error) => tracing::warn!(%error, "could not check the moderation group"),
+        }
+    }
+    crate::events::poke_everyone(state);
+    if let Err(error) = crate::bijoux::discussion::notify_cancelled(state, user_id, &cancelled).await {
         tracing::warn!(%error, "bijou cancellations not notified");
     }
     for &id in &groups {
-        crate::events::poke_conversation(&state, id).await;
-        if let Err(error) = crate::stats::recompute_king(&state, id).await {
+        crate::events::poke_conversation(state, id).await;
+        if let Err(error) = crate::stats::recompute_king(state, id).await {
             tracing::warn!(%error, conversation_id = %id, "king recompute failed");
         }
     }
@@ -725,7 +806,7 @@ pub async fn delete_me(State(state): State<AppState>, auth: AuthUser, Json(req):
             }
         }
     }
-    Ok((StatusCode::NO_CONTENT, cleared_session_cookie()))
+    Ok(())
 }
 
 async fn fetch_user_in(conn: &mut sqlx::PgConnection, id: Uuid) -> AppResult<UserDto> {

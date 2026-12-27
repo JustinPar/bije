@@ -87,6 +87,10 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     var conversationBijouxResults: [String: Result<[BijouDTO], Error>] = [:]
     var suggestionsResult: Result<[BijouSuggestionDTO], Error> = .failure(FakeAPIClient.unscripted)
     var calendarFeedResult: Result<CalendarFeedDTO, Error> = .failure(FakeAPIClient.unscripted)
+    /// `POST /invites`'s answer, given the request (default: unscripted).
+    var createInviteHandler: ((CreateInviteRequest) throws -> InviteDTO)?
+    /// `GET /invites`'s answer (default: unscripted).
+    var invitesResult: Result<[InviteDTO], Error> = .failure(FakeAPIClient.unscripted)
 
     // Recordings
     private(set) var syncSinces: [Int64] = []
@@ -101,6 +105,7 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     private(set) var bijouForms: [BijouForm] = []
     private(set) var reminderRequests: [ReminderRequest] = []
     private(set) var bijouDraftTexts: [String] = []
+    private(set) var inviteRequests: [CreateInviteRequest] = []
 
     static let unscripted = APIError.http(status: 500, code: "internal", message: "not scripted")
 
@@ -134,6 +139,19 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     func deleteAccount(password: String) async throws {
         record("deleteAccount")
         lock.withLock { deletePasswords.append(password) }
+        try voidResult.get()
+    }
+
+    func acceptTerms() async throws { record("acceptTerms"); try voidResult.get() }
+    /// The answer of `blockUser` when set, else `voidResult` (#3: a report going through, its block refused).
+    var blockResult: Result<Void, Error>?
+    func blockUser(id: String) async throws { record("block:\(id)"); try (blockResult ?? voidResult).get() }
+    func unblockUser(id: String) async throws { record("unblock:\(id)"); try voidResult.get() }
+    /// The reasons of `reportMessage`, in order.
+    private(set) var reportReasons: [String?] = []
+    func reportMessage(id: String, reason: String?) async throws {
+        record("report:\(id)")
+        lock.withLock { reportReasons.append(reason) }
         try voidResult.get()
     }
 
@@ -268,6 +286,14 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         guard let reminderHandler else { throw Self.unscripted }
         return try reminderHandler(conversationId, request)
     }
+    func createInvite(_ request: CreateInviteRequest) async throws -> InviteDTO {
+        record("createInvite")
+        lock.withLock { inviteRequests.append(request) }
+        guard let createInviteHandler else { throw Self.unscripted }
+        return try createInviteHandler(request)
+    }
+    func invites() async throws -> [InviteDTO] { record("invites"); return try invitesResult.get() }
+    func revokeInvite(code: String) async throws { record("revokeInvite:\(code)"); try voidResult.get() }
     func reminders() async throws -> [ReminderDTO] { record("reminders"); return try remindersResult.get() }
     func deleteReminder(id: String) async throws { record("deleteReminder:\(id)"); try voidResult.get() }
     func bijouSuggestions() async throws -> [BijouSuggestionDTO] { record("suggestions"); return try suggestionsResult.get() }

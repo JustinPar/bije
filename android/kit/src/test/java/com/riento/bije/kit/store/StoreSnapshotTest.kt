@@ -94,11 +94,11 @@ class StoreSnapshotTest {
     @Test
     fun wipeAllKeepsOnlyServerUrl() {
         store.applySnapshot(Make.snapshot(messages = listOf(Make.message("m1", "g", seq = 1))), cursor = 5)
-        store.setMeta(MetaKey.SERVER_URL, "https://bije.pariente.org")
+        store.setMeta(MetaKey.SERVER_URL, "https://bije.example.org")
         store.setMeta(MetaKey.ME_USER_ID, Make.ME)
         store.enqueueText("g", "x", replyToId = null, authorId = Make.ME)
         store.wipeAll()
-        assertEquals("https://bije.pariente.org", store.meta(MetaKey.SERVER_URL))
+        assertEquals("https://bije.example.org", store.meta(MetaKey.SERVER_URL))
         assertNull(store.meta(MetaKey.ME_USER_ID))
         assertEquals(0L, count("messages"))
         assertEquals(0L, count("outbox"))

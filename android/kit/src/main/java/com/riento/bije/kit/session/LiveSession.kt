@@ -164,7 +164,22 @@ class LiveSession(
 
     val outbox = Outbox(api, store, onProgress = { clientId, progress ->
         _uploads.update { if (progress == null) it - clientId else it + (clientId to progress) }
-    }, onFailed = { item, error -> commandFailed(item, error) })
+    }, onFailed = { item, error -> if (error.code == "blocked") refusedAsBlocked(item.conversationId) else commandFailed(item, error) },
+        onSent = { item -> _cannotWrite.update { it - item.conversationId } })
+
+    private val _cannotWrite = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+
+    /**
+     * The conversations where the server refused a send or a reaction with `blocked` (#3), each with my blocked list at
+     * that time (`Blocking.composer`'s `refusedUnder`). Kept here, not on the screen: a refusal that came while the
+     * conversation was closed shows when it opens. Gone at the next successful send there, or when I block or unblock.
+     */
+    val cannotWrite: StateFlow<Map<String, Set<String>>> = _cannotWrite
+
+    private fun refusedAsBlocked(conversationId: String) {
+        val blocked = runCatching { store.settings()?.blocked }.getOrNull().orEmpty()
+        _cannotWrite.update { it + (conversationId to blocked) }
+    }
 
     private val _commands = MutableStateFlow<List<SlashCommand>>(emptyList())
 
@@ -640,8 +655,18 @@ class LiveSession(
     /** « Terminer le sondage »: the author or an admin of the group. */
     suspend fun closePoll(messageId: String) = background { store.saveMessage(api.closePoll(messageId)) }
 
+    /**
+     * A reaction refused with `blocked` (#3) does not throw: the conversation's composer says « Tu ne peux pas écrire… »
+     * instead ([cannotWrite]), or nothing more when it is the bar of a person I blocked.
+     */
     suspend fun toggleReaction(messageId: String, emoji: String, isMine: Boolean) {
-        if (isMine) api.unsetReaction(messageId, emoji) else api.setReaction(messageId, emoji)
+        try {
+            if (isMine) api.unsetReaction(messageId, emoji) else api.setReaction(messageId, emoji)
+        } catch (e: ApiError) {
+            if (e.code != "blocked") throw e
+            background { store.message(messageId)?.conversationId }?.let(::refusedAsBlocked) ?: throw e
+            return
+        }
         syncNow()
     }
 
@@ -763,6 +788,7 @@ class LiveSession(
         syncNow()
         // A server older than public groups ignores the field: the group exists, but private.
         if (kind == "group" && created.conversation.visibility != visibility) throw FeatureUnavailable.GroupVisibility
+        // `skipped_member_ids` (#3) is never shown: it would tell that they blocked me.
         created.conversation.id
     }
 
@@ -834,6 +860,18 @@ class LiveSession(
         background { api.deleteReminder(id) }
         scope.launch { syncNow() }
     }
+
+    // Invitations from the app (spec 2026-12-27-one-click-server-design.md): online only, nothing stored.
+
+    /** « Créer le lien »: one or ten sign-ups, valid 7 days. Errors read with [com.riento.bije.kit.presentation.Invites.failure]. */
+    suspend fun createInvite(choice: com.riento.bije.kit.presentation.Invites.Choice): com.riento.bije.kit.model.InviteDto =
+        background { api.createInvite(choice.uses) }
+
+    /** « Invitations en cours », newest first, read each time the page opens. */
+    suspend fun invites(): List<com.riento.bije.kit.model.InviteDto> = background { api.invites() }
+
+    /** « Retirer », without confirmation. */
+    suspend fun revokeInvite(code: String) = background { api.revokeInvite(code) }
 
     /** `/bijou` (#319): the title and moment the server reads in the composer's whole text. */
     suspend fun bijouDraft(text: String): BijouDraftDto = background { api.bijouDraft(text) }
@@ -1096,6 +1134,54 @@ class LiveSession(
             throw e
         }
         syncNow()
+    }
+
+    // Terms of use, blocks and reports (#3)
+
+    /** « J'accepte »: `PUT /users/me/terms`, then my stored settings say so (the server's `settings.changed` confirms). */
+    suspend fun acceptTerms(): Unit = background {
+        api.acceptTerms()
+        store.settings()?.let { store.replaceSettings(it.copy(termsAccepted = true)) }
+    }
+
+    /** Blocks [userId]: shown at once (my stored list), undone if the server refuses. */
+    suspend fun block(userId: String) = changeBlock(userId, blocked = true)
+
+    suspend fun unblock(userId: String) = changeBlock(userId, blocked = false)
+
+    private suspend fun changeBlock(userId: String, blocked: Boolean): Unit = background {
+        val current = store.settings() ?: SettingsDto()
+        val wasBlocked = userId in current.blocked
+        store.replaceSettings(current.withBlocked(userId, blocked))
+        // A new list: the « Tu ne peux pas écrire… » notices go (the next send tells again).
+        _cannotWrite.value = emptyMap()
+        try {
+            if (blocked) api.blockUser(userId) else api.unblockUser(userId)
+        } catch (e: Exception) {
+            // Only this person goes back as they were: a sync may have changed the rest meanwhile.
+            runCatching { store.settings()?.let { store.replaceSettings(it.withBlocked(userId, wasBlocked)) } }
+            throw blocksUnavailable(e)
+        }
+    }
+
+    private fun SettingsDto.withBlocked(userId: String, blocked: Boolean): SettingsDto {
+        val others = blockedUserIds.orEmpty().filter { it != userId }
+        return copy(blockedUserIds = if (blocked) others + userId else others)
+    }
+
+    /** A server older than blocks and reports answers 404 on their routes. */
+    private fun blocksUnavailable(e: Exception): Exception = if (e is ApiError && e.status == 404) FeatureUnavailable.Blocks else e
+
+    /** « Signaler »: [reason] as typed (trimmed by the request); [blockUserId]: « Bloquer aussi … » ticked. */
+    suspend fun report(messageId: String, reason: String?, blockUserId: String?) {
+        background {
+            try {
+                api.reportMessage(messageId, reason)
+            } catch (e: Exception) {
+                throw blocksUnavailable(e)
+            }
+        }
+        blockUserId?.let { block(it) }
     }
 
     // Settings

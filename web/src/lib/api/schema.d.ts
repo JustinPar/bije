@@ -225,6 +225,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My invitations
+         * @description My active invitations (sign-ups left, not expired), the most recent first.
+         */
+        get: operations["listInvites"];
+        put?: never;
+        /**
+         * Create an invitation
+         * @description A link to send to someone so they create their account. `uses`: sign-ups it allows, 1 to 20 (default 1); `days`: how long it lasts, 1 to 30 (default 7). At most 20 active invitations (sign-ups left, not expired) per person. The new account remembers who invited it (shown to the operator with the reports).
+         */
+        post: operations["createInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invites/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an invitation
+         * @description The link stops working at once. The accounts already made with it stay.
+         */
+        delete: operations["revokeInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/commands": {
         parameters: {
             query?: never;
@@ -347,6 +391,50 @@ export interface paths {
          * @description Name, photo, bubble style. An absent field is unchanged; `avatar_media_id: null` removes the photo, `message_style: null` goes back to the default bubbles. A change emits `user.updated` for everyone.
          */
         patch: operations["updateMe"];
+        trace?: never;
+    };
+    "/users/me/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Accept the terms of use
+         * @description Once per account, for all its devices: `terms_accepted` becomes true in my settings (`settings.changed`). Idempotent.
+         */
+        put: operations["acceptTerms"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Block a person
+         * @description Idempotent. Neither of us can write, edit, react, vote, schedule a `/rappel` or share a Bijou in our direct conversation any more (403 `blocked`, its history stays), and a reminder pending there is not posted. They cannot add me to a group (403 `blocked`) and their Bijou invitations skip me silently. I get no notification for their messages in groups, nor for the reminders bije_app posts there for them. Private: the list is in my settings (`blocked_user_ids`, `settings.changed`), never shown to them. A person only, with an account: not the AI, its personas, bije_app, a deleted account.
+         */
+        put: operations["blockUser"];
+        post?: never;
+        /**
+         * Unblock a person
+         * @description Idempotent. Changes `blocked_user_ids` in my settings (`settings.changed`).
+         */
+        delete: operations["unblockUser"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/users/me/stats": {
@@ -598,7 +686,7 @@ export interface paths {
         put?: never;
         /**
          * Create a conversation
-         * @description A group: I become its owner and admin, `title` (1 to 80 characters) is required, `member_ids` may be empty and may hold AIs. A direct conversation: exactly one `member_ids` (my own id: the conversation with myself, « Toi »); idempotent, a pair has only one (200 when it exists).
+         * @description A group: I become its owner and admin, `title` (1 to 80 characters) is required, `member_ids` may be empty and may hold AIs. People in `member_ids` who blocked me are not added and come back in `skipped_member_ids`. A direct conversation: exactly one `member_ids` (my own id: the conversation with myself, « Toi »); idempotent, a pair has only one (200 when it exists), even when one of us blocked the other (nobody can write in it then).
          */
         post: operations["createConversation"];
         delete?: never;
@@ -1115,6 +1203,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/messages/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a message
+         * @description Sends the message to the server's operator for review (within 24 h): bije_app posts it in the moderation group. Any message of another member, the AI's and the agents' too, except `system` lines. Reporting the same message again keeps one report and replaces its reason. The message stays as it is.
+         */
+        post: operations["reportMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/messages/{id}/translation": {
         parameters: {
             query?: never;
@@ -1230,7 +1338,7 @@ export interface paths {
         put?: never;
         /**
          * Create a Bijou
-         * @description Creates the event, its discussion (a group I own), my « going » answer, the invitations (200 at most), then its card in `origin_conversation_id`. Title 1 to 80 characters, start between now and 2 years ahead, end 7 days later at most, place 200 and description 2000 characters at most.
+         * @description Creates the event, its discussion (a group I own), my « going » answer, the invitations (200 at most; people who blocked me are left out, silently), then its card in `origin_conversation_id`. Title 1 to 80 characters, start between now and 2 years ahead, end 7 days later at most, place 200 and description 2000 characters at most.
          */
         post: operations["createBijou"];
         delete?: never;
@@ -1334,7 +1442,7 @@ export interface paths {
         put?: never;
         /**
          * Share a Bijou in a conversation
-         * @description Posts its card, when I may invite.
+         * @description Posts its card, when I may invite. With `invite_members`, people who blocked me are not invited, silently.
          */
         post: operations["shareBijou"];
         delete?: never;
@@ -1374,7 +1482,7 @@ export interface paths {
         put?: never;
         /**
          * Invite
-         * @description The organizers; for a public Bijou, whoever sees it; for a private one, the guests who did not answer no, when `guests_can_invite`. 200 people at most; someone who already answered, no included, is not invited again.
+         * @description The organizers; for a public Bijou, whoever sees it; for a private one, the guests who did not answer no, when `guests_can_invite`. 200 people at most; someone who already answered, no included, is not invited again, nor is someone who blocked me (silently).
          */
         post: operations["inviteToBijou"];
         delete?: never;
@@ -1503,6 +1611,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/confidentialite.html": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Privacy policy
+         * @description The privacy policy of this server, for a browser, naming its operator (`OPERATOR_NAME`, `OPERATOR_CONTACT`). The apps link to it.
+         */
+        get: operations["privacyPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support.html": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Help
+         * @description The help page of this server, for a browser, with its operator's contact. The apps link to it.
+         */
+        get: operations["supportPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conditions.html": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Terms of use
+         * @description The terms of use of this server, for a browser, accepted at sign-up (`accepted_terms`). The apps link to it.
+         */
+        get: operations["termsPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bije-logo.svg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Logo
+         * @description The Bije logo (SVG), shown by the privacy, help and terms pages and used as their icon, with or without the web site.
+         */
+        get: operations["logo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/.well-known/oauth-protected-resource": {
         parameters: {
             query?: never;
@@ -1614,7 +1802,7 @@ export interface paths {
         put?: never;
         /**
          * Sign up with an invitation
-         * @description Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).
+         * @description Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made in the apps (`POST /invites`) or on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. While the server has no human account, its setup code (`SETUP_CODE`, see `GET /auth/setup`) is accepted as `invite_code` too; the first account then gets a « Modération » group, chosen as the moderation group if none is. `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).
          */
         post: operations["register"];
         delete?: never;
@@ -1677,6 +1865,26 @@ export interface paths {
          * @description Like `POST /auth/login`, the token in the `bije_session` cookie. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).
          */
         post: operations["webLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Is this server new?
+         * @description Whether the server still waits for its first account, and whether a setup code (`SETUP_CODE`) is set: the site's sign-in screen then offers to create the first account with that code (`POST /auth/register` with it as `invite_code`), or else points to the first invitation written in the server's logs. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).
+         */
+        get: operations["getAuthSetup"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1753,6 +1961,13 @@ export interface components {
             /** @description The searches made, as the AI worded them (or the question's words when it could not). */
             queries: string[];
             model: string;
+        };
+        /** @description What the sign-in screen of a fresh server needs to know, and nothing more. */
+        AuthSetupResp: {
+            /** @description The server has no human account yet: the first one is to be created. */
+            needs_first_account: boolean;
+            /** @description A setup code (`SETUP_CODE`) is set on the server: while `needs_first_account`, it signs up as an `invite_code`. */
+            setup_code: boolean;
         };
         /** @description RFC 8414: OAuth 2.1, authorization code with PKCE `S256`, public clients only. */
         AuthorizationServer: {
@@ -2038,6 +2253,8 @@ export interface components {
         ConversationWithMembers: {
             conversation: components["schemas"]["ConversationDto"];
             members: components["schemas"]["MemberDto"][];
+            /** @description Creating a group: the `member_ids` not added because they blocked me (#3). Empty otherwise. */
+            skipped_member_ids: string[];
         };
         ConversationsData: {
             conversations: components["schemas"]["ConversationDto"][];
@@ -2081,6 +2298,18 @@ export interface components {
             /** @description Groups: `private` (default) or `public`. A direct conversation is always private. */
             visibility?: string | null;
         };
+        CreateInviteReq: {
+            /**
+             * Format: int32
+             * @description Sign-ups it allows, 1 to 20; absent or `null`: 1.
+             */
+            uses?: number | null;
+            /**
+             * Format: int32
+             * @description Days it lasts, 1 to 30; absent or `null`: 7.
+             */
+            days?: number | null;
+        };
         DeleteMeReq: {
             password: string;
         };
@@ -2119,7 +2348,7 @@ export interface components {
             error: components["schemas"]["ErrorDetail"];
         };
         /** @enum {string} */
-        ErrorCode: "invalid_invite" | "invalid_credentials" | "not_member" | "not_admin" | "not_author" | "forbidden" | "media_invalid" | "media_too_large" | "ai_unavailable" | "ai_timeout" | "gifs_unavailable" | "web_push_unavailable" | "sync_reset" | "rate_limited" | "invalid_audio" | "audio_too_long" | "video_too_long" | "not_editable" | "poll_closed" | "bijou_managed" | "bijou_closed" | "gone" | "not_found" | "bad_request" | "internal";
+        ErrorCode: "invalid_invite" | "invalid_credentials" | "not_member" | "not_admin" | "not_author" | "forbidden" | "blocked" | "media_invalid" | "media_too_large" | "ai_unavailable" | "ai_timeout" | "gifs_unavailable" | "web_push_unavailable" | "sync_reset" | "rate_limited" | "invalid_audio" | "audio_too_long" | "video_too_long" | "not_editable" | "poll_closed" | "bijou_managed" | "bijou_closed" | "gone" | "not_found" | "bad_request" | "internal";
         ErrorDetail: {
             code: components["schemas"]["ErrorCode"];
             /** @description For logs, in English: branch on `code`, never show this. */
@@ -2389,6 +2618,26 @@ export interface components {
             height: number;
             /** @description Plays in a loop; false for a photo. */
             animated: boolean;
+        };
+        /** @description One of my invitations. */
+        InviteDto: {
+            /** @description 16 hex characters: the `invite_code` of `POST /auth/register`. */
+            code: string;
+            /** @description `<PUBLIC_URL>/invite/<code>`: the link to send. */
+            link: string;
+            /**
+             * Format: int32
+             * @description Sign-ups left.
+             */
+            uses_left: number;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        InviteList: {
+            /** @description My active invitations, the most recent first. */
+            invites: components["schemas"]["InviteDto"][];
         };
         InviteReq: {
             user_ids?: string[];
@@ -2801,6 +3050,11 @@ export interface components {
             display_name: string;
             password: string;
             device_name?: string | null;
+            /**
+             * @description `true`: the person ticked « J'accepte les conditions d'utilisation » (#3). Optional so that older apps still
+             *     sign up: without it the account is asked once, through `terms_accepted` in the settings.
+             */
+            accepted_terms?: boolean | null;
         };
         /** @description A pending (or just fired) reminder, as its author sees it (`GET /me/reminders`, `POST …/reminders`). */
         ReminderDto: {
@@ -2828,6 +3082,10 @@ export interface components {
          * @enum {string}
          */
         ReminderKind: "shared" | "personal" | "quoted";
+        ReportReq: {
+            /** @description Why, in the reporter's words: up to 500 characters; absent, `null` or blank for none. */
+            reason?: string | null;
+        };
         /** @description One answer to a Bijou, in the order people were added. */
         ResponseDto: {
             /** Format: uuid */
@@ -2935,6 +3193,13 @@ export interface components {
              *     save the videos others send me, on an unmetered network only (#358).
              */
             auto_save_videos: boolean;
+            /**
+             * @description The account accepted the terms of use (at sign-up, or later with `PUT /users/me/terms`). False: the apps show
+             *     the terms and their « J'accepte » before anything else (#3).
+             */
+            terms_accepted: boolean;
+            /** @description The people I blocked (`PUT /users/{id}/block`), oldest first. Private: never shown to them. */
+            blocked_user_ids: string[];
         };
         /** @description Every field is optional: absent or `null` leaves the setting as it is. */
         SettingsReq: {
@@ -3561,6 +3826,116 @@ export interface operations {
             };
         };
     };
+    listInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteList"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    createInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInviteReq"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteDto"];
+                };
+            };
+            /** @description `bad_request`: `uses` or `days` out of bounds, or 20 active invitations already. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revokeInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The invitation's code. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: no invitation of mine with this code. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listCommands: {
         parameters: {
             query?: never;
@@ -3675,7 +4050,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`: not a member of the conversation (also for an unknown conversation). */
+            /** @description `not_member`: not a member of the conversation (also for an unknown conversation); `blocked`: a `/rappel` in a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3820,6 +4195,129 @@ export interface operations {
             };
             /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    blockUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the person. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request`: myself, an account that is not a person's, a deleted account. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: unknown user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unblockUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the person. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unblocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request`: myself, or an account that is not a person's. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`: unknown user. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4759,7 +5257,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`; `not_admin`; `forbidden`: a Bijou I may not invite to. */
+            /** @description `not_member`; `not_admin`; `forbidden`: a Bijou I may not invite to; `blocked`: the person blocked me. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5592,7 +6090,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`: not a member of the conversation (also for an unknown conversation). */
+            /** @description `not_member`: not a member of the conversation (also for an unknown conversation); `blocked`: a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5925,7 +6423,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`; `not_author`. */
+            /** @description `not_member`; `not_author`; `blocked`: a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5984,7 +6482,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`. */
+            /** @description `not_member`; `blocked`: a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6026,6 +6524,67 @@ export interface operations {
                 content?: never;
             };
             /** @description `bad_request`: an invalid emoji. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_member`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `not_found`. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reportMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the message. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportReq"];
+            };
+        };
+        responses: {
+            /** @description Reported. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request`: a `system` message, one of my messages, a reason over 500 characters. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6207,7 +6766,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`. */
+            /** @description `not_member`; `blocked`: a direct conversation where one of us blocked the other (taking my vote back stays possible). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6279,7 +6838,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`; `forbidden`: adding is not allowed. */
+            /** @description `not_member`; `forbidden`: adding is not allowed; `blocked`: a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6450,7 +7009,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`: the origin conversation. */
+            /** @description `not_member`: the origin conversation; `blocked`: the origin is a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6753,7 +7312,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`; `forbidden`. */
+            /** @description `not_member`; `forbidden`; `blocked`: a direct conversation where one of us blocked the other. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7124,6 +7683,86 @@ export interface operations {
             };
         };
     };
+    privacyPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    supportPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    termsPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                };
+            };
+        };
+    };
     oauthProtectedResource: {
         parameters: {
             query?: never;
@@ -7462,6 +8101,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `rate_limited`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAuthSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSetupResp"];
                 };
             };
             /** @description `rate_limited`. */

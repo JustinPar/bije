@@ -94,6 +94,37 @@ pub struct Config {
     /// Tests and e2e only (`WEB_PUSH_ALLOW_ANY_ENDPOINT`): any subscription endpoint, `http://127.0.0.1` included.
     /// Refused with an `https` `PUBLIC_URL` (#302).
     pub web_push_allow_any_endpoint: bool,
+    /// The person or association running this server (`OPERATOR_NAME`), named on the privacy, help and terms pages
+    /// (`legal.rs`). None: « l'exploitant de ce serveur ».
+    pub operator_name: Option<String>,
+    /// Their contact (`OPERATOR_CONTACT`): an e-mail address or a web address. None: the pages give no contact, and
+    /// the server warns at startup.
+    pub operator_contact: Option<String>,
+    /// The setup code (`SETUP_CODE`): an invitation as long as the server has no human account, so that the first one
+    /// is made from a browser. None: not set, or shorter than `MIN_SETUP_CODE_CHARS` (ignored, with a warning).
+    pub setup_code: Option<Secret>,
+    /// The first human account gets a « Modération » group, chosen as the moderation group when none is. On outside
+    /// the tests (no variable): most tests do not expect that group.
+    pub auto_moderation_group: bool,
+}
+
+/// A shorter `SETUP_CODE` is ignored: it could be guessed while the server waits for its first account.
+pub const MIN_SETUP_CODE_CHARS: usize = 12;
+
+/// `SETUP_CODE`, trimmed and in lowercase (the code typed is too, `auth::routes::register`): `Ok(None)` when absent
+/// or blank, `Err(len)` when too short to be used.
+pub fn setup_code_from(raw: Option<&str>) -> Result<Option<Secret>, usize> {
+    match raw.map(str::trim).filter(|v| !v.is_empty()) {
+        None => Ok(None),
+        Some(code) if code.chars().count() < MIN_SETUP_CODE_CHARS => Err(code.chars().count()),
+        Some(code) => Ok(Some(Secret::new(code.to_lowercase()))),
+    }
+}
+
+/// The apps accept only an invitation code of 16 lowercase hexadecimal characters (`InviteCode.parse`), the format
+/// of `auth::generate_invite_code`: another setup code works only from a browser.
+pub fn is_app_invite_code(code: &str) -> bool {
+    code.len() == 16 && code.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 pub const DEFAULT_WEB_PUSH_KEY_PATH: &str = "secrets/web-push-vapid.pem";
@@ -118,7 +149,8 @@ where
 
 /// Listen address. When alwaysdata runs the binary as a "User program" site it provides `IP`
 /// (an IPv6 address) and `PORT`: when both are set they win. Otherwise `BIND_ADDR`
-/// (an `ip:port`), default `127.0.0.1:8080`.
+/// (an `ip:port`). Otherwise `PORT` alone (Railway and most container hosts give only it): every
+/// interface, `0.0.0.0:PORT`. Default `127.0.0.1:8080`.
 pub fn resolve_bind_addr(ip: Option<&str>, port: Option<&str>, bind_addr: Option<&str>) -> anyhow::Result<SocketAddr> {
     let ip = ip.map(str::trim).filter(|s| !s.is_empty());
     let port = port.map(str::trim).filter(|s| !s.is_empty());
@@ -128,7 +160,12 @@ pub fn resolve_bind_addr(ip: Option<&str>, port: Option<&str>, bind_addr: Option
         let port: u16 = port.parse().with_context(|| format!("PORT `{port}` is not a port number"))?;
         return Ok(SocketAddr::new(ip, port));
     }
-    let raw = bind_addr.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("127.0.0.1:8080");
+    let bind_addr = bind_addr.map(str::trim).filter(|s| !s.is_empty());
+    if let (None, Some(port)) = (bind_addr, port) {
+        let port: u16 = port.parse().with_context(|| format!("PORT `{port}` is not a port number"))?;
+        return Ok(SocketAddr::from(([0, 0, 0, 0], port)));
+    }
+    let raw = bind_addr.unwrap_or("127.0.0.1:8080");
     raw.parse()
         .with_context(|| format!("BIND_ADDR `{raw}` must be ip:port, e.g. 127.0.0.1:8300 or [::]:8300"))
 }
@@ -166,17 +203,26 @@ impl Config {
             _ => None,
         };
         let (ip, port) = (env_nonempty("IP"), env_nonempty("PORT"));
-        if ip.is_some() != port.is_some() {
-            tracing::warn!("only one of IP / PORT is set: ignored, using BIND_ADDR");
+        if ip.is_some() && port.is_none() {
+            tracing::warn!("IP is set without PORT: ignored, using BIND_ADDR");
         }
         for name in removed_env_vars(|name| std::env::var_os(name).is_some()) {
             tracing::warn!("{name} is set but no longer read from the environment (tests only): ignored");
         }
         let bind_addr = resolve_bind_addr(ip.as_deref(), port.as_deref(), env_nonempty("BIND_ADDR").as_deref())?;
+        let setup_code = setup_code_from(env_nonempty("SETUP_CODE").as_deref()).unwrap_or_else(|len| {
+            tracing::warn!("SETUP_CODE has {len} characters, at least {MIN_SETUP_CODE_CHARS} are needed: ignored");
+            None
+        });
+        if setup_code.as_ref().is_some_and(|code| !is_app_invite_code(code.expose())) {
+            tracing::warn!(
+                "SETUP_CODE is not 16 hexadecimal characters: the apps will not accept it, only the browser will"
+            );
+        }
         let config = Self {
             database_url,
             bind_addr,
-            public_url: env_or("PUBLIC_URL", "http://localhost:8080"),
+            public_url: public_url_from_env(),
             media_dir: PathBuf::from(env_or("MEDIA_DIR", "./media")),
             web_dir: web_dir_from_env(),
             ai_provider: env_or("AI_PROVIDER", "none"),
@@ -208,8 +254,12 @@ impl Config {
             klipy_file_host: env_or("KLIPY_FILE_HOST", crate::gifs::klipy::FILE_HOST),
             klipy_allow_private: env_parse("KLIPY_ALLOW_PRIVATE", false)?,
             web_push_key_path: Some(PathBuf::from(env_or("WEB_PUSH_KEY_PATH", DEFAULT_WEB_PUSH_KEY_PATH))),
-            web_push_subject: env_nonempty("WEB_PUSH_SUBJECT").unwrap_or_else(|| env_or("PUBLIC_URL", "http://localhost:8080")),
+            web_push_subject: env_nonempty("WEB_PUSH_SUBJECT").unwrap_or_else(public_url_from_env),
             web_push_allow_any_endpoint: env_parse("WEB_PUSH_ALLOW_ANY_ENDPOINT", false)?,
+            operator_name: env_nonempty("OPERATOR_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            operator_contact: env_nonempty("OPERATOR_CONTACT").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            setup_code,
+            auto_moderation_group: true,
         };
         config.check_test_only_switches()?;
         Ok(config)
@@ -280,6 +330,10 @@ impl Config {
             web_push_key_path: None,
             web_push_subject: "http://localhost".into(),
             web_push_allow_any_endpoint: false,
+            operator_name: None,
+            operator_contact: None,
+            setup_code: None,
+            auto_moderation_group: false,
         }
     }
 }
@@ -288,6 +342,19 @@ impl Config {
 /// warning, so that a local debugging session is not misled.
 fn removed_env_vars(is_set: impl Fn(&str) -> bool) -> Vec<&'static str> {
     ["LINK_PREVIEWS_ALLOW_PRIVATE"].into_iter().filter(|name| is_set(name)).collect()
+}
+
+/// `PUBLIC_URL`; else, on Railway, `https://` + the domain it gives the service (`RAILWAY_PUBLIC_DOMAIN`), so a
+/// one-click deployment needs no address typed in; else `http://localhost:8080`.
+fn public_url_from_env() -> String {
+    public_url_from(env_nonempty("PUBLIC_URL").as_deref(), env_nonempty("RAILWAY_PUBLIC_DOMAIN").as_deref())
+}
+
+pub fn public_url_from(public_url: Option<&str>, railway_domain: Option<&str>) -> String {
+    let trimmed = |v: Option<&str>| v.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+    trimmed(public_url)
+        .or_else(|| trimmed(railway_domain).map(|domain| format!("https://{domain}")))
+        .unwrap_or_else(|| "http://localhost:8080".into())
 }
 
 /// `WEB_DIR`, else `web/` next to the executable (where the release archive puts it), if it holds
@@ -347,6 +414,29 @@ mod tests {
     }
 
     #[test]
+    fn setup_code_is_trimmed_and_ignored_when_too_short() {
+        assert_eq!(setup_code_from(None), Ok(None));
+        assert_eq!(setup_code_from(Some("   ")), Ok(None));
+        assert_eq!(setup_code_from(Some("short")), Err(5));
+        assert_eq!(setup_code_from(Some("12345678901")), Err(11));
+        assert_eq!(setup_code_from(Some(" 123456789012 ")).unwrap().unwrap().expose(), "123456789012");
+        assert_eq!(setup_code_from(Some(" 0123456789ABCDEF ")).unwrap().unwrap().expose(), "0123456789abcdef");
+        let mut c = Config::for_tests("postgres://x".into(), PathBuf::from("/tmp"));
+        c.setup_code = Some(Secret::new("setup-very-secret"));
+        assert!(!format!("{c:?}").contains("setup-very-secret"));
+    }
+
+    #[test]
+    fn only_16_lowercase_hex_characters_make_an_app_invite_code() {
+        assert!(is_app_invite_code("0123456789abcdef"));
+        assert!(!is_app_invite_code("0123456789ABCDEF"));
+        assert!(!is_app_invite_code("0123456789abcde"));
+        assert!(!is_app_invite_code("0123456789abcdef0"));
+        assert!(!is_app_invite_code("setup-code-01234"));
+        assert!(is_app_invite_code(&crate::auth::generate_invite_code()));
+    }
+
+    #[test]
     fn ai_token_never_shows_in_debug() {
         let mut c = Config::for_tests("postgres://x".into(), PathBuf::from("/tmp"));
         c.ai_token = Some(Secret::new("t0k3n-very-secret"));
@@ -379,6 +469,22 @@ mod tests {
         // Only one of the pair: ignored, BIND_ADDR is used.
         assert_eq!(resolve_bind_addr(Some("::1"), None, Some("127.0.0.1:8300")).unwrap(), "127.0.0.1:8300".parse::<SocketAddr>().unwrap());
         assert_eq!(resolve_bind_addr(None, Some("9000"), Some("127.0.0.1:8300")).unwrap(), "127.0.0.1:8300".parse::<SocketAddr>().unwrap());
+    }
+
+    /// Railway and most container hosts give `PORT` alone: every interface, on that port.
+    #[test]
+    fn port_alone_listens_on_every_interface() {
+        assert_eq!(resolve_bind_addr(None, Some("8080"), None).unwrap(), "0.0.0.0:8080".parse::<SocketAddr>().unwrap());
+        assert_eq!(resolve_bind_addr(Some(""), Some(" 3000 "), Some("")).unwrap(), "0.0.0.0:3000".parse::<SocketAddr>().unwrap());
+        assert!(resolve_bind_addr(None, Some("http"), None).is_err());
+    }
+
+    #[test]
+    fn public_url_falls_back_to_the_railway_domain() {
+        assert_eq!(public_url_from(Some("https://bije.example.org"), Some("x.up.railway.app")), "https://bije.example.org");
+        assert_eq!(public_url_from(None, Some("bije-production.up.railway.app")), "https://bije-production.up.railway.app");
+        assert_eq!(public_url_from(Some(" "), Some(" ")), "http://localhost:8080");
+        assert_eq!(public_url_from(None, None), "http://localhost:8080");
     }
 
     #[test]

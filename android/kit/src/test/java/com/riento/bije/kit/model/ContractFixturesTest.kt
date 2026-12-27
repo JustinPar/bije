@@ -86,6 +86,10 @@ class ContractFixturesTest {
         "bijou_draft" to { BijeJson.decodeFromString<BijouDraftDto>(it) },
         "reminder" to { BijeJson.decodeFromString<ReminderDto>(it) },
         "reminders" to { BijeJson.decodeFromString<List<ReminderDto>>(it) },
+        "invite" to { BijeJson.decodeFromString<InviteDto>(it) },
+        "invite_list" to { BijeJson.decodeFromString<InvitesResponse>(it) },
+        // A new server's state, read by the web only: the apps send the setup code as an invite code.
+        "auth_setup" to { _: String -> null },
     )
 
     @Test
@@ -220,6 +224,19 @@ class ContractFixturesTest {
     }
 
     /** Reminders (#285) and the `/bijou` draft (#319). */
+    @Test
+    fun invites() {
+        val invite = decode<InviteDto>("invite")
+        assertEquals("9f86d081884c7d65", invite.code)
+        assertEquals("https://bije.example.org/invite/9f86d081884c7d65", invite.link)
+        assertEquals(10, invite.usesLeft)
+        assertEquals(Instant.parse("2027-01-03T09:15:00.123456Z"), invite.expiresAt)
+        assertEquals(Instant.parse("2026-12-27T09:15:00.123456Z"), invite.createdAt)
+        val list = decode<InvitesResponse>("invite_list").invites
+        assertEquals(listOf(invite, invite.copy(code = "2c26b46b68ffc68f", link = "https://bije.example.org/invite/2c26b46b68ffc68f", usesLeft = 1,
+            expiresAt = Instant.parse("2027-01-02T18:40:12Z"), createdAt = Instant.parse("2026-12-26T18:40:12Z"))), list)
+    }
+
     @Test
     fun remindersAndBijouDraft() {
         val reminder = decode<ReminderDto>("reminder")
@@ -481,6 +498,7 @@ class ContractFixturesTest {
             SettingsDto(
                 showOthersStyles = false, conversations = listOf(ConversationSettingsDto(chosen, true)),
                 autoSavePhotos = true, autoSavePhotosOverrides = listOf(AutoSaveOverride(chosen, false)), autoSaveVideos = videos,
+                termsAccepted = true, blockedUserIds = listOf("9b2a8d3f-4c5e-4f6a-8b7c-8d9e0f1a2b3c"),
             ),
             settings,
         )
@@ -505,6 +523,33 @@ class ContractFixturesTest {
         assertFalse(old.autoSavePhotos)
         assertTrue(old.autoSavePhotosOverrides.isEmpty())
         assertFalse("nor the videos' switch (#358)", old.autoSaveVideos)
+        // Nor the terms of use and blocks (#3): nothing to accept (the route is not there), nobody blocked.
+        assertTrue(old.termsAccepted)
+        assertTrue(old.blocked.isEmpty())
+        assertFalse(old.supportsBlocks)
+    }
+
+    /** #3: a group created without the people who blocked me; an older server leaves the list out. */
+    @Test
+    fun skippedMembers() {
+        assertEquals(emptyList<String>(), decode<ConversationWithMembers>("conversation_with_members").skippedMemberIds)
+        val json = text("conversation_with_members").trim().removeSuffix("}").trimEnd()
+        val withSkipped = BijeJson.decodeFromString<ConversationWithMembers>(json + ""","skipped_member_ids":["u9"]}""")
+        assertEquals(listOf("u9"), withSkipped.skippedMemberIds)
+    }
+
+    /** #3: the sign-up says the terms were accepted; a report's reason, trimmed, or null. */
+    @Test
+    fun reportAndTermsBodies() {
+        fun parse(s: String) = Json.parseToJsonElement(s)
+        assertEquals(
+            parse("""{"invite_code":"C","display_name":"Ana","password":"p","accepted_terms":true}"""),
+            Requests.register("C", "Ana", "p", null, acceptedTerms = true),
+        )
+        assertEquals(parse("""{"invite_code":"C","display_name":"Ana","password":"p"}"""), Requests.register("C", "Ana", "p", null))
+        assertEquals(parse("""{"reason":"Insultes"}"""), Requests.report("  Insultes "))
+        assertEquals("""{"reason":null}""", Requests.report("   ").toString())
+        assertEquals("""{"reason":null}""", Requests.report(null).toString())
     }
 
     /** « Médias, liens et fichiers »: messages as everywhere else, newest first. */

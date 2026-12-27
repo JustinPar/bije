@@ -9,13 +9,20 @@
   import Register from './Register.svelte'
   import Main from './Main.svelte'
   import GetTheApp from './GetTheApp.svelte'
+  import FirstAccount from './FirstAccount.svelte'
+  import { firstAccountMode, type FirstAccountMode } from '../lib/logic/setup'
   import { isPhone, thisScreen } from './phone'
 
   const api = new Api()
   let session: Session | null = $state(null)
   let phase: 'loading' | 'signedOut' | 'signedIn' = $state('loading')
+  /** A new server (spec 2026-12-27): the sign-in screen becomes « Ce serveur est neuf » until the first account. */
+  let firstAccount: FirstAccountMode = $state('none')
 
   function signedIn(web: WebSession) {
+    firstAccount = 'none'
+    // A phone created the first account: it gets the page that sends to the app, the server is no longer new.
+    if (phone) return
     session?.stop()
     const next = new Session(api, web.user, web.device_id)
     next.onSignedOut = () => {
@@ -43,6 +50,8 @@
   async function notSignedIn(error: unknown) {
     const kept = await keptSessionAfter(error, browserCache())
     if (kept) return signedIn({ user: kept.me, device_id: kept.deviceId })
+    // Asked only once signed out: `/auth/setup` counts against the sign-in's rate limit.
+    if (router.route.name !== 'invite') firstAccount = await firstAccountMode(() => api.authSetup())
     phase = 'signedOut'
   }
 
@@ -50,9 +59,13 @@
   const phone = isPhone(thisScreen())
   // Without a session, this browser's push subscription goes (#70): it may be an earlier account's.
   if (!phone) openSession(api).then(signedIn, notSignedIn)
+  // The first account is created more easily from a browser, a phone's included.
+  else if (router.route.name !== 'invite') firstAccountMode(() => api.authSetup()).then((mode) => (firstAccount = mode))
 </script>
 
-{#if phone}
+{#if firstAccount !== 'none' && router.route.name !== 'invite' && (phone || phase === 'signedOut')}
+  <FirstAccount {api} withCode={firstAccount === 'setupCode'} onSignedIn={signedIn} />
+{:else if phone}
   <GetTheApp code={router.route.name === 'invite' ? router.route.code : null} bijou={router.route.name === 'bijou'} />
 {:else if phase === 'loading'}
   <div class="splash"><img src="/bije-logo.svg" alt="Bije" /></div>
