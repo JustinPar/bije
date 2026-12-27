@@ -236,6 +236,12 @@ object Requests {
         put("reply_to_id", replyToId?.let(::JsonPrimitive) ?: JsonNull)
     }
 
+    /** `POST /invites`: [uses] sign-ups (1 to 20); [days] (1 to 30) left out for the server's 7 days. */
+    fun createInvite(uses: Int, days: Int? = null): JsonObject = buildJsonObject {
+        put("uses", uses)
+        days?.let { put("days", it) }
+    }
+
     /** `POST /commands/bijou-draft` (#319): the composer's whole text. */
     fun bijouDraft(text: String): JsonObject = buildJsonObject { put("text", text) }
 

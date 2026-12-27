@@ -4,7 +4,7 @@
 
 import { Api, ApiError } from './api/client'
 import { SvelteSet } from 'svelte/reactivity'
-import type { AiMemory, AskAnswer, Bijou, BijouDraft, BijouEdit, BijouSuggestion, CalendarFeed, Device, GifItem, GifPage, Leaderboard, Message, MyStats, NewBijou, NewPoll, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, Settings, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, TranslationLanguage, User, Uuid, Visibility } from './api/types'
+import type { AiMemory, AskAnswer, Bijou, BijouDraft, BijouEdit, BijouSuggestion, CalendarFeed, Device, GifItem, Invite, GifPage, Leaderboard, Message, MyStats, NewBijou, NewPoll, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, Settings, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, TranslationLanguage, User, Uuid, Visibility } from './api/types'
 import { browserCache, type LocalCache } from './store/cache'
 import { SavedMedia } from './store/savedMedia.svelte'
 import type { MessageStyle } from './logic/style'
@@ -943,6 +943,19 @@ export class Session {
 
   devices(): Promise<Device[]> {
     return this.api.devices().then((answer) => answer.devices)
+  }
+
+  /** « Inviter quelqu'un » (spec 2026-12-27): my running invitations, the most recent first. */
+  invites(): Promise<Invite[]> {
+    return this.api.invites().then((answer) => answer.invites)
+  }
+
+  createInvite(uses: number): Promise<Invite> {
+    return this.api.createInvite(uses)
+  }
+
+  revokeInvite(code: string): Promise<void> {
+    return this.api.revokeInvite(code)
   }
 
   /** Signs a device out; this browser's own revocation ends the session here too. */

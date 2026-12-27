@@ -148,7 +148,7 @@ pub fn report_body(reporter: &str, author: &str, conversation: Option<&str>, exc
 
 /// Where bije_app writes to the operator: the moderation group, chosen with `server moderation-group`. No other group
 /// stands in for it: its members read the reported messages, so it holds only the operator and their moderators.
-pub async fn moderation_group(db: &PgPool) -> AppResult<Option<Uuid>> {
+pub async fn moderation_group<'e, E: sqlx::PgExecutor<'e>>(db: E) -> AppResult<Option<Uuid>> {
     group_setting::group(db, SETTING).await
 }
 
@@ -159,6 +159,60 @@ pub async fn warn_without_moderation_group(db: &PgPool) {
         Ok(None) => tracing::warn!("no moderation group (server moderation-group <name>): reports are only logged"),
         Err(error) => tracing::warn!(%error, "could not read the moderation group"),
     }
+}
+
+/// What bije_app posts in the moderation group it creates for the first account.
+pub const WELCOME: &str = "Les messages signalés arrivent ici, à examiner sous 24\u{a0}h. N'ajoute à ce groupe que des personnes de \
+                           confiance\u{a0}: elles lisent les messages signalés.";
+
+/// Whether the group has a member who can read the reports: a human account, not deleted.
+pub async fn has_moderator<'e, E: sqlx::PgExecutor<'e>>(db: E, group: Uuid) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(&format!("SELECT EXISTS ({MODERATORS})").replace("{group}", "$1"))
+        .bind(group)
+        .fetch_one(db)
+        .await?)
+}
+
+/// The human members (not deleted) of the group `{group}`, an SQL expression put in by the caller.
+const MODERATORS: &str = "SELECT 1 FROM members m JOIN users u ON u.id = m.user_id
+                          WHERE m.conversation_id = {group} AND u.kind = 'human' AND u.deleted_at IS NULL";
+
+/// The first account of a fresh server: when no moderation group is chosen, or the chosen one is gone or has no
+/// human member left (nobody would read the reports), a private « Modération » group with this account alone (its
+/// owner and admin), chosen as the moderation group, where bije_app explains it. Returns the group when it made one.
+/// `server moderation-group` can change it later.
+pub async fn ensure_moderation_group(state: &AppState, owner: Uuid) -> AppResult<Option<Uuid>> {
+    if let Some(chosen) = moderation_group(&state.db).await? {
+        if has_moderator(&state.db, chosen).await? {
+            return Ok(None);
+        }
+    }
+    let (_, Json(created)) =
+        crate::conversations::create_group(state, owner, Some("Modération"), &[], "private").await?;
+    let id = created.conversation.id;
+    // Replaces an orphaned choice; a group with a moderator chosen meanwhile (`server moderation-group`) stays, and
+    // the new group is then an ordinary one.
+    let chosen = sqlx::query(
+        &format!(
+            "INSERT INTO server_settings (key, value) VALUES ($1, $2)
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+             WHERE NOT EXISTS (SELECT 1 FROM conversations c WHERE c.id::text = server_settings.value
+                                 AND c.kind = 'group' AND EXISTS ({MODERATORS}))"
+        )
+        .replace("{group}", "c.id"),
+    )
+    .bind(SETTING)
+    .bind(id.to_string())
+    .execute(&state.db)
+    .await?
+    .rows_affected()
+        > 0;
+    if !chosen {
+        return Ok(None);
+    }
+    tracing::info!(conversation_id = %id, "moderation group created for the first account");
+    post_to_moderators(state, WELCOME.to_string()).await?;
+    Ok(Some(id))
 }
 
 /// `server moderation-group [<group name or id> | off]`: shows, chooses or removes the moderation group.
@@ -326,6 +380,7 @@ struct PendingReport {
     created: String,
     reporter: String,
     author: String,
+    inviter: Option<String>,
     title: Option<String>,
     reason: Option<String>,
     message_id: Uuid,
@@ -335,12 +390,13 @@ struct PendingReport {
 pub async fn reports_command(db: &PgPool) -> anyhow::Result<String> {
     let rows = sqlx::query_as::<_, PendingReport>(
         "SELECT to_char(r.created_at AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD HH24:MI') AS created,
-                rp.display_name AS reporter, a.display_name AS author,
+                rp.display_name AS reporter, a.display_name AS author, inv.display_name AS inviter,
                 CASE WHEN c.kind = 'group' THEN c.title END AS title, r.reason, r.message_id
          FROM reports r
          JOIN messages m ON m.id = r.message_id
          JOIN users rp ON rp.id = r.reporter_id
          JOIN users a ON a.id = m.author_id
+         LEFT JOIN users inv ON inv.id = a.invited_by
          JOIN conversations c ON c.id = m.conversation_id
          WHERE r.resolved_at IS NULL ORDER BY r.created_at, r.id",
     )
@@ -354,11 +410,14 @@ pub async fn reports_command(db: &PgPool) -> anyhow::Result<String> {
         let message = messages::load_message(db, r.message_id).await?;
         let place = r.title.map_or("conversation à deux".to_string(), |t| format!("«\u{a0}{t}\u{a0}»"));
         let reason = r.reason.map(|x| format!(" (raison\u{a0}: «\u{a0}{x}\u{a0}»)")).unwrap_or_default();
+        let author = match r.inviter {
+            Some(inviter) => format!("{} (invité par {inviter})", r.author),
+            None => r.author,
+        };
         lines.push(format!(
-            "{}  {} signale {} dans {place}\u{a0}: {}{reason}  message {}",
+            "{}  {} signale {author} dans {place}\u{a0}: {}{reason}  message {}",
             r.created,
             r.reporter,
-            r.author,
             excerpt(&message),
             r.message_id
         ));

@@ -30,6 +30,8 @@ import com.riento.bije.kit.model.SharedPage
 import com.riento.bije.kit.model.SlashCommand
 import com.riento.bije.kit.model.BijouDraftDto
 import com.riento.bije.kit.model.ReminderDto
+import com.riento.bije.kit.model.InviteDto
+import com.riento.bije.kit.model.InvitesResponse
 import com.riento.bije.kit.model.SearchPage
 import com.riento.bije.kit.model.SharedTab
 import com.riento.bije.kit.presentation.UploadProgress
@@ -357,6 +359,15 @@ class HttpApiClient(
         send("GET", "/me/reminders", null, kotlinx.serialization.builtins.ListSerializer(ReminderDto.serializer()))
 
     override suspend fun deleteReminder(id: String) = noContent("DELETE", "/reminders/$id")
+
+    // Invitations from the app
+
+    override suspend fun createInvite(uses: Int, days: Int?): InviteDto =
+        send("POST", "/invites", Requests.createInvite(uses, days), InviteDto.serializer())
+
+    override suspend fun invites(): List<InviteDto> = send("GET", "/invites", null, InvitesResponse.serializer()).invites
+
+    override suspend fun revokeInvite(code: String) = noContent("DELETE", "/invites/${pathEncode(code)}")
 
     // Plumbing
 

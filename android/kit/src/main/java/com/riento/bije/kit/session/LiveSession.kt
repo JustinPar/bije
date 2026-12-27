@@ -861,6 +861,18 @@ class LiveSession(
         scope.launch { syncNow() }
     }
 
+    // Invitations from the app (spec 2026-12-27-one-click-server-design.md): online only, nothing stored.
+
+    /** « Créer le lien »: one or ten sign-ups, valid 7 days. Errors read with [com.riento.bije.kit.presentation.Invites.failure]. */
+    suspend fun createInvite(choice: com.riento.bije.kit.presentation.Invites.Choice): com.riento.bije.kit.model.InviteDto =
+        background { api.createInvite(choice.uses) }
+
+    /** « Invitations en cours », newest first, read each time the page opens. */
+    suspend fun invites(): List<com.riento.bije.kit.model.InviteDto> = background { api.invites() }
+
+    /** « Retirer », without confirmation. */
+    suspend fun revokeInvite(code: String) = background { api.revokeInvite(code) }
+
     /** `/bijou` (#319): the title and moment the server reads in the composer's whole text. */
     suspend fun bijouDraft(text: String): BijouDraftDto = background { api.bijouDraft(text) }
 

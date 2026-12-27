@@ -45,7 +45,8 @@ pub fn generate_invite_code() -> String {
     hex::encode(bytes)
 }
 
-pub async fn create_invite(db: &PgPool, created_by: Option<Uuid>, uses: i32, days: i64) -> AppResult<String> {
+/// Takes the pool or, inside a transaction, its connection (`POST /invites` counts and inserts in one).
+pub async fn create_invite<'e, E: sqlx::PgExecutor<'e>>(db: E, created_by: Option<Uuid>, uses: i32, days: i64) -> AppResult<String> {
     let code = generate_invite_code();
     sqlx::query("INSERT INTO invites (code, created_by, uses_left, expires_at) VALUES ($1, $2, $3, now() + make_interval(days => $4::int))")
         .bind(&code)
@@ -57,14 +58,26 @@ pub async fn create_invite(db: &PgPool, created_by: Option<Uuid>, uses: i32, day
     Ok(code)
 }
 
+/// Whether the server has a human account (not deleted): the AI and system accounts made at startup do not count.
+/// Takes the pool or, inside a transaction, its connection.
+pub async fn has_human_account<'e, E: sqlx::PgExecutor<'e>>(db: E) -> AppResult<bool> {
+    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE kind = 'human' AND deleted_at IS NULL)")
+        .fetch_one(db)
+        .await?)
+}
+
+/// Compares a code typed by someone with a secret in constant time: both are hashed first, so neither their content
+/// nor their length shows in the time taken.
+pub fn secret_matches(given: &str, secret: &str) -> bool {
+    let (a, b) = (Sha256::digest(given.as_bytes()), Sha256::digest(secret.as_bytes()));
+    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
 /// A server without any account yet (a fresh deployment) needs a first invitation, without a shell to type
 /// `server invite`: at startup, when no human account exists, the one still valid from an earlier start, else a
 /// new one (1 use, 7 days). None once someone has signed up.
 pub async fn first_invite(db: &PgPool) -> AppResult<Option<String>> {
-    let has_human: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE kind = 'human' AND deleted_at IS NULL)")
-        .fetch_one(db)
-        .await?;
-    if has_human {
+    if has_human_account(db).await? {
         return Ok(None);
     }
     let kept: Option<String> = sqlx::query_scalar(
@@ -89,6 +102,14 @@ mod tests {
         assert!(verify_password("correct horse", &h));
         assert!(!verify_password("wrong", &h));
         assert!(!verify_password("x", "not-a-hash"));
+    }
+
+    #[test]
+    fn secret_matches_only_the_same_text() {
+        assert!(secret_matches("abcdefghijkl", "abcdefghijkl"));
+        assert!(!secret_matches("abcdefghijkm", "abcdefghijkl"));
+        assert!(!secret_matches("abcdefghijk", "abcdefghijkl"));
+        assert!(!secret_matches("", "abcdefghijkl"));
     }
 
     #[test]

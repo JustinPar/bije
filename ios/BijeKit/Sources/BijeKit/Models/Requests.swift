@@ -480,3 +480,14 @@ public struct PrivateTranslationRequest: Encodable, Equatable, Sendable {
         self.locale = locale
     }
 }
+
+/// `POST /invites`: `uses` sign-ups (1 to 20), lasting `days` (1 to 30); nil leaves it out (1 sign-up, 7 days).
+public struct CreateInviteRequest: Encodable, Equatable, Sendable {
+    public var uses: Int?
+    public var days: Int?
+
+    public init(uses: Int? = nil, days: Int? = nil) {
+        self.uses = uses
+        self.days = days
+    }
+}

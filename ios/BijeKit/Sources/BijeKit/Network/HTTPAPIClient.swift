@@ -82,6 +82,19 @@ public final class HTTPAPIClient: APIClient, @unchecked Sendable {
         try await sendNoContent("POST", "/messages/\(id)/report", body: ReportRequest(reason: reason))
     }
 
+    public func createInvite(_ request: CreateInviteRequest) async throws -> InviteDTO {
+        try await send("POST", "/invites", body: request)
+    }
+
+    public func invites() async throws -> [InviteDTO] {
+        let response: InviteListResponse = try await send("GET", "/invites")
+        return response.invites
+    }
+
+    public func revokeInvite(code: String) async throws {
+        try await sendNoContent("DELETE", "/invites/\(Self.pathEncode(code))")
+    }
+
     public func sync(since: Int64) async throws -> SyncResponse {
         try await send("GET", "/sync?since=\(since)")
     }

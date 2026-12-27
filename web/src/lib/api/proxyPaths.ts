@@ -12,6 +12,7 @@ export const API_PATHS = [
   '/devices',
   '/gifs',
   '/health',
+  '/invites',
   '/me',
   '/media',
   '/messages',

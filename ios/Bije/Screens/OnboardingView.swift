@@ -152,6 +152,17 @@ struct OnboardingView: View {
                 .buttonStyle(.borderless)   // each link its own tap target inside the row
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
+                // No server at all (spec 2026-12-27-one-click-server-design.md): how to host one, on the showcase
+                // site, in the browser.
+                Link(AppConfig.hostingPrompt, destination: AppConfig.hostingURL)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .linkCursor()
+                    .buttonStyle(.borderless)
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("onboarding.hosting")
             }
         }
         // The last server used (kept after a logout, and by an existing installation).

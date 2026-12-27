@@ -1077,3 +1077,28 @@ public struct BijouDraftDTO: Codable, Equatable, Sendable {
         self.startsAt = startsAt
     }
 }
+
+/// One of my invitations (spec 2026-12-27-one-click-server-design.md): `link` (`<PUBLIC_URL>/invite/<code>`) is what
+/// « Inviter quelqu'un » shares.
+public struct InviteDTO: Codable, Equatable, Sendable, Identifiable {
+    public var code: String
+    public var link: String
+    public var usesLeft: Int
+    public var expiresAt: Date
+    public var createdAt: Date
+
+    public var id: String { code }
+
+    public init(code: String, link: String, usesLeft: Int, expiresAt: Date, createdAt: Date) {
+        self.code = code
+        self.link = link
+        self.usesLeft = usesLeft
+        self.expiresAt = expiresAt
+        self.createdAt = createdAt
+    }
+}
+
+/// `GET /invites`: my active invitations, the most recent first.
+public struct InviteListResponse: Codable, Equatable, Sendable {
+    public var invites: [InviteDTO]
+}

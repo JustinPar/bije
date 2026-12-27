@@ -204,14 +204,16 @@ final class ReportBlockTests: XCTestCase {
         let live = makeLive(store: store, api: api)
         try await live.setBlocked(true, userId: "tom")
         XCTAssertEqual(api.calls, ["block:tom"])
-        XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, ["tom"])
+        let blocked207 = try await store.reader.read { db in try Queries.blockedUserIds(db) }
+        XCTAssertEqual(blocked207, ["tom"])
 
         api.voidResult = .failure(APIError.http(status: 400, code: "bad_request", message: "not a person"))
         do {
             try await live.setBlocked(false, userId: "tom")
             XCTFail("expected the refusal")
         } catch {}
-        XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, ["tom"], "put back")
+        let blocked214 = try await store.reader.read { db in try Queries.blockedUserIds(db) }
+        XCTAssertEqual(blocked214, ["tom"], "put back")
 
         api.voidResult = .failure(APIError.http(status: 404, code: "not_found", message: "no route"))
         do {
@@ -220,7 +222,8 @@ final class ReportBlockTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? FeatureUnavailable, .moderation, "an older server")
         }
-        XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, ["tom"])
+        let blocked223 = try await store.reader.read { db in try Queries.blockedUserIds(db) }
+        XCTAssertEqual(blocked223, ["tom"])
     }
 
     func testUnblockingOpensAComposerARefusalClosed() async throws {
@@ -242,7 +245,8 @@ final class ReportBlockTests: XCTestCase {
         try await live.report(messageId: "m2", reason: " Spam ", alsoBlock: "tom")
         XCTAssertEqual(api.calls, ["report:m1", "report:m2", "block:tom"])
         XCTAssertEqual(api.reportReasons, [nil, "Spam"])
-        XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, ["tom"])
+        let blocked245 = try await store.reader.read { db in try Queries.blockedUserIds(db) }
+        XCTAssertEqual(blocked245, ["tom"])
     }
 
     func testARefusedReportBlocksNobody() async throws {
@@ -256,7 +260,8 @@ final class ReportBlockTests: XCTestCase {
             XCTFail("expected the refusal")
         } catch {}
         XCTAssertEqual(api.calls, ["report:m1"])
-        XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, [])
+        let blocked259 = try await store.reader.read { db in try Queries.blockedUserIds(db) }
+        XCTAssertEqual(blocked259, [])
     }
 
     /// Both a message the server no longer has and a route an older server lacks are 404 `not_found`.
@@ -281,7 +286,8 @@ final class ReportBlockTests: XCTestCase {
                 XCTAssertEqual(error as? FeatureUnavailable, .moderation, "an older server: \(message)")
             }
         }
-        XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, [])
+        let blocked284 = try await store.reader.read { db in try Queries.blockedUserIds(db) }
+        XCTAssertEqual(blocked284, [])
     }
 
     /// « Bloquer aussi » refused after the report went through: the report stands, only the block is said to fail.
@@ -295,8 +301,10 @@ final class ReportBlockTests: XCTestCase {
         XCTAssertEqual(api.calls, ["report:m1", "block:tom"], "the report is not sent again")
         let blockError = try XCTUnwrap(outcome.blockError)
         XCTAssertTrue(blockError.hasPrefix("Le blocage a échoué. "))
-        XCTAssertEqual(try store.reader.read { db in try Queries.blockedUserIds(db) }, [], "put back")
-        XCTAssertNil(try await live.report(messageId: "m2", reason: "", alsoBlock: nil).blockError)
+        let blocked298 = try await store.reader.read { db in try Queries.blockedUserIds(db) }
+        XCTAssertEqual(blocked298, [], "put back")
+        let second = try await live.report(messageId: "m2", reason: "", alsoBlock: nil)
+        XCTAssertNil(second.blockError)
     }
 
     func testAcceptingTheTermsClosesTheSheetAtOnce() async throws {
@@ -306,7 +314,8 @@ final class ReportBlockTests: XCTestCase {
         let live = makeLive(store: store, api: api)
         try await live.acceptTerms()
         XCTAssertEqual(api.calls, ["acceptTerms"])
-        XCTAssertTrue(try store.reader.read { db in try Queries.settings(db) }.termsAccepted)
+        let settings309 = try await store.reader.read { db in try Queries.settings(db) }
+        XCTAssertTrue(settings309.termsAccepted)
     }
 
     func testRegisteringSendsTheAcceptedTerms() async throws {

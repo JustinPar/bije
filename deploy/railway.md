@@ -7,6 +7,11 @@ remplit l'adresse du serveur, et pour un compte existant on tape cette adresse.
 
 Compter un abonnement Railway (le serveur et Postgres tournent en continu) et une dizaine de minutes la première fois.
 
+Le plus simple, une fois le modèle Railway publié : le bouton « Deploy on Railway » de la page
+[Héberger ton serveur](https://justinpar.github.io/bije/heberger.html), qui prépare tout ce qui suit et ne demande que
+`OPERATOR_NAME` et `OPERATOR_CONTACT`. Cette page décrit aussi l'installation à la main, et comment publier le modèle
+(dernière section).
+
 ## Ce qu'il faut
 
 Dans un projet Railway :
@@ -21,10 +26,11 @@ Dans un projet Railway :
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (référence à la base du projet) |
    | `OPERATOR_NAME` | qui exploite le serveur (personne ou association), sans guillemets dans Railway |
    | `OPERATOR_CONTACT` | une adresse e-mail ou `https://…` pour vous joindre |
+   | `SETUP_CODE` | le code d'installation : 16 caractères hexadécimaux aléatoires (`0-9`, `a-f`), par exemple `openssl rand -hex 8` (section suivante) |
 
-   Seule `DATABASE_URL` est obligatoire pour démarrer. Les deux autres remplissent les pages Confidentialité,
+   Seule `DATABASE_URL` est obligatoire pour démarrer. `OPERATOR_NAME` et `OPERATOR_CONTACT` remplissent les pages Confidentialité,
    Assistance et Conditions d'utilisation que le serveur sert et que les apps ouvrent : sans elles, ces pages disent
-   « l'exploitant de ce serveur », sans contact. L'adresse publique (`PUBLIC_URL`) est déduite du domaine Railway ; la donner seulement
+   « l'exploitant de ce serveur », sans contact. `SETUP_CODE` sert au premier compte (section suivante). L'adresse publique (`PUBLIC_URL`) est déduite du domaine Railway ; la donner seulement
    pour un domaine à soi.
 4. **Un volume** (clic droit sur le serveur › « Attach Volume ») monté sur **`/data`**. Les photos, vidéos, vocaux et
    fichiers y sont gardés, ainsi que la clé Web Push. Sans volume, tout disparaît au déploiement suivant.
@@ -34,30 +40,48 @@ Le premier déploiement prend quelques minutes (compilation du serveur en Rust, 
 
 ## Le premier compte
 
-Un serveur neuf n'a aucun compte, et on ne crée un compte qu'avec une invitation. Tant que personne ne s'est inscrit,
-le serveur écrit au démarrage, dans ses logs (onglet « Deployments » › « View Logs ») :
+Un serveur neuf n'a aucun compte, et on ne crée un compte qu'avec une invitation. Deux façons d'avoir la première :
 
-    no account yet: open this first invitation to create one (1 use, 7 days)  link=https://….up.railway.app/invite/…
+- **Le code d'installation** (`SETUP_CODE`, le modèle Railway le génère) : ouvrir l'adresse du serveur dans un
+  navigateur. Le site voit que le serveur est neuf et propose « Ce serveur est neuf : crée le premier compte » : y
+  coller le code (onglet « Variables » du serveur), choisir un nom et un mot de passe. Le code ne sert que tant
+  qu'aucun compte n'existe ; ensuite il ne vaut plus rien. Une fois le compte créé, vider `SETUP_CODE` (ou supprimer
+  la variable) : il n'a plus d'usage. Les apps n'acceptent qu'un code de 16 caractères hexadécimaux (le format de
+  leurs invitations) : un autre code ne marche que dans le navigateur, et le serveur le signale dans ses logs au
+  démarrage. Plus court que 12 caractères, il est ignoré (avertissement dans les logs). La casse et les espaces autour
+  ne comptent pas.
+- **Sans code d'installation** (et seulement sans : avec un code, rien n'est écrit), le serveur écrit au démarrage, dans ses logs (onglet « Deployments » › « View Logs ») :
 
-Ouvrir ce lien (ou le coller dans l'app, après avoir choisi ce serveur) et créer son compte. Le même lien revient à
-chaque redémarrage tant qu'il n'a pas servi ; il disparaît des logs dès qu'un compte existe.
+      no account yet: open this first invitation to create one (1 use, 7 days)  link=https://….up.railway.app/invite/…
+
+  Ouvrir ce lien (ou le coller dans l'app, après avoir choisi ce serveur) et créer son compte. Le même lien revient à
+  chaque redémarrage tant qu'il n'a pas servi ; il disparaît des logs dès qu'un compte existe.
+
+Le premier compte se crée plus facilement depuis un navigateur, mais l'app accepte aussi le code d'installation (s'il
+fait 16 caractères hexadécimaux), collé avec l'adresse du serveur.
 
 ## Le groupe de modération
 
-Un message signalé dans l'app est posté par bije_app dans le groupe de modération, à examiner sous 24 h. Une fois son
-compte créé : dans l'app, créer un groupe dont on est le seul membre (« Modération »), puis dans un terminal du serveur
-(section suivante) :
+Un message signalé dans l'app est posté par bije_app dans le groupe de modération, à examiner sous 24 h. Il est **créé
+tout seul** avec le premier compte : un groupe « Modération » dont ce compte est le seul membre et l'administrateur, où
+bije_app explique son rôle. Ses membres lisent les messages signalés : n'y ajouter que des personnes de confiance.
 
-    /app/server moderation-group 'Modération'
+Pour en choisir un autre, dans un terminal du serveur (section suivante) :
 
-Ses membres lisent les messages signalés : n'y mettre que les modérateurs. Pour agir : `/app/server reports`,
+    /app/server moderation-group 'Nom du groupe'
+
+Pour agir sur un signalement : `/app/server reports` (qui dit aussi qui a invité l'auteur signalé),
 `/app/server delete-message <id>`, `/app/server remove-user '<nom>'` (`deploy/README.md`, « Signalements et
 exclusions »).
 
 ## Inviter les autres
 
-Il n'y a pas encore d'invitation depuis l'app. Avec la [CLI Railway](https://docs.railway.com/guides/cli), ouvrir un
-terminal dans le serveur (`railway link` dans le projet, puis `railway ssh`) et y taper :
+Dans l'app ou sur le site : Réglages › « Inviter quelqu'un ». Une personne (1 inscription) ou plusieurs (10), valable
+7 jours ; le lien part par la feuille de partage (sur le site : copié). Les invitations en cours se retirent au même
+endroit. Chaque compte peut inviter, au plus 20 invitations en cours à la fois ; le serveur retient qui a invité qui.
+
+`server invite` reste possible pour l'exploitant. Avec la [CLI Railway](https://docs.railway.com/guides/cli), ouvrir
+un terminal dans le serveur (`railway link` dans le projet, puis `railway ssh`) et y taper :
 
     /app/server invite 5 7      # 5 inscriptions, valables 7 jours
 
@@ -129,3 +153,28 @@ L'image tourne partout où Docker tourne :
 
     docker build -t bije .
     docker run -p 8080:8080 -v bije-data:/data -e DATABASE_URL=postgres://… -e PUBLIC_URL=https://… bije
+
+## Publier le modèle Railway
+
+Pour l'exploitant du dépôt : le bouton « Deploy on Railway » de `site/heberger.html` ouvre un modèle Railway, publié
+depuis un projet qui marche.
+
+1. Avoir un projet réglé comme ci-dessus (Postgres, serveur depuis ce dépôt, volume, domaine) qui tourne, et vérifier
+   le premier compte avec le code d'installation.
+2. Dans le projet : « Settings » › « Generate Template from Project ». Railway reprend les services, leurs variables,
+   le volume et le domaine.
+3. Dans l'éditeur du modèle, pour le service du serveur :
+   - `DATABASE_URL` : la référence `${{Postgres.DATABASE_URL}}` (jamais une valeur copiée) ;
+   - `OPERATOR_NAME` et `OPERATOR_CONTACT` : sans valeur, marquées obligatoires, avec une description (« Ton nom ou
+     celui de ton association », « Une adresse e-mail ou un site pour te joindre ») : ce sont les deux champs que
+     remplit la personne qui déploie ;
+   - `SETUP_CODE` : `${{secret(16, "0123456789abcdef")}}` (16 caractères hexadécimaux aléatoires, générés à chaque
+     déploiement : le seul format que les apps acceptent ; syntaxe vérifiée le 2026-12-27 dans la documentation
+     Railway, « Template Variable Functions » : `secret(length?, alphabet?)`, à revérifier avant de publier) ;
+   - le volume monté sur `/data` ;
+   - un domaine généré ;
+   - retirer toute autre variable propre au projet d'origine (clés, `TS_AUTHKEY`, `AI_*`…).
+4. Publier le modèle, puis reporter son adresse (`https://railway.com/deploy/…`) dans `site/heberger.html` : le
+   commentaire au-dessus du bouton dit quoi remplacer. Le bouton s'active au prochain déploiement du site (push sur
+   `main` touchant `site/`).
+5. Essayer le bouton depuis un autre compte Railway : deux champs, puis le premier compte depuis le navigateur.

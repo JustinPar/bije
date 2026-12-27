@@ -7,6 +7,12 @@ public enum AppConfig {
     /// before a server is known.
     public static let showcaseURL = URL(string: "https://justinpar.github.io/bije/")!
 
+    /// « Pas encore de serveur ? Héberger le tien » under the welcome screen's form (spec
+    /// 2026-12-27-one-click-server-design.md): the showcase site's page on hosting one's own server, opened in the
+    /// browser.
+    public static let hostingPrompt = "Pas encore de serveur ? Héberger le tien"
+    public static let hostingURL = showcaseURL.appendingPathComponent("heberger.html")
+
     /// The canonical server address (#5): accepts `host`, `host:port`, `http(s)://host[:port]` with an optional
     /// trailing `/`, and returns `scheme://host[:port]` rebuilt from its parts (scheme and host lowercased, no trailing
     /// slash; `https://` when no scheme is given). Nil when unusable: empty, unexpanded `$(...)`, a scheme other than

@@ -485,7 +485,9 @@ Tâche planifiée (admin alwaysdata, Avancé > Tâches planifiées > Ajouter) :
 
 ## Invitations
 
-Pas d'invitation dans l'app : depuis le Mac,
+Les invitations se font dans l'app (iPhone, Mac, Android, web) : Réglages › « Inviter quelqu'un » (`POST /invites`,
+au plus 20 en cours par compte ; le serveur retient qui a invité qui, `server reports` l'affiche). Pour l'exploitant,
+la commande reste possible ; depuis le Mac,
 
     deploy/invite.sh <utilisations> <jours>
 
@@ -503,7 +505,8 @@ l'App Store). Les commandes se lancent sur le serveur, dans `~/bije/shared` (pou
     ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server remove-user '<nom>'"
 
 Choisir ce groupe fait partie de l'installation (le serveur écrit un `warn` à chaque démarrage tant qu'il ne l'est
-pas). Il ne doit contenir que l'exploitant (et ses modérateurs) : ses membres lisent les messages signalés. Aucun autre
+pas). Un serveur neuf le crée tout seul avec le premier compte (« Modération », ce compte seul) ; la production avait
+déjà ses comptes, rien n'y change. Il ne doit contenir que l'exploitant (et ses modérateurs) : ses membres lisent les messages signalés. Aucun autre
 groupe ne le remplace, pas même celui de l'alerte disque ; sans lui, les signalements sont seulement enregistrés et
 écrits dans les logs. `moderation-group` sans argument affiche le groupe actuel, `off` le retire. Détails :
 `server/README.md`, section Modération.

@@ -78,7 +78,10 @@ Tout ce qui est testable vit dans le paquet `BijeKit` et tourne sur le Mac, sans
 
 ## Invitations
 
-Il n'y a pas d'inscription ouverte : une invitation se crée avec le CLI du serveur.
+Il n'y a pas d'inscription ouverte. Toute personne inscrite invite depuis l'app : Réglages › « Inviter quelqu'un »
+(une personne ou plusieurs, lien valable 7 jours, feuille de partage du système, invitations en cours avec « Copier »
+et « Retirer » ; spec `docs/superpowers/specs/2026-12-27-one-click-server-design.md`). Un serveur plus ancien répond
+404 sur `/invites` : l'entrée n'est pas proposée. L'exploitant peut aussi créer une invitation avec le CLI du serveur.
 
     cd server && cargo run -- invite <utilisations> <jours>    # ex. invite 1 1
     # affiche http://localhost:8080/invite/<code>

@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { Api, ApiError } from '../lib/api/client'
+  import { Api } from '../lib/api/client'
   import type { WebSession } from '../lib/api/types'
   import { deviceName } from '../lib/device'
   import { router } from './router.svelte'
   import AuthCard from './AuthCard.svelte'
   import { TERMS_TEXT } from '../lib/logic/report'
+  import { REGISTER_TEXT, registerError } from '../lib/logic/setup'
 
   let { api, code, onSignedIn }: { api: Api; code: string; onSignedIn: (session: WebSession) => void } = $props()
   let name = $state('')
@@ -21,13 +22,7 @@
     try {
       onSignedIn(await api.register(code, name.trim(), password, deviceName(navigator.userAgent), accepted))
     } catch (e) {
-      const message = e instanceof ApiError ? e.message : ''
-      error = e instanceof ApiError && e.code === 'invalid_invite' ? 'Cette invitation n’est plus valable. Demande un nouveau lien.'
-        : message.includes('already taken') ? 'Ce nom est déjà pris.'
-        : message.includes('password') ? 'Le mot de passe doit faire au moins 8 caractères.'
-        : message.includes('display_name') ? 'Ce nom n’est pas valable (1 à 40 caractères, sans @).'
-        : e instanceof ApiError && e.code === 'rate_limited' ? 'Trop d’essais. Réessaie dans un moment.'
-        : 'Inscription impossible. Vérifie ta connexion internet.'
+      error = registerError(e, REGISTER_TEXT.invalidInvite)
     } finally {
       busy = false
     }

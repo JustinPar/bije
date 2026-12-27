@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.AlertDialog
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.filled.Gavel
 import com.riento.bije.kit.media.ImagePreparer
 import com.riento.bije.kit.model.DeviceDto
 import com.riento.bije.kit.presentation.DateLabels
+import com.riento.bije.kit.presentation.Invites
 import com.riento.bije.kit.presentation.SavePhotos
 import com.riento.bije.kit.session.AppConfig
 import com.riento.bije.kit.session.LiveSession
@@ -98,6 +100,8 @@ fun SettingsScreen(
     onReminders: () -> Unit = {},
     /** « Personnes bloquées » (#3). */
     onBlockedPeople: () -> Unit = {},
+    /** « Inviter quelqu'un » (spec 2026-12-27-one-click-server-design.md). */
+    onInvite: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -248,6 +252,7 @@ fun SettingsScreen(
 
             SectionHeader("Serveur")
             Text(live.serverUrl, Modifier.padding(horizontal = Spacing.l), color = palette.secondaryText)
+            NavRow(Invites.TITLE, Icons.Filled.PersonAdd, tag = "settings.invite", onClick = onInvite)
 
             // Pages the server publishes (#88), opened in the browser.
             SectionHeader("Aide")

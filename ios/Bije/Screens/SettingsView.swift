@@ -3,7 +3,7 @@ import GRDB
 import PhotosUI
 import SwiftUI
 
-/// Profile (name, avatar), message style, my reminders, the Agenda Bije, devices (list, revoke), server, help, logout, account deletion.
+/// Profile (name, avatar), « Inviter quelqu'un », message style, my reminders, the Agenda Bije, devices (list, revoke), server, help, logout, account deletion.
 struct SettingsView: View {
     /// A sheet (the Mac) has « OK » and a small title; the iPhone's « Réglages » tab has neither.
     var inSheet = true
@@ -51,6 +51,17 @@ struct SettingsView: View {
                     if name.trimmingCharacters(in: .whitespaces) != (me?.displayName ?? "") && !name.isEmpty {
                         Button("Enregistrer le nom", action: saveName).disabled(busy)
                     }
+                }
+
+                // « Inviter quelqu'un », always offered (spec 2026-12-27-one-click-server-design.md): on an
+                // older server, `InviteView` says so at its first call.
+                Section {
+                    NavigationLink {
+                        InviteView()
+                    } label: {
+                        Label(Invites.title, systemImage: "person.badge.plus")
+                    }
+                    .accessibilityIdentifier("settings.invite")
                 }
 
                 Section("Mes messages") {

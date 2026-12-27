@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Héberge le serveur Bije de ta famille, de ton association ou de ton groupe d'amis : un bouton, deux champs, puis le premier compte depuis le navigateur.">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/svg+xml" href="bije-logo.svg">
+<link rel="stylesheet" href="style.css">
+<title>Bije · Héberger ton serveur</title>
+</head>
+<body>
+<header class="site">
+  <a class="brand" href="./"><img src="bije-logo.svg" alt="Bije"></a>
+  <nav aria-label="Pages">
+    <a href="./">Accueil</a>
+    <a href="heberger.html" aria-current="page">Héberger</a>
+    <a href="support.html">Assistance</a>
+    <a href="confidentialite.html">Confidentialité</a>
+    <a href="conditions.html">Conditions</a>
+  </nav>
+</header>
+<main>
+<h1>Héberger ton serveur</h1>
+<p class="lead">Ta communauté sur son propre serveur Bije, sans terminal : un bouton, deux champs, et c'est parti.</p>
+
+<h2>À qui ça sert</h2>
+<p>Bije n'a pas de serveur central : chaque cercle a le sien, avec ses comptes, ses messages et ses règles.
+Héberge-le pour <strong>ta famille</strong>, <strong>ton association</strong> ou <strong>ton groupe d'amis</strong> :
+tu en deviens l'exploitant, celui qui invite et qui modère.</p>
+
+<h2>Ce que ça coûte</h2>
+<p>Le serveur tourne chez <a href="https://railway.com">Railway</a>, un hébergeur qui le construit et le fait tourner
+pour toi. Compte un abonnement Railway : le serveur et sa base de données tournent en continu. Bije lui-même est
+gratuit et libre.</p>
+
+<h2>Les étapes</h2>
+<div class="deploy">
+  <!--
+    Le bouton « Deploy on Railway », désactivé tant que le modèle Railway n'est pas publié (deploy/railway.md,
+    « Publier le modèle Railway »). Une fois publié, remplacer le <span class="disabled" …> ci-dessous par :
+      <a href="https://railway.com/deploy/ADRESSE-DU-MODELE"><img src="railway-button.svg" alt="Deploy on Railway" width="183" height="40"></a>
+    avec l'adresse que Railway donne au modèle, puis retirer la mention « bientôt ».
+  -->
+  <span class="disabled" aria-disabled="true" title="Bientôt disponible"><img src="railway-button.svg" alt="Deploy on Railway (bientôt disponible)" width="183" height="40"></span>
+  <span class="muted">Bientôt disponible.</span>
+</div>
+<ol class="steps">
+  <li><strong>Clique sur « Deploy on Railway »</strong> et connecte-toi à Railway. Le modèle prépare le serveur, sa base
+    de données et l'espace pour les photos.</li>
+  <li><strong>Remplis deux champs</strong> : <code>OPERATOR_NAME</code>, ton nom ou celui de ton association, et
+    <code>OPERATOR_CONTACT</code>, une adresse e-mail ou un site pour te joindre. Ils figurent sur les pages
+    Confidentialité, Assistance et Conditions de ton serveur.</li>
+  <li><strong>Crée le premier compte</strong> : ouvre l'adresse de ton serveur dans un navigateur (onglet
+    « Settings » › « Networking » du serveur sur Railway). Il est neuf : il te propose de créer le premier compte avec
+    le <strong>code d'installation</strong>, que tu trouves dans les variables du serveur sur Railway
+    (<code>SETUP_CODE</code>). Ce code ne sert que tant qu'aucun compte n'existe : dès que ton compte existe, il ne
+    vaut plus rien. Tu peux alors vider <code>SETUP_CODE</code> dans les variables du serveur.</li>
+  <li><strong>Invite les autres</strong> : dans l'app ou sur le site, Réglages › « Inviter quelqu'un ». Tu choisis une
+    personne ou plusieurs, et tu envoies le lien. Chacun peut inviter à son tour.</li>
+</ol>
+<p class="note">Ton compte est aussi le seul membre du groupe <strong>« Modération »</strong>, créé tout seul : les
+messages signalés y arrivent, à examiner sous 24 h. N'y ajoute que des personnes de confiance.</p>
+
+<h2>Les limites, pour l'instant</h2>
+<ul>
+  <li><strong>Pas de notifications push sur iPhone et Android</strong> avec un serveur auto-hébergé : elles demandent
+    les clés du compte développeur qui publie l'app. Les notifications du site web, elles, marchent.</li>
+  <li><strong>L'IA demande un Ollama</strong> : un modèle ouvert servi par <a href="https://ollama.com">Ollama</a>, sur
+    une machine que tu fournis. Sans lui, tout marche sauf l'IA (résumés, <code>@ia</code>, traductions).</li>
+</ul>
+
+<h2>Plutôt Docker ?</h2>
+<p>Le serveur est aussi une image Docker, qui tourne partout où Docker tourne, avec une base PostgreSQL. Sans code
+d'installation, le premier lien d'invitation est écrit dans les logs du serveur au démarrage. Tout est expliqué dans
+le <a href="https://github.com/JustinPar/bije/blob/main/deploy/railway.md">guide d'hébergement</a> et le
+<a href="https://github.com/JustinPar/bije#héberger-son-serveur">README du projet</a>.</p>
+</main>
+<footer class="site">
+  <nav aria-label="Liens">
+    <a href="heberger.html">Héberger ton serveur</a>
+    <a href="support.html">Assistance</a>
+    <a href="confidentialite.html">Confidentialité</a>
+    <a href="conditions.html">Conditions d'utilisation</a>
+    <a href="https://github.com/JustinPar/bije">Code source</a>
+  </nav>
+  <p>Bije est un logiciel libre (licence MIT), développé par les contributeurs du projet.</p>
+</footer>
+</body>
+</html>

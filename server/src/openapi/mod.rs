@@ -41,6 +41,7 @@ const PAGE_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 
         (name = "Health", description = "The server's state."),
         (name = "Docs", description = "This description of the API."),
         (name = "Auth", description = "Sign-up, sign-in, sign-out. Apps and scripts get a token; the browser, a cookie."),
+        (name = "Invites", description = "Invitation links, made by anyone with an account."),
         (name = "Devices", description = "Every sign-in is a device, with its token and its notifications."),
         (name = "Users", description = "Accounts, my profile, my stats."),
         (name = "Conversations", description = "Direct conversations and groups, members and roles, public groups."),

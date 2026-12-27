@@ -11,16 +11,20 @@
   import CalendarFeed from './CalendarFeed.svelte'
   import MyReminders from './MyReminders.svelte'
   import BlockedPeople from './BlockedPeople.svelte'
+  import InviteSomeone from './InviteSomeone.svelte'
+  import { INVITE_TEXT } from '../lib/logic/invites'
 
   let { session, onClose, onAccountDeleted }: { session: Session; onClose: () => void; onAccountDeleted: () => void } = $props()
   let deleting = $state(false)
   let viewingStats = $state(false)
+  let inviting = $state(false)
 
   function key(event: KeyboardEvent) {
     // The emoji picker, when open above, closes first (it stops the event); then the confirmation.
     if (event.key !== 'Escape') return
     if (deleting) deleting = false
     else if (viewingStats) viewingStats = false
+    else if (inviting) inviting = false
     else onClose()
   }
 </script>
@@ -36,6 +40,8 @@
     <div class="body">
       {#if viewingStats}
         <MyStats {session} onBack={() => (viewingStats = false)} />
+      {:else if inviting}
+        <InviteSomeone {session} onBack={() => (inviting = false)} />
       {:else}
       <ProfileEditor {session} />
       <section>
@@ -43,6 +49,13 @@
         <button class="row" onclick={() => (viewingStats = true)} data-testid="settings-my-stats">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M5 20a1 1 0 0 1-1-1v-6a1 1 0 1 1 2 0v6a1 1 0 0 1-1 1zm7 0a1 1 0 0 1-1-1V5a1 1 0 1 1 2 0v14a1 1 0 0 1-1 1zm7 0a1 1 0 0 1-1-1v-9a1 1 0 1 1 2 0v9a1 1 0 0 1-1 1z"/></svg>
           <span>Les réactions reçues et données, tes fans, tes couronnes</span>
+          <span class="chevron" aria-hidden="true">›</span>
+        </button>
+      </section>
+      <section>
+        <button class="row" onclick={() => (inviting = true)} data-testid="settings-invite">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-7 1.6-7 4v1a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1c0-2.4-3.7-4-7-4zm9-6a1 1 0 0 1 1 1v2h2a1 1 0 1 1 0 2h-2v2a1 1 0 1 1-2 0v-2h-2a1 1 0 1 1 0-2h2V9a1 1 0 0 1 1-1z"/></svg>
+          <span>{INVITE_TEXT.title}</span>
           <span class="chevron" aria-hidden="true">›</span>
         </button>
       </section>
