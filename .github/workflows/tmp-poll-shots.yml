@@ -21,53 +21,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  iphone:
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Generate the project
-        working-directory: ios
-        run: |
-          brew install xcodegen
-          xcodegen generate
-          cp ci_scripts/Package.resolved BijeKit/Package.resolved
-          mkdir -p Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
-          cp ci_scripts/Package.resolved Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-      - name: Test
-        working-directory: ios
-        shell: bash
-        run: |
-          set +e -uo pipefail
-          UDID=$(xcrun simctl list -j devices available | python3 -c '
-          import json, re, sys
-          devices = json.load(sys.stdin)["devices"]
-          found = [(tuple(map(int, re.findall(r"\d+", runtime))), d["udid"], d["name"]) for runtime, ds in devices.items() if "iOS" in runtime
-                   for d in ds if re.fullmatch(r"iPhone \d+( Pro)?", d["name"])]
-          best = max(found); print(best[2], best[0], file=sys.stderr); print(best[1])')
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          failed=0
-          run() {
-            xcodebuild -project Bije.xcodeproj -scheme Bije -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
-              -resultBundlePath "$RUNNER_TEMP/$1.xcresult" "${@:2}" -parallel-testing-enabled NO \
-              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= "OTHER_SWIFT_FLAGS=\$(inherited) $SOLVER" test 2>&1 \
-              | tee -a "$RUNNER_TEMP/iphone.log" | grep -E "error:|Test Case|Executed|\*\* TEST"
-            [ "${PIPESTATUS[0]}" = 0 ] || failed=1
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$1.xcresult" --output-path "$RUNNER_TEMP/shots/$1" || true
-          }
-          mkdir -p "$RUNNER_TEMP/shots"
-          xcrun simctl ui "$UDID" appearance light
-          run light -only-testing:BijeUITests/PollTests
-          cp "$RUNNER_TEMP/iphone.log" "$RUNNER_TEMP/shots/"
-          exit "$failed"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: poll-iphone
-          path: ${{ runner.temp }}/shots
-          retention-days: 3
-
   mac:
     runs-on: macos-26
     timeout-minutes: 60
@@ -92,16 +45,13 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/mac.xcresult" -only-testing:BijeMacUITests/PollMacTests \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS= PROVISIONING_PROFILE_SPECIFIER= "OTHER_SWIFT_FLAGS=\$(inherited) $SOLVER" test 2>&1 \
             | tee "$RUNNER_TEMP/shots/mac.log" | grep -E "error:|Test Case|Executed|\*\* TEST"
-          failed=0; [ "${PIPESTATUS[0]}" = 0 ] || failed=1
+          failed=${PIPESTATUS[0]}
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/mac.xcresult" --output-path "$RUNNER_TEMP/shots/mac" || true
           app="$RUNNER_TEMP/dd/Build/Products/Debug/Bije.app"
-          for mode in Aqua DarkAqua; do
-            pkill -x Bije || true
-            open -n "$app" --args -BijeUITestFixtures -BijeUITestPolls -BijeUITestOpenConversation famille -AppleLanguages "(fr)" -AppleLocale fr_FR \
-              -ApplePersistenceIgnoreState YES -NSRequiresAquaSystemAppearance "$([ $mode = Aqua ] && echo YES || echo NO)" \
-              -BijeUITestSnapshot "$RUNNER_TEMP/shots/window-$mode.png"
-            sleep 12
-          done
+          pkill -x Bije || true
+          open -n "$app" --args -BijeUITestFixtures -BijeUITestPolls -BijeUITestOpenConversation famille -AppleLanguages "(fr)" -AppleLocale fr_FR \
+            -ApplePersistenceIgnoreState YES -AppleInterfaceStyle Dark -BijeUITestSnapshot "$RUNNER_TEMP/shots/window-dark.png"
+          sleep 14
           pkill -x Bije || true
           ls -R "$RUNNER_TEMP/shots" | head -50
           exit "$failed"
