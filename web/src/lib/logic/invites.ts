@@ -4,6 +4,7 @@
 
 import { ApiError } from '../api/client'
 import type { Invite } from '../api/types'
+import { calendarDay } from './dates'
 
 export const INVITE_TEXT = {
   title: "Inviter quelqu'un",
@@ -28,22 +29,27 @@ export const INVITE_CHOICES = [
 
 const shortDates = new Map<string, Intl.DateTimeFormat>()
 
-/** "3 janv.": an invitation lasts 30 days at most, the year goes without saying. */
-function shortDate(date: Date, timeZone?: string): string {
-  const key = timeZone ?? ''
+function shortDateFormat(withYear: boolean, timeZone?: string): Intl.DateTimeFormat {
+  const key = `${withYear ? 'y' : ''}|${timeZone ?? ''}`
   let format = shortDates.get(key)
   if (!format) {
-    format = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone })
+    format = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}), timeZone })
     shortDates.set(key, format)
   }
-  return format.format(date)
+  return format
 }
 
-/** "10 inscriptions restantes · jusqu'au 3 janv." */
-export function inviteLine(invite: Invite, timeZone?: string): string {
+/** "3 janvier", or "3 janvier 2027" when the year is not the current one: the iPhone's and Android's rule. */
+function shortDate(date: Date, now: Date, timeZone?: string): string {
+  const withYear = calendarDay(date, timeZone).year !== calendarDay(now, timeZone).year
+  return shortDateFormat(withYear, timeZone).format(date)
+}
+
+/** "10 inscriptions restantes · jusqu'au 3 janvier" */
+export function inviteLine(invite: Invite, now: Date = new Date(), timeZone?: string): string {
   const n = invite.uses_left
   const left = n > 1 ? `${n} inscriptions restantes` : `${n} inscription restante`
-  return `${left} · jusqu'au ${shortDate(new Date(invite.expires_at), timeZone)}`
+  return `${left} · jusqu'au ${shortDate(new Date(invite.expires_at), now, timeZone)}`
 }
 
 /** The new invitation first, as the server lists them (most recent first). */

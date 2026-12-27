@@ -16,10 +16,17 @@ describe('« Inviter quelqu’un »', () => {
   })
 
   it('a line tells the sign-ups left and the last day, in the singular or the plural', () => {
-    expect(inviteLine(invite('a', 1), 'Europe/Paris')).toBe("1 inscription restante · jusqu'au 3 janv.")
-    expect(inviteLine(invite('a', 10), 'Europe/Paris')).toBe("10 inscriptions restantes · jusqu'au 3 janv.")
+    const now = new Date('2027-01-01T10:00:00Z')
+    expect(inviteLine(invite('a', 1), now, 'Europe/Paris')).toBe("1 inscription restante · jusqu'au 3 janvier")
+    expect(inviteLine(invite('a', 10), now, 'Europe/Paris')).toBe("10 inscriptions restantes · jusqu'au 3 janvier")
     // The day is the local one: 23:30 UTC is already the next day in Paris.
-    expect(inviteLine(invite('a', 2, '2027-01-14T23:30:00Z'), 'Europe/Paris')).toBe("2 inscriptions restantes · jusqu'au 15 janv.")
+    expect(inviteLine(invite('a', 2, '2027-01-14T23:30:00Z'), now, 'Europe/Paris')).toBe("2 inscriptions restantes · jusqu'au 15 janvier")
+  })
+
+  it('the year comes when it is not the current one, in the local time zone', () => {
+    expect(inviteLine(invite('a', 1), new Date('2026-12-27T09:15:00Z'), 'Europe/Paris')).toBe("1 inscription restante · jusqu'au 3 janvier 2027")
+    // 23:30 UTC on 31 December is already 2027 in Paris: same year as the 3rd of January.
+    expect(inviteLine(invite('a', 1), new Date('2026-12-31T23:30:00Z'), 'Europe/Paris')).toBe("1 inscription restante · jusqu'au 3 janvier")
   })
 
   it('a new invitation goes first, a withdrawn one goes away', () => {

@@ -6,7 +6,10 @@ import { ApiError } from '../lib/api/client'
 import type { Invite } from '../lib/api/types'
 import type { Session } from '../lib/session.svelte'
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const invite = (code: string, uses_left = 1): Invite => ({
   code, link: `https://bije.example.org/invite/${code}`, uses_left, expires_at: '2027-01-03T12:00:00Z', created_at: '2026-12-27T12:00:00Z',
@@ -29,10 +32,13 @@ function clipboard() {
 
 describe('« Inviter quelqu’un »', () => {
   it('creates a link for several people, copies it, and lists it first', async () => {
+    // Today is 27 December 2026: the 3rd of January is next year, so it shows.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-27T12:00:00Z'))
     const writeText = clipboard()
     const session = fakeSession()
     render(InviteSomeone, { props: { session, onBack: () => {} } })
-    await screen.findByText(/1 inscription restante · jusqu'au/)
+    await screen.findByText("1 inscription restante · jusqu'au 3 janvier 2027")
     await fireEvent.click(screen.getByRole('radio', { name: 'Plusieurs personnes' }))
     expect(screen.getByRole('radio', { name: 'Plusieurs personnes' }).getAttribute('aria-checked')).toBe('true')
     await fireEvent.click(screen.getByRole('button', { name: 'Créer le lien' }))
