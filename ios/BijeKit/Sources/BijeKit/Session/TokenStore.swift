@@ -32,13 +32,15 @@ public struct KeychainError: Error, Equatable {
 /// keychain: the app moves it over at its first read (#193).
 public final class KeychainTokenStore: TokenStore, @unchecked Sendable {
     private let service: String
-    private let account = "session-token"
+    private let account: String
     private let accessGroup: String?
 
     /// `accessGroup`: nil for the app's default group (its own app identifier, where the app keeps the token);
     /// the share extension names that same group (`$(AppIdentifierPrefix)com.riento.bije`) to read it.
-    public init(service: String = "com.riento.bije.session", accessGroup: String? = nil) {
+    /// `account`: one item per Bije account (`Account.tokenKey`), the main account's being the old `session-token`.
+    public init(service: String = "com.riento.bije.session", account: String = "session-token", accessGroup: String? = nil) {
         self.service = service
+        self.account = account
         self.accessGroup = accessGroup
     }
 

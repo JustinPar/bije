@@ -210,7 +210,12 @@ final class UITestBijouxAPI: APIClient, @unchecked Sendable {
     func register(_ request: RegisterRequest) async throws -> SessionResponse { try await base.register(request) }
     func login(_ request: LoginRequest) async throws -> SessionResponse { try await base.login(request) }
     func logout() async throws { try await base.logout() }
-    func registerPushToken(_ token: String) async throws { try await base.registerPushToken(token) }
+    func registerPushToken(_ request: PushTokenRequest) async throws { try await base.registerPushToken(request) }
+    func me() async throws -> MeDTO { try await base.me() }
+    func serverInfo() async throws -> ServerInfoDTO { try await base.serverInfo() }
+    func updateServerInfo(_ change: ServerInfoChange) async throws -> ServerInfoDTO { try await base.updateServerInfo(change) }
+    func setServerIcon(mediaId: String) async throws -> ServerInfoDTO { try await base.setServerIcon(mediaId: mediaId) }
+    func removeServerIcon() async throws -> ServerInfoDTO { try await base.removeServerIcon() }
     func devices() async throws -> [DeviceDTO] { try await base.devices() }
     func revokeDevice(id: String) async throws { try await base.revokeDevice(id: id) }
     func users() async throws -> [UserDTO] { try await base.users() }

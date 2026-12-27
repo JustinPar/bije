@@ -64,8 +64,8 @@ public final class SessionController {
         }
     }
 
-    @ObservationIgnored private let store: Store
-    @ObservationIgnored private let tokens: TokenStore
+    @ObservationIgnored let store: Store
+    @ObservationIgnored let tokens: TokenStore
     @ObservationIgnored private let dependencies: SessionDependencies
     /// The app hooks push registration and the badge here.
     @ObservationIgnored public var onSessionStarted: @MainActor (LiveSession) -> Void = { _ in }
@@ -154,6 +154,18 @@ public final class SessionController {
         try? FileManager.default.removeItem(at: StagedFile.defaultDirectory)
         phase = .onboarding
         onSessionEnded()
+    }
+
+    /// A session just opened that the account manager refuses (I already have that account, or 8 accounts): logged
+    /// out on the server, its token and data go, and nobody is told (`onSessionEnded` is not called).
+    public func discard() async {
+        guard phase == .active else { return }
+        if let live { try? await live.api.logout() }
+        live?.stop()
+        live = nil
+        tokens.clear()
+        try? store.wipeAll()
+        phase = .onboarding
     }
 
     /// The HTTP client saw a 401 for a request sent with `token`. A late answer to a request of
