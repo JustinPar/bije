@@ -115,12 +115,14 @@ Toutes les variables sont décrites dans `server/README.md`. Celles qu'une commu
 | `DISK_ALERT_GB` | Prévenir avant que le volume soit plein (défaut 12 Go : le baisser sous la taille du volume). |
 | `VOICE_AUDIO_RETENTION_DAYS` | Effacer les fichiers audio des vocaux après N jours (transcriptions gardées). |
 
-Les notifications de l'iPhone, du Mac et d'Android passent par le relais des notifications de Bije (#13) : rien à
-configurer, le serveur s'enregistre seul au démarrage (son adresse publique doit être joignable, ce que donne le
-domaine Railway) et le relais ne voit pas le contenu, chiffré pour chaque appareil. `GET /health` dit `push: "relay"`.
-Tant que l'adresse du relais n'est pas fixée dans le serveur, la donner avec `PUSH_RELAY_URL` ; `PUSH_RELAY_URL=off`
-coupe les notifications mobiles. Les notifications du site web (Web Push) ne passent pas par le relais et marchent
-toujours. Héberger le relais lui-même : `relay/README.md`.
+**Notifications mobiles : aucune pour l'instant.** Celles de l'iPhone, du Mac et d'Android passeront par le relais
+des notifications de Bije (#13), mais aucun relais public n'est encore en service et le serveur n'en a pas d'adresse
+par défaut : sans `PUSH_RELAY_URL`, `GET /health` dit `push: "off"` et les apps ne reçoivent aucune notification (elles
+voient les nouveaux messages en s'ouvrant). Les notifications du navigateur (Web Push, le site web) marchent, elles,
+sans relais. Quand un relais existera, ce sera sans rien configurer : le serveur s'enregistrera seul au démarrage (son
+adresse publique doit être joignable, ce que donne le domaine Railway), le relais ne verra pas le contenu, chiffré pour
+chaque appareil, et `GET /health` dira `push: "relay"`. D'ici là, un relais qu'on héberge soi-même (`relay/README.md`)
+se donne avec `PUSH_RELAY_URL` ; `PUSH_RELAY_URL=off` coupe le relais.
 
 ## Une IA sur une machine de son tailnet
 
