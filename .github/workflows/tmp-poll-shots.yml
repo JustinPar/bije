@@ -1,7 +1,7 @@
 name: tmp-poll-shots
 
 # Temporary, removed before the PR is ready: runs the poll UI tests on a simulator and on the Mac, and keeps their
-# screenshots, since the branch was written without a Mac.
+# screenshots, since the branch was written without a Mac. On macos-26: no xcode-27 machine was available.
 on:
   push:
     branches: [claude/dreamy-meitner-8tg1re]
@@ -15,8 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  kit:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - working-directory: ios/BijeKit
+        run: |
+          cp ../ci_scripts/Package.resolved Package.resolved
+          swift test
+
   iphone:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -62,7 +72,7 @@ jobs:
           retention-days: 3
 
   mac:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
