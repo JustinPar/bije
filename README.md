@@ -86,8 +86,9 @@ depuis le code (OpenAPI 3.1) : chaque serveur la sert à `/openapi.json` et la m
 Chaque communauté peut avoir son serveur : ses comptes, ses conversations et, si elle veut, son IA. Le serveur tourne
 avec une base PostgreSQL et un dossier pour les médias ; il sert aussi l'app web.
 
-- Sans terminal : la page [Héberger ton serveur](https://justinpar.github.io/bije/heberger.html) (bouton « Deploy on
-  Railway », deux champs, puis le premier compte depuis le navigateur avec le code d'installation `SETUP_CODE`).
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/_aT9gZ?referralCode=t3ZYlw)
+
+- Sans terminal : le bouton ci-dessus, expliqué sur la page [Héberger ton serveur](https://justinpar.github.io/bije/heberger.html) (deux champs, puis le premier compte depuis le navigateur avec le code d'installation `SETUP_CODE`).
 - Railway à la main, Docker, publication du modèle Railway : [`deploy/railway.md`](deploy/railway.md).
 - Configuration : [`server/README.md`](server/README.md).
 
