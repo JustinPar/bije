@@ -331,4 +331,19 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertNil(try BijeJSON.decoder().decode(BijouDraftDTO.self,
                                                    from: Data(#"{"title":"x","starts_at":null}"#.utf8)).startsAt)
     }
+
+    /// « Inviter quelqu'un » (spec 2026-12-27-one-click-server-design.md): `POST /invites` (`invite`) and
+    /// `GET /invites` (`invite_list`, the most recent first).
+    func testInviteExamples() throws {
+        let invite = try Fixture.decode(InviteDTO.self, "invite")
+        XCTAssertEqual(invite, InviteDTO(code: "9f86d081884c7d65", link: "https://bije.example.org/invite/9f86d081884c7d65",
+                                         usesLeft: 10,
+                                         expiresAt: try XCTUnwrap(Timestamp.parse("2027-01-03T09:15:00.123456Z")),
+                                         createdAt: try XCTUnwrap(Timestamp.parse("2026-12-27T09:15:00.123456Z"))))
+        let list = try Fixture.decode(InviteListResponse.self, "invite_list").invites
+        XCTAssertEqual(list.first, invite)
+        XCTAssertEqual(list.map(\.code), ["9f86d081884c7d65", "2c26b46b68ffc68f"])
+        XCTAssertEqual(list.map(\.usesLeft), [10, 1])
+        XCTAssertEqual(list[1].expiresAt, Timestamp.parse("2027-01-02T18:40:12Z"))
+    }
 }

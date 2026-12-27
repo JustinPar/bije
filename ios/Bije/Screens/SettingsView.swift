@@ -3,7 +3,7 @@ import GRDB
 import PhotosUI
 import SwiftUI
 
-/// Profile (name, avatar), message style, my reminders, the Agenda Bije, devices (list, revoke), server, help, logout, account deletion.
+/// Profile (name, avatar), « Inviter quelqu'un », message style, my reminders, the Agenda Bije, devices (list, revoke), server, help, logout, account deletion.
 struct SettingsView: View {
     /// A sheet (the Mac) has « OK » and a small title; the iPhone's « Réglages » tab has neither.
     var inSheet = true
@@ -18,6 +18,9 @@ struct SettingsView: View {
     @State private var confirmLogout = false
     @State private var deletingAccount = false
     @State private var error: String?
+    /// « Inviter quelqu'un »: offered unless the server answered it has no invitations (spec
+    /// 2026-12-27-one-click-server-design.md).
+    @State private var invitesSupported = true
     /// False until the server answered `GET /quick-reactions` (and with an older server): no entry.
     @State private var quickReactionsSupported = false
     /// « Enregistrer les photos reçues » (the iPhone's), hidden until the server answered `GET /settings`.
@@ -50,6 +53,17 @@ struct SettingsView: View {
                         .onSubmit(saveName)
                     if name.trimmingCharacters(in: .whitespaces) != (me?.displayName ?? "") && !name.isEmpty {
                         Button("Enregistrer le nom", action: saveName).disabled(busy)
+                    }
+                }
+
+                if invitesSupported {
+                    Section {
+                        NavigationLink {
+                            InviteView()
+                        } label: {
+                            Label(Invites.title, systemImage: "person.badge.plus")
+                        }
+                        .accessibilityIdentifier("settings.invite")
                     }
                 }
 
@@ -222,6 +236,7 @@ struct SettingsView: View {
                 }
             }
             .task { devices = (try? await live.devices()) ?? [] }
+            .task { invitesSupported = await live.invitesSupported() }
             .task {
                 let observation = ValueObservation.tracking { db in try Queries.quickReactionsSupported(db) }
                 do {

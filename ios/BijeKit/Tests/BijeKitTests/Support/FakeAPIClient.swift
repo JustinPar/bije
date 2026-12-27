@@ -87,6 +87,10 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     var conversationBijouxResults: [String: Result<[BijouDTO], Error>] = [:]
     var suggestionsResult: Result<[BijouSuggestionDTO], Error> = .failure(FakeAPIClient.unscripted)
     var calendarFeedResult: Result<CalendarFeedDTO, Error> = .failure(FakeAPIClient.unscripted)
+    /// `POST /invites`'s answer, given the request (default: unscripted).
+    var createInviteHandler: ((CreateInviteRequest) throws -> InviteDTO)?
+    /// `GET /invites`'s answer (default: unscripted).
+    var invitesResult: Result<[InviteDTO], Error> = .failure(FakeAPIClient.unscripted)
 
     // Recordings
     private(set) var syncSinces: [Int64] = []
@@ -101,6 +105,7 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     private(set) var bijouForms: [BijouForm] = []
     private(set) var reminderRequests: [ReminderRequest] = []
     private(set) var bijouDraftTexts: [String] = []
+    private(set) var inviteRequests: [CreateInviteRequest] = []
 
     static let unscripted = APIError.http(status: 500, code: "internal", message: "not scripted")
 
@@ -281,6 +286,14 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
         guard let reminderHandler else { throw Self.unscripted }
         return try reminderHandler(conversationId, request)
     }
+    func createInvite(_ request: CreateInviteRequest) async throws -> InviteDTO {
+        record("createInvite")
+        lock.withLock { inviteRequests.append(request) }
+        guard let createInviteHandler else { throw Self.unscripted }
+        return try createInviteHandler(request)
+    }
+    func invites() async throws -> [InviteDTO] { record("invites"); return try invitesResult.get() }
+    func revokeInvite(code: String) async throws { record("revokeInvite:\(code)"); try voidResult.get() }
     func reminders() async throws -> [ReminderDTO] { record("reminders"); return try remindersResult.get() }
     func deleteReminder(id: String) async throws { record("deleteReminder:\(id)"); try voidResult.get() }
     func bijouSuggestions() async throws -> [BijouSuggestionDTO] { record("suggestions"); return try suggestionsResult.get() }

@@ -22,6 +22,13 @@ public protocol APIClient: Sendable {
     /// `POST /messages/{id}/report` (#3): to the server's operator. 400 a system line, one of mine or a reason over
     /// 500 characters; 403 `not_member`; 404 `not_found` (and from an older server).
     func reportMessage(id: String, reason: String?) async throws
+    /// `POST /invites` (spec 2026-12-27-one-click-server-design.md): a link for someone to create an account on this
+    /// server. 400 `bad_request` out of bounds or past 20 active invitations; 404 from an older server.
+    func createInvite(_ request: CreateInviteRequest) async throws -> InviteDTO
+    /// `GET /invites`: my active invitations, the most recent first; 404 from an older server.
+    func invites() async throws -> [InviteDTO]
+    /// `DELETE /invites/{code}`: the link stops working; 404 `not_found` when it is not one of mine (or gone).
+    func revokeInvite(code: String) async throws
     func sync(since: Int64) async throws -> SyncResponse
     func createConversation(_ request: CreateConversationRequest) async throws -> ConversationWithMembers
     func updateConversation(id: String, _ request: UpdateConversationRequest) async throws -> ConversationDTO

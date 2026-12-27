@@ -89,6 +89,9 @@ public enum UserFacingError {
         if let error = error as? ReportFailure {
             return error.text
         }
+        if let error = error as? InviteFailure {
+            return error.text
+        }
         if let error = error as? ImagePreparationError {
             return error == .unreadable ? "Impossible de lire cette photo." : "Impossible de préparer cette photo."
         }
