@@ -262,7 +262,7 @@ final class MultiAccountRulesTests: XCTestCase {
             String(decoding: try BijeJSON.encoder().encode(change), as: UTF8.self)
         }
         XCTAssertEqual(try json(ServerInfoChange(name: "Asso", shortName: "Asso", color: .set("#7c3aed"))),
-                       #"{"color":"#7c3aed","name":"Asso","short_name":"Asso"}"#)
+                       ##"{"color":"#7c3aed","name":"Asso","short_name":"Asso"}"##)
         XCTAssertEqual(try json(ServerInfoChange(color: .remove)), #"{"color":null}"#)
         XCTAssertEqual(try json(ServerInfoChange(name: "Asso")), #"{"name":"Asso"}"#)
         let token = String(decoding: try BijeJSON.encoder().encode(PushTokenRequest(apnsToken: "ab")), as: UTF8.self)
