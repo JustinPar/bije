@@ -24,6 +24,15 @@ final class AuthorizingDataLoader: DataLoading, @unchecked Sendable {
     func loadData(with request: URLRequest,
                   didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
                   completion: @escaping @Sendable (Error?) -> Void) -> any Cancellable {
+        #if DEBUG
+        // `-BijeUITestAppStore`: every photo is the drawn picture, without a server.
+        if UITestHooks.usesFixtures, UITestHooks.appStoreLook, let url = request.url, let picture = UITestHooks.fixturePicture {
+            didReceiveData(picture, URLResponse(url: url, mimeType: "image/png", expectedContentLength: picture.count,
+                                                textEncodingName: nil))
+            completion(nil)
+            return FinishedFixtureLoad()
+        }
+        #endif
         var outgoing = request
         if let baseURL {
             outgoing = MediaAuth.authorize(request, baseURL: baseURL, token: tokens.token())
@@ -31,3 +40,10 @@ final class AuthorizingDataLoader: DataLoading, @unchecked Sendable {
         return inner.loadData(with: outgoing, didReceiveData: didReceiveData, completion: completion)
     }
 }
+
+#if DEBUG
+/// A fixture load, already finished: nothing to cancel.
+private final class FinishedFixtureLoad: Cancellable {
+    func cancel() {}
+}
+#endif

@@ -5,6 +5,7 @@ import AppKit
 import BijeKit
 import GRDB
 import Foundation
+import ImageIO
 import Observation
 import SwiftUI
 
@@ -58,7 +59,15 @@ import SwiftUI
 ///     « settings » opens the settings sheet.
 ///   -BijeUITestOpenBijou <id>: that Bijou opens at launch, as after a notification tap.
 ///   -BijeUITestSnapshot <path> (Mac): 5 seconds after launch, the window is drawn into that PNG file (a picture
-///     without screen recording rights nor a driven mouse).
+///     without screen recording rights nor a driven mouse), on white and without an alpha channel.
+///   -BijeUITestSnapshotDelay <seconds> (Mac): that delay instead of 5 seconds.
+///   -BijeUITestSnapshotScale <scale> (Mac): pixels per point of the snapshot (2 for a Retina picture), the window's own
+///     scale otherwise.
+///   -BijeUITestWindowSize <width>x<height> (Mac): once shown, the window takes that size in points (frame, title bar
+///     included), e.g. 1440x900 for the App Store's 16:10.
+///   -BijeUITestAppStore (with fixtures): the look of the App Store screenshots: never offline (failed requests do not
+///     reach the banner, the socket stays silent), every photo shows a drawn picture (`fixturePicture`), the Mac in
+///     light mode.
 ///   -BijeUITestCommands (with fixtures): the « / » menu offers `commandsFixture` (the server's list of #267).
 ///   -BijeUITestOpenConversation <id>: that conversation opens once the session has started.
 ///   -BijeUITestDraft <text> (with fixtures): the composer of the first conversation opened starts with that text.
@@ -93,6 +102,7 @@ enum UITestHooks {
             return GifPage(items: [], hasNext: false)
         }
     }
+    static var appStoreLook: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestAppStore") }
     static var statsFixtures: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestStats") }
     static var publicGroupsFixtures: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestPublicGroups") }
     /// In the server's order: the new groups first, then by name.
@@ -406,17 +416,103 @@ enum UITestHooks {
         }
         if let id = defaults.string(forKey: "BijeUITestOpenBijou") { navigator.pendingBijouId = id }
         #if os(macOS)
-        if let path = defaults.string(forKey: "BijeUITestSnapshot") {
+        if usesFixtures && appStoreLook { NSApp.appearance = NSAppearance(named: .aqua) }
+        if let size = defaults.string(forKey: "BijeUITestWindowSize").flatMap(UITestHooks.windowSize) {
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(5))
-                guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
-                      let view = window.contentView?.superview ?? window.contentView,
-                      let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-                view.cacheDisplay(in: view.bounds, to: bitmap)
-                try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                for _ in 0..<50 where mainWindow == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                guard let window = mainWindow else { return }
+                let origin = window.screen?.visibleFrame.origin ?? window.frame.origin
+                window.setFrame(NSRect(origin: origin, size: size), display: true)
+            }
+        }
+        if let path = defaults.string(forKey: "BijeUITestSnapshot") {
+            let delay = defaults.object(forKey: "BijeUITestSnapshotDelay") == nil
+                ? 5 : defaults.double(forKey: "BijeUITestSnapshotDelay")
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                guard let window = mainWindow, let view = window.contentView?.superview ?? window.contentView else { return }
+                let scale = defaults.object(forKey: "BijeUITestSnapshotScale") == nil
+                    ? window.backingScaleFactor : CGFloat(defaults.double(forKey: "BijeUITestSnapshotScale"))
+                try? snapshotPNG(of: view, scale: scale)?.write(to: URL(fileURLWithPath: path), options: .atomic)
             }
         }
         #endif
+    }
+
+    #if os(macOS)
+    @MainActor private static var mainWindow: NSWindow? {
+        NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
+    }
+
+    /// « 1440x900 » → 1440 × 900 points.
+    private static func windowSize(_ text: String) -> NSSize? {
+        let parts = text.lowercased().split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2, parts[0] > 0, parts[1] > 0 else { return nil }
+        return NSSize(width: parts[0], height: parts[1])
+    }
+
+    /// The view drawn at `scale` pixels per point, on white and without an alpha channel (the App Store refuses one;
+    /// the window's rounded corners are transparent).
+    @MainActor private static func snapshotPNG(of view: NSView, scale: CGFloat) -> Data? {
+        let bounds = view.bounds
+        let width = Int((bounds.width * scale).rounded()), height = Int((bounds.height * scale).rounded())
+        guard width > 0, height > 0,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        rep.size = bounds.size
+        view.cacheDisplay(in: bounds, to: rep)
+        guard let drawn = rep.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(rect)
+        context.draw(drawn, in: rect)
+        return context.makeImage().flatMap(UITestHooks.pngData)
+    }
+    #endif
+
+    /// See `-BijeUITestAppStore`: the picture every photo shows, a sunset over the sea (4:3, drawn, no file).
+    static let fixturePicture: Data? = {
+        let width = 1200, height = 900
+        let w = CGFloat(width), h = CGFloat(height)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        func gradient(_ top: CGColor, _ bottom: CGColor, from: CGFloat, to: CGFloat) {
+            guard let shading = CGGradient(colorsSpace: space, colors: [top, bottom] as CFArray,
+                                           locations: [0, 1]) else { return }
+            context.drawLinearGradient(shading, start: CGPoint(x: 0, y: from), end: CGPoint(x: 0, y: to),
+                                       options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        }
+        // Core Graphics counts from the bottom. The sky, then the sun half set behind the sea, then the beach.
+        gradient(CGColor(srgbRed: 0.42, green: 0.45, blue: 0.78, alpha: 1),
+                 CGColor(srgbRed: 1.0, green: 0.72, blue: 0.48, alpha: 1), from: h, to: h * 0.42)
+        context.setFillColor(CGColor(srgbRed: 1.0, green: 0.93, blue: 0.70, alpha: 1))
+        context.fillEllipse(in: CGRect(x: w * 0.58 - 110, y: h * 0.42 - 110, width: 220, height: 220))
+        context.saveGState()
+        context.clip(to: CGRect(x: 0, y: h * 0.18, width: w, height: h * 0.24))
+        gradient(CGColor(srgbRed: 0.26, green: 0.46, blue: 0.66, alpha: 1),
+                 CGColor(srgbRed: 0.14, green: 0.32, blue: 0.50, alpha: 1), from: h * 0.42, to: h * 0.18)
+        context.restoreGState()
+        // The sun's reflection on the water.
+        context.setFillColor(CGColor(srgbRed: 1.0, green: 0.85, blue: 0.60, alpha: 0.55))
+        for (index, line) in [0.40, 0.37, 0.34, 0.31, 0.28].enumerated() {
+            let half = 100 - CGFloat(index) * 16
+            context.fill(CGRect(x: w * 0.58 - half, y: h * CGFloat(line), width: half * 2, height: 6))
+        }
+        context.setFillColor(CGColor(srgbRed: 0.93, green: 0.82, blue: 0.62, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: w, height: h * 0.18))
+        return context.makeImage().flatMap(UITestHooks.pngData)
+    }()
+
+    static func pngData(_ image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, "public.png" as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
     /// The delay counts from the moment a conversation is open, so the test does not depend on
@@ -457,6 +553,20 @@ enum UITestHooks {
             navigator.pendingConversationId = id
         }
     }
+}
+
+/// See `-BijeUITestAppStore`: a socket that never connects nor reports a failure.
+final class UITestSilentSocket: SocketClient, @unchecked Sendable {
+    let events: AsyncStream<SocketEvent>
+    private let continuation: AsyncStream<SocketEvent>.Continuation
+
+    init() {
+        (events, continuation) = AsyncStream.makeStream(of: SocketEvent.self)
+    }
+
+    func start() {}
+    func stop() {}
+    func sendTyping(conversationId: String) {}
 }
 
 /// A dot the fixtures show in place of the session's (`publicGroupsDot`).

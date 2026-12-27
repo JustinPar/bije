@@ -64,6 +64,14 @@ final class AppServices {
         dependencies.backgroundActivity = UIKitBackgroundActivity()
         #endif
         #if DEBUG
+        if UITestHooks.usesFixtures && UITestHooks.appStoreLook {
+            // Never offline (`-BijeUITestAppStore`): failed requests do not reach the banner, the socket stays silent.
+            let makeAPI = dependencies.makeAPI
+            dependencies.makeAPI = { url, tokens, hooks in
+                makeAPI(url, tokens, APIHooks(onUnauthorized: hooks.onUnauthorized))
+            }
+            dependencies.makeSocket = { _, _ in UITestSilentSocket() }
+        }
         if UITestHooks.usesFixtures && UITestHooks.bijouxFixtures {
             let now = UITestHooks.bijouxNow
             dependencies.now = { now }
