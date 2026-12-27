@@ -60,6 +60,9 @@ pub struct Config {
     pub apns: Option<ApnsConfig>,
     /// The Firebase service account key (JSON) for Android push (#74); None: no push to Android.
     pub fcm_service_account: Option<PathBuf>,
+    /// The push relay (#13, `PUSH_RELAY_URL`): devices that sent a `push_key` get their notifications through it,
+    /// sealed. Unset: `DEFAULT_PUSH_RELAY_URL`; `off`: none.
+    pub push_relay_url: Option<String>,
     pub auth_rate_burst: u32,
     pub auth_rate_refill_secs: u64,
     pub event_retention_days: i64,
@@ -132,6 +135,19 @@ pub fn setup_code_from(raw: Option<&str>) -> Result<Option<Secret>, usize> {
 /// of `auth::generate_invite_code`: another setup code works only from a browser.
 pub fn is_app_invite_code(code: &str) -> bool {
     code.len() == 16 && code.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The push relay every server uses unless `PUSH_RELAY_URL` says otherwise. À renseigner quand le domaine du relais
+/// sera choisi (spec du relais, « À décider ») : until then, a server without `PUSH_RELAY_URL` has no relay.
+pub const DEFAULT_PUSH_RELAY_URL: Option<&str> = None;
+
+/// `PUSH_RELAY_URL`: unset or blank gives the default relay, `off` none, anything else that address (no final `/`).
+pub fn push_relay_url_from(raw: Option<&str>) -> Option<String> {
+    match raw.map(str::trim).filter(|v| !v.is_empty()) {
+        None => DEFAULT_PUSH_RELAY_URL.map(str::to_string),
+        Some(v) if v.eq_ignore_ascii_case("off") => None,
+        Some(v) => Some(v.trim_end_matches('/').to_string()),
+    }
 }
 
 pub const DEFAULT_WEB_PUSH_KEY_PATH: &str = "secrets/web-push-vapid.pem";
@@ -246,6 +262,7 @@ impl Config {
             voice_audio_retention_days: env_parse("VOICE_AUDIO_RETENTION_DAYS", 0u32)?,
             apns,
             fcm_service_account: env_nonempty("FCM_SERVICE_ACCOUNT_PATH").map(PathBuf::from),
+            push_relay_url: push_relay_url_from(std::env::var("PUSH_RELAY_URL").ok().as_deref()),
             auth_rate_burst: env_parse("AUTH_RATE_BURST", 10u32)?,
             auth_rate_refill_secs: env_parse("AUTH_RATE_REFILL_SECS", 6u64)?,
             event_retention_days: env_parse("EVENT_RETENTION_DAYS", 90i64)?,
@@ -329,6 +346,7 @@ impl Config {
             voice_audio_retention_days: 0,
             apns: None,
             fcm_service_account: None,
+            push_relay_url: None,
             auth_rate_burst: 10_000,
             auth_rate_refill_secs: 1,
             event_retention_days: 90,
@@ -389,6 +407,15 @@ fn web_dir_from_env() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn push_relay_url_default_off_or_given() {
+        assert_eq!(push_relay_url_from(None), DEFAULT_PUSH_RELAY_URL.map(str::to_string));
+        assert_eq!(push_relay_url_from(Some("  ")), DEFAULT_PUSH_RELAY_URL.map(str::to_string));
+        assert_eq!(push_relay_url_from(Some("off")), None);
+        assert_eq!(push_relay_url_from(Some("OFF")), None);
+        assert_eq!(push_relay_url_from(Some("https://relay.example.org/")), Some("https://relay.example.org".into()));
+    }
 
     #[test]
     fn removed_variables_still_set_are_reported() {

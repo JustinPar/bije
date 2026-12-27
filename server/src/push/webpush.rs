@@ -96,7 +96,7 @@ impl VapidKey {
     /// Reads the PKCS#8 PEM at `path`; creates it (mode 600) when there is none yet.
     pub fn load_or_generate(path: &Path) -> anyhow::Result<Self> {
         match std::fs::read_to_string(path) {
-            Ok(pem) => Self::from_pkcs8(&super::fcm::pem_to_der(&pem)?),
+            Ok(pem) => Self::from_pkcs8(&bije_push::fcm::pem_to_der(&pem)?),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let der = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
                     .map_err(|e| anyhow::anyhow!("web push key: {e}"))?;

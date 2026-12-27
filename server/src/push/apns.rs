@@ -1,25 +1,25 @@
-use std::fs::File;
+//! Direct sending to Apple (devices without a `push_key`): the payload in clear. The transport is `bije_push`'s,
+//! shared with the relay.
 
-use a2::{
-    request::payload::PayloadLike, Client, ClientConfig, Endpoint, ErrorReason, NotificationOptions, Priority, PushType,
-};
 use async_trait::async_trait;
+use bije_push::{
+    apns::{ApnsClient, ApnsEnvironment, ApnsMessage, ApnsPushType},
+    ApnsTransport,
+};
 use serde::Serialize;
 
 use super::{PushError, PushNotification, PushSender};
 use crate::config::ApnsConfig;
 
 pub struct ApnsSender {
-    client: Client,
-    topic: String,
+    client: ApnsClient,
 }
 
 impl ApnsSender {
     pub fn new(cfg: &ApnsConfig) -> anyhow::Result<Self> {
-        let mut key = File::open(&cfg.key_path)?;
-        let endpoint = if cfg.sandbox { Endpoint::Sandbox } else { Endpoint::Production };
-        let client = Client::token(&mut key, cfg.key_id.clone(), cfg.team_id.clone(), ClientConfig::new(endpoint))?;
-        Ok(Self { client, topic: cfg.bundle_id.clone() })
+        let key = std::fs::read(&cfg.key_path)?;
+        let environment = if cfg.sandbox { ApnsEnvironment::Sandbox } else { ApnsEnvironment::Production };
+        Ok(Self { client: ApnsClient::new(&key, &cfg.key_id, &cfg.team_id, &cfg.bundle_id, environment)? })
     }
 }
 
@@ -58,57 +58,41 @@ struct Payload<'a> {
     bijou_id: Option<String>,
     /// The server's address: the app's account for this notification.
     server: &'a str,
-    #[serde(skip_serializing)]
-    options: NotificationOptions<'a>,
-    #[serde(skip_serializing)]
-    device_token: &'a str,
 }
 
-impl<'a> PayloadLike for Payload<'a> {
-    fn get_device_token(&self) -> &'a str {
-        self.device_token
-    }
-    fn get_options(&self) -> &NotificationOptions<'_> {
-        &self.options
-    }
+/// The payload sent to Apple for `n`.
+fn payload(n: &PushNotification) -> serde_json::Value {
+    let payload = Payload {
+        aps: Aps {
+            alert: n.alert.as_ref().map(|a| ApsAlert { title: &a.title, body: &a.body }),
+            badge: n.badge,
+            sound: if n.silent { None } else { Some("default") },
+            thread_id: n.thread_id.as_deref(),
+            // Every push wakes the app in the background: it syncs, so a notification touched offline
+            // opens on its message (#274).
+            content_available: Some(1),
+        },
+        conversation_id: n.conversation_id.map(|c| c.to_string()),
+        seq: n.seq,
+        message_id: n.message_id.map(|m| m.to_string()),
+        bijou_id: n.bijou_id.map(|b| b.to_string()),
+        server: &n.server,
+    };
+    serde_json::to_value(&payload).unwrap_or_default()
 }
 
 #[async_trait]
 impl PushSender for ApnsSender {
     async fn send(&self, n: PushNotification) -> Result<(), PushError> {
         debug_assert_eq!(n.provider, super::PushProvider::Apns);
-        let options = NotificationOptions {
-            apns_topic: Some(&self.topic),
-            apns_push_type: Some(if n.silent { PushType::Background } else { PushType::Alert }),
-            apns_priority: Some(if n.silent { Priority::Normal } else { Priority::High }),
-            ..Default::default()
+        let message = ApnsMessage {
+            payload: payload(&n),
+            device_token: n.device_token,
+            push_type: if n.silent { ApnsPushType::Background } else { ApnsPushType::Alert },
+            high_priority: !n.silent,
+            collapse_id: None,
         };
-        let payload = Payload {
-            aps: Aps {
-                alert: n.alert.as_ref().map(|a| ApsAlert { title: &a.title, body: &a.body }),
-                badge: n.badge,
-                sound: if n.silent { None } else { Some("default") },
-                thread_id: n.thread_id.as_deref(),
-                // Every push wakes the app in the background: it syncs, so a notification touched offline
-                // opens on its message (#274).
-                content_available: Some(1),
-            },
-            conversation_id: n.conversation_id.map(|c| c.to_string()),
-            seq: n.seq,
-            message_id: n.message_id.map(|m| m.to_string()),
-            bijou_id: n.bijou_id.map(|b| b.to_string()),
-            server: &n.server,
-            options,
-            device_token: &n.device_token,
-        };
-        match self.client.send(payload).await {
-            Ok(_) => Ok(()),
-            Err(a2::Error::ResponseError(resp)) => match resp.error.as_ref().map(|e| &e.reason) {
-                Some(reason @ (ErrorReason::Unregistered | ErrorReason::BadDeviceToken)) => Err(PushError::InvalidToken(format!("{reason:?}"))),
-                _ => Err(PushError::Other(format!("apns {}: {:?}", resp.code, resp.error))),
-            },
-            Err(e) => Err(PushError::Other(e.to_string())),
-        }
+        self.client.send(message).await.map_err(PushError::from)
     }
 }
 
@@ -125,8 +109,6 @@ mod tests {
             message_id: Some("m1".into()),
             bijou_id: None,
             server: "https://bije.example.org",
-            options: NotificationOptions::default(),
-            device_token: "t",
         };
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["aps"]["thread-id"], "c1");
@@ -149,8 +131,6 @@ mod tests {
             message_id: None,
             bijou_id: None,
             server: "https://bije.example.org",
-            options: NotificationOptions::default(),
-            device_token: "t",
         };
         let v = serde_json::to_value(&p).unwrap();
         assert!(v["aps"].get("badge").is_none(), "{v}");
@@ -166,8 +146,6 @@ mod tests {
             message_id: None,
             bijou_id: None,
             server: "https://bije.example.org",
-            options: NotificationOptions::default(),
-            device_token: "t",
         };
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["aps"]["content-available"], 1);
@@ -185,8 +163,6 @@ mod tests {
             message_id: None,
             bijou_id: Some("b1".into()),
             server: "https://bije.example.org",
-            options: NotificationOptions::default(),
-            device_token: "t",
         };
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["bijou_id"], "b1");

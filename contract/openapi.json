@@ -196,7 +196,7 @@
           "Devices"
         ],
         "summary": "Get notifications",
-        "description": "Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. `computes_badge: true` (an app that counts its icon badge over all its accounts): APNs notifications then carry no `badge`; every notification carries `server`, the server's address. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser).",
+        "description": "Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. `computes_badge: true` (an app that counts its icon badge over all its accounts): APNs notifications then carry no `badge`; every notification carries `server`, the server's address. `push_key` and `key_id` (with `apns_token` or `fcm_token`): the notifications go through the push relay, sealed for this key; `apns_sandbox: true` for a development build's APNs token. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser).",
         "operationId": "setPushToken",
         "requestBody": {
           "content": {
@@ -213,7 +213,7 @@
             "description": "Done."
           },
           "400": {
-            "description": "`bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service.",
+            "description": "`bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service, a `push_key` without `key_id` (or the reverse), not 32 bytes of base64, or with `web_push`, an invalid `key_id`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -239,7 +239,7 @@
           "Devices"
         ],
         "summary": "Stop notifications",
-        "description": "Removes the calling device's APNs, FCM and Web Push tokens.",
+        "description": "Removes the calling device's APNs, FCM and Web Push tokens, and its `push_key`.",
         "operationId": "deletePushToken",
         "responses": {
           "204": {
@@ -5646,6 +5646,52 @@
         ]
       }
     },
+    "/.well-known/bije-relay/{nonce}": {
+      "get": {
+        "tags": [
+          "Push relay"
+        ],
+        "summary": "Push relay challenge",
+        "description": "Called by the push relay while this server registers with it: answers the nonce in the address, as plain text, if the server sent it to its relay less than two minutes ago.",
+        "operationId": "pushRelayChallenge",
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "path",
+            "description": "The nonce of the server's `POST /v1/servers` to its relay.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The nonce.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no registration under way with this nonce, or no relay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/confidentialite.html": {
       "get": {
         "tags": [
@@ -8905,7 +8951,8 @@
           "transcription",
           "version",
           "started_at",
-          "media_bytes"
+          "media_bytes",
+          "push"
         ],
         "properties": {
           "status": {
@@ -8940,6 +8987,10 @@
             "format": "int64",
             "description": "Bytes of stored media at the last daily measure; null right after a start.",
             "minimum": 0
+          },
+          "push": {
+            "type": "string",
+            "description": "Notifications to the iPhone, Mac and Android apps: `relay` (through the push relay, sealed; devices without a\n`push_key` still directly if the server has its own keys), `direct` (only the server's own APNs or FCM keys) or\n`off`."
           }
         }
       },
@@ -10258,6 +10309,27 @@
               "null"
             ],
             "description": "`true`: the app computes its icon badge itself (the sum over all its accounts, multi-server), so its APNs\nnotifications carry no `badge`. Absent or `false`: the server sets the badge, as for older apps. Stored with\nthe token, at each call."
+          },
+          "push_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device's X25519 public key for the push relay (#13): 32 bytes, base64. Sent with `key_id`, alongside\n`apns_token` or `fcm_token`: the notifications then go through the relay, sealed for this key\n(libsodium `crypto_box_seal`). Absent: sent in clear, directly, if the server has its own APNs and FCM keys.\nStored with the token, at each call."
+          },
+          "key_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key's short name, chosen by the app (1 to 32 characters among `A-Z a-z 0-9 - _`): every relayed\nnotification carries it, in clear, for the app to find the account's key."
+          },
+          "apns_sandbox": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: `apns_token` is from Apple's sandbox (a development build of the app). Absent or `false`: production\n(TestFlight, App Store)."
           }
         }
       },
@@ -12081,6 +12153,10 @@
     {
       "name": "App links",
       "description": "Files read by Apple and Android to open links in the apps."
+    },
+    {
+      "name": "Push relay",
+      "description": "What the push relay calls on this server (#13)."
     },
     {
       "name": "AI agents",

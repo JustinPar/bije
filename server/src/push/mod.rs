@@ -2,6 +2,8 @@ pub mod apns;
 pub mod fake;
 pub mod fanout;
 pub mod fcm;
+pub mod relay;
+pub mod seal;
 pub mod webpush;
 
 use std::sync::Arc;
@@ -69,6 +71,15 @@ pub enum PushError {
     Other(String),
 }
 
+impl From<bije_push::SendError> for PushError {
+    fn from(e: bije_push::SendError) -> Self {
+        match e {
+            bije_push::SendError::InvalidToken(reason) => PushError::InvalidToken(reason),
+            bije_push::SendError::Other(reason) => PushError::Other(reason),
+        }
+    }
+}
+
 #[async_trait]
 pub trait PushSender: Send + Sync {
     async fn send(&self, n: PushNotification) -> Result<(), PushError>;
@@ -100,5 +111,51 @@ impl PushSender for ProviderRouter {
             PushProvider::Fcm => self.fcm.send(n).await,
             PushProvider::WebPush => self.web.send(n).await,
         }
+    }
+}
+
+/// Direct sends to Apple and Google (devices without a `push_key`) since the start. Once none happened for two
+/// weeks, the server's own APNs and FCM keys can go (push relay spec, « Migration »).
+static DIRECT_SENDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Sends counted since the last log line, and when it was written.
+static DIRECT_LOG: std::sync::Mutex<Option<(std::time::Instant, u64)>> = std::sync::Mutex::new(None);
+/// At most one log line about direct sends this often.
+const DIRECT_LOG_EVERY: std::time::Duration = std::time::Duration::from_secs(3600);
+
+pub fn direct_sends() -> u64 {
+    DIRECT_SENDS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The server's own APNs or FCM sender, counted: the logs say when direct sends still happen.
+pub struct CountedDirect(pub Arc<dyn PushSender>);
+
+#[async_trait]
+impl PushSender for CountedDirect {
+    async fn send(&self, n: PushNotification) -> Result<(), PushError> {
+        let total = DIRECT_SENDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        let line = {
+            let mut log = DIRECT_LOG.lock().unwrap();
+            match log.as_mut() {
+                Some((at, count)) if at.elapsed() < DIRECT_LOG_EVERY => {
+                    *count += 1;
+                    None
+                }
+                Some((at, count)) => {
+                    let since_last = *count + 1;
+                    *at = std::time::Instant::now();
+                    *count = 0;
+                    Some(since_last)
+                }
+                None => {
+                    *log = Some((std::time::Instant::now(), 0));
+                    Some(1)
+                }
+            }
+        };
+        if let Some(since_last) = line {
+            tracing::info!(direct_sends_total = total, direct_sends_since_last_line = since_last, provider = ?n.provider,
+                "direct push sends (devices without push_key): the server still needs its APNs and FCM keys");
+        }
+        self.0.send(n).await
     }
 }

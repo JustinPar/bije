@@ -11,7 +11,11 @@ pub struct AppState {
     pub presence: Arc<dyn PresenceStore>,
     pub media: Arc<dyn crate::media::MediaStore>,
     pub ai: Arc<dyn crate::ai::AiProvider>,
+    /// Direct sending (devices without a `push_key`, and Web Push).
     pub push: Arc<dyn crate::push::PushSender>,
+    /// The push relay (#13): devices with a `push_key` get their APNs and FCM notifications through it. None:
+    /// `PUSH_RELAY_URL=off` (or no default relay yet).
+    pub relay: Option<Arc<crate::push::relay::RelayClient>>,
     pub transcriber: Arc<dyn crate::transcription::Transcriber>,
     pub link_previews: Arc<crate::link_preview::Previewer>,
     /// Client metadata documents of the AI agents (OAuth, `/mcp`).

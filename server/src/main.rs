@@ -19,6 +19,7 @@ fn build_state(config: &Config, pool: sqlx::PgPool) -> anyhow::Result<AppState> 
     let web_push_key = bijsender::push::webpush::key_from_config(config);
     Ok(AppState {
         web_push_key: web_push_key.as_ref().map(|k| k.public_key()),
+        relay: bijsender::push::relay::RelayClient::from_config(config, pool.clone()),
         db: pool,
         config: Arc::new(config.clone()),
         presence: Arc::new(bijsender::presence::InMemoryPresence::default()),
@@ -29,16 +30,17 @@ fn build_state(config: &Config, pool: sqlx::PgPool) -> anyhow::Result<AppState> 
         oauth: Arc::new(bijsender::oauth::OAuthState::new(config)),
         gifs: Arc::new(bijsender::gifs::Gifs::new(config)),
         asks: Arc::default(),
+        // Direct sends, counted in the logs: devices without a `push_key` (push relay spec, « Migration »).
         push: Arc::new(bijsender::push::ProviderRouter {
             apns: match &config.apns {
-                Some(cfg) => Arc::new(bijsender::push::apns::ApnsSender::new(cfg)?),
+                Some(cfg) => Arc::new(bijsender::push::CountedDirect(Arc::new(bijsender::push::apns::ApnsSender::new(cfg)?))),
                 None => {
                     tracing::warn!("APNS_KEY_PATH not set, no push to iPhone and Mac");
                     Arc::new(bijsender::push::NoopPushSender)
                 }
             },
             fcm: match &config.fcm_service_account {
-                Some(path) => Arc::new(bijsender::push::fcm::FcmSender::new(path)?),
+                Some(path) => Arc::new(bijsender::push::CountedDirect(Arc::new(bijsender::push::fcm::FcmSender::new(path)?))),
                 None => {
                     tracing::warn!("FCM_SERVICE_ACCOUNT_PATH not set, no push to Android");
                     Arc::new(bijsender::push::NoopPushSender)
@@ -170,8 +172,14 @@ async fn main() -> anyhow::Result<()> {
     bijsender::legal::warn_without_operator(&config);
     bijsender::jobs::spawn_all(&state, &jobs_stop);
     app::spawn_release_announcement(state.clone());
+    let relay = state.relay.clone();
+    let push_mode = health::push_mode(&state);
     let router = app::build_router(state, &jobs_stop);
     let listener = TcpListener::bind(config.bind_addr).await?;
+    // Once the server listens: the relay calls it back during the registration.
+    if let Some(relay) = relay {
+        relay.spawn_registration();
+    }
     tracing::info!(
         addr = %config.bind_addr,
         version = health::BUILD_ID,
@@ -180,6 +188,8 @@ async fn main() -> anyhow::Result<()> {
         ai_proxy = config.ai_proxy.is_some(),
         ai_token = config.ai_token.is_some(),
         whisper = config.whisper_url.is_some(),
+        push = push_mode,
+        push_relay = config.push_relay_url.as_deref(),
         "listening"
     );
     shutdown::serve_with_shutdown(listener, router, stop, Duration::from_secs(config.shutdown_grace_secs)).await?;

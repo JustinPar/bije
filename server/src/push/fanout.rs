@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use super::{Alert, PushError, PushNotification, PushProvider};
+use super::{relay::RelayKey, Alert, PushError, PushNotification, PushProvider};
 use crate::{dto::MessageDto, error::AppResult, state::AppState, tasks::spawn_background};
 
 pub const BODY_MAX_CHARS: usize = 180;
@@ -72,6 +72,9 @@ struct Recipient {
     fcm_token: Option<String>,
     web_push: Option<String>,
     computes_badge: bool,
+    push_key: Option<String>,
+    push_key_id: Option<String>,
+    apns_sandbox: bool,
     muted: bool,
 }
 
@@ -106,10 +109,16 @@ pub async fn badge_for(state: &AppState, user_id: Uuid) -> AppResult<u32> {
 /// every 30 s; a suspended iOS app keeps its socket open without sending anything.
 pub const ONLINE_FRESHNESS: std::time::Duration = std::time::Duration::from_secs(40);
 
-async fn deliver(state: &AppState, device_id: Uuid, n: PushNotification) {
+/// Sends `n`: through the relay, sealed, to a device with a key (`key`) when the server has a relay; directly
+/// otherwise (a no-op without the server's own keys for that provider).
+async fn deliver(state: &AppState, device_id: Uuid, key: Option<&RelayKey>, n: PushNotification) {
     let token = n.device_token.clone();
     let column = n.provider.token_column();
-    match state.push.send(n).await {
+    let result = match (key, &state.relay, n.provider) {
+        (Some(key), Some(relay), PushProvider::Apns | PushProvider::Fcm) => relay.send(key, &n).await,
+        _ => state.push.send(n).await,
+    };
+    match result {
         Ok(()) => {}
         Err(PushError::InvalidToken(reason)) => {
             // APNs: usually APNS_SANDBOX does not match the build type, which wipes every token.
@@ -153,6 +162,7 @@ pub async fn new_message_except(state: &AppState, message: &MessageDto, skip: &[
     // must not be notified about a message from before they joined.
     let recipients = sqlx::query_as::<_, Recipient>(
         "SELECT d.id AS device_id, d.user_id, d.apns_token, d.fcm_token, d.web_push, d.computes_badge,
+                d.push_key, d.push_key_id, d.apns_sandbox,
                 (m.muted_until IS NOT NULL AND m.muted_until > now()) AS muted
          FROM members m
          JOIN users u ON u.id = m.user_id AND u.kind = 'human'
@@ -216,8 +226,9 @@ pub async fn new_message_except(state: &AppState, message: &MessageDto, skip: &[
             continue; // the WebSocket poke is enough
         }
         let badge = badge_for(state, r.user_id).await?;
+        let key = RelayKey::from_columns(r.push_key.as_deref(), r.push_key_id.as_deref(), r.apns_sandbox);
         for (provider, token) in targets(r.apns_token, r.fcm_token, r.web_push) {
-            deliver(state, r.device_id, PushNotification {
+            deliver(state, r.device_id, key.as_ref(), PushNotification {
                 provider,
                 device_token: token,
                 alert: Some(Alert { title: if is_mention { mention_title.clone() } else { title.clone() }, body: body.clone() }),
@@ -238,8 +249,9 @@ pub async fn new_message_except(state: &AppState, message: &MessageDto, skip: &[
 }
 
 async fn read_update(state: &AppState, user_id: Uuid, reading_device: Uuid) -> AppResult<()> {
-    let devices: Vec<(Uuid, Option<String>, Option<String>, bool)> = sqlx::query_as(
-        "SELECT id, apns_token, fcm_token, computes_badge FROM devices
+    #[allow(clippy::type_complexity)]
+    let devices: Vec<(Uuid, Option<String>, Option<String>, bool, Option<String>, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, apns_token, fcm_token, computes_badge, push_key, push_key_id, apns_sandbox FROM devices
          WHERE user_id = $1 AND id <> $2 AND (apns_token IS NOT NULL OR fcm_token IS NOT NULL)",
     )
     .bind(user_id)
@@ -252,10 +264,11 @@ async fn read_update(state: &AppState, user_id: Uuid, reading_device: Uuid) -> A
     let badge = badge_for(state, user_id).await?;
     let server = crate::server_info::server_url(&state.config);
     // Still sent to an app that computes its own badge: it wakes the app, which syncs and counts again.
-    for (device_id, apns, fcm, computes_badge) in devices {
+    for (device_id, apns, fcm, computes_badge, push_key, push_key_id, apns_sandbox) in devices {
         if state.presence.is_device_active(device_id, ONLINE_FRESHNESS) {
             continue;
         }
+        let key = RelayKey::from_columns(push_key.as_deref(), push_key_id.as_deref(), apns_sandbox);
         // No Web Push here: browsers show a notification for every push, so there are no silent ones.
         for (provider, token) in targets(apns, fcm, None) {
             let n = PushNotification {
@@ -272,7 +285,7 @@ async fn read_update(state: &AppState, user_id: Uuid, reading_device: Uuid) -> A
                 bijou_event: None,
                 silent: true,
             };
-            deliver(state, device_id, n).await;
+            deliver(state, device_id, key.as_ref(), n).await;
         }
     }
     Ok(())
@@ -298,6 +311,9 @@ struct NoticeDevice {
     fcm_token: Option<String>,
     web_push: Option<String>,
     computes_badge: bool,
+    push_key: Option<String>,
+    push_key_id: Option<String>,
+    apns_sandbox: bool,
 }
 
 /// Notifies these humans on every device with a token that is not live on the WebSocket. Not a
@@ -307,7 +323,8 @@ pub async fn notify_users(state: &AppState, user_ids: &[Uuid], notice: &Notice) 
         return Ok(());
     }
     let devices = sqlx::query_as::<_, NoticeDevice>(
-        "SELECT d.id, d.user_id, d.apns_token, d.fcm_token, d.web_push, d.computes_badge
+        "SELECT d.id, d.user_id, d.apns_token, d.fcm_token, d.web_push, d.computes_badge,
+                d.push_key, d.push_key_id, d.apns_sandbox
          FROM devices d JOIN users u ON u.id = d.user_id AND u.kind = 'human'
          WHERE d.user_id = ANY($1)
            AND (d.apns_token IS NOT NULL OR d.fcm_token IS NOT NULL OR d.web_push IS NOT NULL)",
@@ -329,8 +346,9 @@ pub async fn notify_users(state: &AppState, user_ids: &[Uuid], notice: &Notice) 
                 continue;
             }
         };
+        let key = RelayKey::from_columns(d.push_key.as_deref(), d.push_key_id.as_deref(), d.apns_sandbox);
         for (provider, token) in targets(d.apns_token, d.fcm_token, d.web_push) {
-            deliver(state, d.id, PushNotification {
+            deliver(state, d.id, key.as_ref(), PushNotification {
                 provider,
                 device_token: token,
                 alert: Some(Alert { title: notice.title.clone(), body: notice.body.clone() }),

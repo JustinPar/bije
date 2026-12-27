@@ -132,12 +132,12 @@ export interface paths {
         put?: never;
         /**
          * Get notifications
-         * @description Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. `computes_badge: true` (an app that counts its icon badge over all its accounts): APNs notifications then carry no `badge`; every notification carries `server`, the server's address. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser).
+         * @description Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. `computes_badge: true` (an app that counts its icon badge over all its accounts): APNs notifications then carry no `badge`; every notification carries `server`, the server's address. `push_key` and `key_id` (with `apns_token` or `fcm_token`): the notifications go through the push relay, sealed for this key; `apns_sandbox: true` for a development build's APNs token. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser).
          */
         post: operations["setPushToken"];
         /**
          * Stop notifications
-         * @description Removes the calling device's APNs, FCM and Web Push tokens.
+         * @description Removes the calling device's APNs, FCM and Web Push tokens, and its `push_key`.
          */
         delete: operations["deletePushToken"];
         options?: never;
@@ -1615,6 +1615,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/.well-known/bije-relay/{nonce}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Push relay challenge
+         * @description Called by the push relay while this server registers with it: answers the nonce in the address, as plain text, if the server sent it to its relay less than two minutes ago.
+         */
+        get: operations["pushRelayChallenge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/confidentialite.html": {
         parameters: {
             query?: never;
@@ -2673,6 +2693,12 @@ export interface components {
              * @description Bytes of stored media at the last daily measure; null right after a start.
              */
             media_bytes: number | null;
+            /**
+             * @description Notifications to the iPhone, Mac and Android apps: `relay` (through the push relay, sealed; devices without a
+             *     `push_key` still directly if the server has its own keys), `direct` (only the server's own APNs or FCM keys) or
+             *     `off`.
+             */
+            push: string;
         };
         /** @description The picture of an `image` message (#13), built by the SQL function `message_image`. */
         ImageDto: {
@@ -3084,6 +3110,23 @@ export interface components {
              *     the token, at each call.
              */
             computes_badge?: boolean | null;
+            /**
+             * @description The device's X25519 public key for the push relay (#13): 32 bytes, base64. Sent with `key_id`, alongside
+             *     `apns_token` or `fcm_token`: the notifications then go through the relay, sealed for this key
+             *     (libsodium `crypto_box_seal`). Absent: sent in clear, directly, if the server has its own APNs and FCM keys.
+             *     Stored with the token, at each call.
+             */
+            push_key?: string | null;
+            /**
+             * @description The key's short name, chosen by the app (1 to 32 characters among `A-Z a-z 0-9 - _`): every relayed
+             *     notification carries it, in clear, for the app to find the account's key.
+             */
+            key_id?: string | null;
+            /**
+             * @description `true`: `apns_token` is from Apple's sandbox (a development build of the app). Absent or `false`: production
+             *     (TestFlight, App Store).
+             */
+            apns_sandbox?: boolean | null;
         };
         QuickReactionsReq: {
             /** @description `null` or absent: drop this list, the next level applies again. */
@@ -3766,7 +3809,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service. */
+            /** @description `bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service, a `push_key` without `key_id` (or the reverse), not 32 bytes of base64, or with `web_push`, an invalid `key_id`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7830,6 +7873,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    pushRelayChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The nonce of the server's `POST /v1/servers` to its relay. */
+                nonce: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The nonce. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description `not_found`: no registration under way with this nonce, or no relay. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

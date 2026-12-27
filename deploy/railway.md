@@ -115,8 +115,12 @@ Toutes les variables sont décrites dans `server/README.md`. Celles qu'une commu
 | `DISK_ALERT_GB` | Prévenir avant que le volume soit plein (défaut 12 Go : le baisser sous la taille du volume). |
 | `VOICE_AUDIO_RETENTION_DAYS` | Effacer les fichiers audio des vocaux après N jours (transcriptions gardées). |
 
-Les notifications push de l'iPhone (APNs) et d'Android (FCM) demandent les clés du compte développeur qui publie
-l'app : un autre serveur ne peut pas les envoyer pour l'instant. Les notifications du site web (Web Push) marchent.
+Les notifications de l'iPhone, du Mac et d'Android passent par le relais des notifications de Bije (#13) : rien à
+configurer, le serveur s'enregistre seul au démarrage (son adresse publique doit être joignable, ce que donne le
+domaine Railway) et le relais ne voit pas le contenu, chiffré pour chaque appareil. `GET /health` dit `push: "relay"`.
+Tant que l'adresse du relais n'est pas fixée dans le serveur, la donner avec `PUSH_RELAY_URL` ; `PUSH_RELAY_URL=off`
+coupe les notifications mobiles. Les notifications du site web (Web Push) ne passent pas par le relais et marchent
+toujours. Héberger le relais lui-même : `relay/README.md`.
 
 ## Une IA sur une machine de son tailnet
 

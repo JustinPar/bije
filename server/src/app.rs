@@ -129,6 +129,8 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(crate::bijoux::feed::serve))
         // Read by Apple (its CDN) to open a Bijou's link in the iPhone and Mac app.
         .routes(routes!(crate::app_links::apple_app_site_association))
+        // Called back by the push relay while this server registers with it (#13).
+        .routes(routes!(crate::push::relay::challenge))
         // The operator's pages (`legal.rs`): served before the web site, which no longer holds them.
         .routes(routes!(crate::legal::privacy))
         .routes(routes!(crate::legal::support))

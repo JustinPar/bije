@@ -354,6 +354,45 @@ pub struct PushTokenReq {
     /// the token, at each call.
     #[serde(default)]
     pub computes_badge: Option<bool>,
+    /// The device's X25519 public key for the push relay (#13): 32 bytes, base64. Sent with `key_id`, alongside
+    /// `apns_token` or `fcm_token`: the notifications then go through the relay, sealed for this key
+    /// (libsodium `crypto_box_seal`). Absent: sent in clear, directly, if the server has its own APNs and FCM keys.
+    /// Stored with the token, at each call.
+    #[serde(default)]
+    pub push_key: Option<String>,
+    /// The key's short name, chosen by the app (1 to 32 characters among `A-Z a-z 0-9 - _`): every relayed
+    /// notification carries it, in clear, for the app to find the account's key.
+    #[serde(default)]
+    pub key_id: Option<String>,
+    /// `true`: `apns_token` is from Apple's sandbox (a development build of the app). Absent or `false`: production
+    /// (TestFlight, App Store).
+    #[serde(default)]
+    pub apns_sandbox: Option<bool>,
+}
+
+/// `key_id` of `POST /devices/push-token`: at most this many characters.
+pub const PUSH_KEY_ID_MAX_CHARS: usize = 32;
+
+/// `push_key` and `key_id`, checked: both or neither, a 32-byte key, a short id.
+fn relay_key(req: &PushTokenReq) -> Result<Option<(String, String)>, AppError> {
+    match (req.push_key.as_deref().map(str::trim), req.key_id.as_deref().map(str::trim)) {
+        (None, None) => Ok(None),
+        (Some(key), Some(id)) => {
+            if req.web_push.is_some() {
+                return Err(AppError::bad_request("push_key goes with apns_token or fcm_token, not web_push"));
+            }
+            if crate::push::seal::decode_push_key(key).is_none() {
+                return Err(AppError::bad_request("push_key must be 32 bytes in base64"));
+            }
+            let valid_id = (1..=PUSH_KEY_ID_MAX_CHARS).contains(&id.len())
+                && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+            if !valid_id {
+                return Err(AppError::bad_request(format!("key_id must be 1 to {PUSH_KEY_ID_MAX_CHARS} characters among A-Z a-z 0-9 - _")));
+            }
+            Ok(Some((key.to_string(), id.to_string())))
+        }
+        _ => Err(AppError::bad_request("send push_key and key_id together")),
+    }
 }
 
 #[utoipa::path(
@@ -362,14 +401,15 @@ pub struct PushTokenReq {
     operation_id = "setPushToken",
     tag = "Devices",
     summary = r#"Get notifications"#,
-    description = r#"Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. `computes_badge: true` (an app that counts its icon badge over all its accounts): APNs notifications then carry no `badge`; every notification carries `server`, the server's address. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser)."#,
+    description = r#"Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. `computes_badge: true` (an app that counts its icon badge over all its accounts): APNs notifications then carry no `badge`; every notification carries `server`, the server's address. `push_key` and `key_id` (with `apns_token` or `fcm_token`): the notifications go through the push relay, sealed for this key; `apns_sandbox: true` for a development build's APNs token. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser)."#,
     responses(
         (status = 204, description = r#"Done."#),
-        (status = 400, description = r#"`bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service."#, body = crate::error::ErrorBody),
+        (status = 400, description = r#"`bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service, a `push_key` without `key_id` (or the reverse), not 32 bytes of base64, or with `web_push`, an invalid `key_id`."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
     ),
 )]
 pub async fn push_token(State(state): State<AppState>, auth: AuthUser, Json(req): Json<PushTokenReq>) -> AppResult<StatusCode> {
+    let relay_key = relay_key(&req)?;
     let web_push = match req.web_push {
         None => None,
         Some(value) => {
@@ -411,12 +451,17 @@ pub async fn push_token(State(state): State<AppState>, auth: AuthUser, Json(req)
     .bind(only_mine)
     .execute(&mut *tx)
     .await?;
-    sqlx::query(&format!("UPDATE devices SET {column} = $2, computes_badge = $3 WHERE id = $1"))
-        .bind(auth.device_id)
-        .bind(token)
-        .bind(req.computes_badge == Some(true))
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(&format!(
+        "UPDATE devices SET {column} = $2, computes_badge = $3, push_key = $4, push_key_id = $5, apns_sandbox = $6 WHERE id = $1"
+    ))
+    .bind(auth.device_id)
+    .bind(token)
+    .bind(req.computes_badge == Some(true))
+    .bind(relay_key.as_ref().map(|(key, _)| key))
+    .bind(relay_key.as_ref().map(|(_, id)| id))
+    .bind(req.apns_sandbox == Some(true))
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -429,14 +474,14 @@ pub async fn push_token(State(state): State<AppState>, auth: AuthUser, Json(req)
     operation_id = "deletePushToken",
     tag = "Devices",
     summary = r#"Stop notifications"#,
-    description = r#"Removes the calling device's APNs, FCM and Web Push tokens."#,
+    description = r#"Removes the calling device's APNs, FCM and Web Push tokens, and its `push_key`."#,
     responses(
         (status = 204, description = r#"Done."#),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
     ),
 )]
 pub async fn delete_push_token(State(state): State<AppState>, auth: AuthUser) -> AppResult<StatusCode> {
-    sqlx::query("UPDATE devices SET apns_token = NULL, fcm_token = NULL, web_push = NULL WHERE id = $1")
+    sqlx::query("UPDATE devices SET apns_token = NULL, fcm_token = NULL, web_push = NULL, push_key = NULL, push_key_id = NULL WHERE id = $1")
         .bind(auth.device_id)
         .execute(&state.db)
         .await?;

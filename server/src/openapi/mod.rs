@@ -59,6 +59,7 @@ const PAGE_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 
         (name = "Realtime", description = "The WebSocket: a change signal, presence, typing."),
         (name = "Pages", description = "The operator's pages for a browser: privacy policy, help, terms of use."),
         (name = "App links", description = "Files read by Apple and Android to open links in the apps."),
+        (name = "Push relay", description = "What the push relay calls on this server (#13)."),
         (name = "AI agents", description = "OAuth 2.1 and MCP, for the AI assistants users connect to their account."),
     ),
     components(schemas(events::Event, crate::presence::ServerMessage, crate::ws::ClientMessage)),

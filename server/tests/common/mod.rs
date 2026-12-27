@@ -144,7 +144,9 @@ impl TestApp {
         let oauth = Arc::new(bijsender::oauth::OAuthState::new(&config));
         let gifs = Arc::new(bijsender::gifs::Gifs::new(&config));
         let web_push_key = bijsender::push::webpush::key_from_config(&config).map(|k| k.public_key());
+        let relay = bijsender::push::relay::RelayClient::from_config(&config, pool.clone());
         let state = AppState {
+            relay,
             db: pool.clone(),
             config: Arc::new(config),
             presence: presence.clone(),
