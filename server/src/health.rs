@@ -38,6 +38,21 @@ pub struct Health {
     /// Bytes of stored media at the last daily measure; null right after a start.
     #[schema(required = true)]
     pub media_bytes: Option<u64>,
+    /// Notifications to the iPhone, Mac and Android apps: `relay` (through the push relay, sealed; devices without a
+    /// `push_key` still directly if the server has its own keys), `direct` (only the server's own APNs or FCM keys) or
+    /// `off`.
+    pub push: &'static str,
+}
+
+/// `Health::push`.
+pub fn push_mode(state: &AppState) -> &'static str {
+    if state.relay.is_some() {
+        "relay"
+    } else if state.config.apns.is_some() || state.config.fcm_service_account.is_some() {
+        "direct"
+    } else {
+        "off"
+    }
 }
 
 /// The process answers.
@@ -77,6 +92,7 @@ pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>)
         started_at: started_at(),
         // Size of `media/` at the last daily measure (#147), null right after a start.
         media_bytes: crate::media::retention::media_bytes(),
+        push: push_mode(&state),
     };
     (status, Json(body))
 }

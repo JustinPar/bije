@@ -36,6 +36,7 @@ pub mod push;
 pub mod quick_reactions;
 pub mod release_notes;
 pub mod search;
+pub mod server_info;
 pub mod settings;
 pub mod shared;
 pub mod shutdown;

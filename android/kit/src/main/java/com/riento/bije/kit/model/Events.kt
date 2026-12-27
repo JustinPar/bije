@@ -50,6 +50,9 @@ sealed class EventPayload(val typeName: String) {
     data class BijouSuggestionChanged(val conversationId: String) : EventPayload("bijou_suggestion.changed")
     /** A group became public or private (for everyone), or my visit from another device turned the dot off (for me). */
     data object PublicGroupsChanged : EventPayload("public_groups.changed")
+
+    /** The server's appearance changed (multi-server): read `/server/info` again. For everyone, no conversation. */
+    data object ServerUpdated : EventPayload("server.updated")
     data class Unknown(val type: String) : EventPayload(type)
 }
 
@@ -122,6 +125,7 @@ object EventDtoSerializer : KSerializer<EventDto> {
             "bijou.changed" -> EventPayload.BijouChanged(p(BijouPayload.serializer()).bijouId)
             "bijou_suggestion.changed" -> EventPayload.BijouSuggestionChanged(p(BijouSuggestionPayload.serializer()).conversationId)
             "public_groups.changed" -> EventPayload.PublicGroupsChanged
+            "server.updated" -> EventPayload.ServerUpdated
             else -> EventPayload.Unknown(type)
         }
         val conversationId = o["conversation_id"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content

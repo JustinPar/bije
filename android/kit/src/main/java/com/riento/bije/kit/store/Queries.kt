@@ -603,7 +603,7 @@ fun Store.readPositions(me: String): Map<String, ReadNotifications.Position> = d
 /** Emits after every sync or local read that moved a read position. */
 fun Store.observeReadPositions(me: String): Flow<Map<String, ReadNotifications.Position>> = db.observe { Queries.readPositions(it, me) }
 
-/** The conversations to offer in the system's share sheet, the most recent first. */
+/** This account's conversations to offer in the system's share sheet, the most recent first. */
 fun Store.shareSuggestions(me: String): List<ConversationListItem> =
     db.read { ShareSuggestions.offered(Queries.conversationList(it, me), Queries.blockedDirectConversations(it, me)) }
 

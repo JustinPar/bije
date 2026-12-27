@@ -65,6 +65,9 @@ class Store(val db: Db) {
         fun onDisk(context: Context, name: String = "bije.sqlite") = Store(Db(context, name))
     }
 
+    /** Closes the database file, before it is deleted (an account's logout, multi-server). */
+    fun close() = db.close()
+
     // Meta
 
     fun meta(key: MetaKey): String? = db.read { it.stringOrNull("SELECT value FROM meta WHERE key = ?", key.key) }
@@ -313,7 +316,7 @@ class Store(val db: Db) {
             }
             // The sync engine refetches GET /quick-reactions and GET /settings after the batch; the AI memory, the
             // public groups, and the Bijoux and the suggestions (the session reads them again) are not stored.
-            EventPayload.QuickReactionsChanged, EventPayload.SettingsChanged, EventPayload.PublicGroupsChanged,
+            EventPayload.QuickReactionsChanged, EventPayload.SettingsChanged, EventPayload.PublicGroupsChanged, EventPayload.ServerUpdated,
             is EventPayload.AiMemoryChanged, is EventPayload.BijouChanged, is EventPayload.BijouSuggestionChanged,
             is EventPayload.Unknown -> return
             // Private to me, without a conversation id: my answers to a poll I hold.

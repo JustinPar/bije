@@ -60,7 +60,9 @@ réglé, le serveur n'écrit pas de première invitation dans ses logs. `GET /au
 
 Chaque compte invite aussi depuis l'app (`POST /invites`, `GET /invites`, `DELETE /invites/{code}` : 1 à 20
 inscriptions, 1 à 30 jours, 20 invitations en cours au plus par personne). `users.invited_by` retient l'auteur de
-l'invitation utilisée ; un compte supprimé perd ses invitations en cours.
+l'invitation utilisée ; un compte supprimé perd ses invitations en cours. `GET /auth/invite/{code}` (public, limité
+comme l'inscription) dit à l'écran « Rejoindre » si un code est encore valable et qui l'a créé (`inviter_name`, `null`
+pour `server invite`, la première invitation et le code d'installation), sans rien consommer.
 
 ## Modération (signalements, blocages)
 
@@ -83,6 +85,29 @@ confirment dans ce groupe (« ✅ … ») ; si la confirmation ne peut pas y êt
 envoient les notifications push, mais ne réveillent pas les WebSocket du serveur en marche : les apps ouvertes voient
 le changement à leur prochaine synchronisation (la notification de la confirmation en déclenche une chez les
 modérateurs).
+
+## Administrateur et apparence du serveur
+
+Spec : `docs/superpowers/specs/2026-12-27-multi-server-design.md` (plusieurs serveurs dans une app). Chaque serveur a
+une pastille dans les apps : son logo, sinon l'initiale de son nom court sur sa couleur. Son administrateur
+(`users.server_admin`, `server_admin` de `GET /users/me`) les choisit dans l'app, section « Mon serveur »
+(`PATCH /server/info`, `PUT` et `DELETE /server/icon`) ; `GET /server/info` et `GET /server/icon` sont publics, et
+chaque changement émet `server.updated` pour tout le monde. Le premier compte humain d'un serveur en est
+l'administrateur ; la migration a donné le rôle au plus ancien compte humain d'une instance existante.
+
+    cargo run -- admin "Léa"        # l'état ; « admin "Léa" on » le donne, « off » le retire (plusieurs possibles)
+
+Le compte est cherché d'abord par id (un UUID valide), sinon par nom (sans tenir compte de la casse) ; plusieurs
+comptes trouvés : refus, donner l'id. `PATCH /server/info` avec `name`, `short_name` ou `color` à `null` revient à la
+valeur des variables ci-dessous.
+
+Variables facultatives, valeurs de départ tant que l'administrateur n'a rien choisi : `SERVER_NAME` (défaut :
+`OPERATOR_NAME`, sinon l'hôte de `PUBLIC_URL`), `SERVER_SHORT_NAME` (défaut : le premier mot du nom, 12 caractères au
+plus), `SERVER_COLOR` (une des 8 couleurs `#2450ff #0f9f6e #e8710a #7c3aed #db2777 #0891b2 #ca8a04 #475569` ; une
+autre est ignorée, avec un avertissement). Chaque notification (APNs, FCM, Web Push) porte `server` = `PUBLIC_URL`
+sans `/` final ; une app qui calcule son badge (`computes_badge: true` à `POST /devices/push-token`) ne reçoit plus
+`badge` par APNs. Les alertes APNs envoyées en direct portent `mutable-content: 1`, pour l'extension de notification
+de l'app (sans effet sur une ancienne app).
 
 ## Pages de l'exploitant (confidentialité, assistance, conditions)
 
@@ -128,8 +153,8 @@ la même release (voir `deploy/README.md`).
 
 ## Santé et version
 
-- `GET /health` : base, IA, `version` (identifiant de build, `dev` en local) et `started_at`
-  (démarrage du processus). 503 si la base ne répond pas ; l'IA en panne donne `degraded`, pas une erreur.
+- `GET /health` : base, IA, `version` (identifiant de build, `dev` en local), `started_at`
+  (démarrage du processus) et `push` (`relay`, `direct` ou `off`, section Push). 503 si la base ne répond pas ; l'IA en panne donne `degraded`, pas une erreur.
   Il interroge Ollama (2 s de délai) : un health check doit attendre au moins 3 s.
 - `GET /health/live` : répond dès que le processus sert, sans toucher la base ni l'IA
   (pour la surveillance de l'hébergeur).
@@ -147,6 +172,8 @@ le code 0. Les WebSockets sont coupés ; les clients se reconnectent.
 
     cargo test
     cargo clippy --all-targets -- -D warnings
+
+Le relais et `push-core/` ont leurs tests à part : `cd ../relay && cargo test && cargo test -p bije-push`.
 
 Chaque test d'intégration crée une base `bijsender_test_*` sur `TEST_DATABASE_URL`
 (par défaut `postgres://localhost/postgres`). Nettoyage : `./scripts/drop-test-dbs.sh`.
@@ -323,8 +350,37 @@ d'application d'un GIF (sauf la boucle `NETSCAPE2.0` / `ANIMEXTS1.0`).
 
 ## Push
 
-Sans `APNS_KEY_PATH`, les notifications sont désactivées. Variables : `APNS_KEY_PATH`, `APNS_KEY_ID`,
-`APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_SANDBOX`.
+### Par le relais (#13)
+
+Les clés d'Apple et de Google ne sont que chez l'éditeur de l'app : un serveur passe par le **relais des
+notifications** (`relay/`, spec `docs/superpowers/specs/2026-12-27-push-relay-design.md`, contrat section 7d). Une app
+récente envoie avec son jeton une clé publique X25519 (`push_key`, `key_id`, `POST /devices/push-token`) : le serveur
+scelle le contenu de chaque notification pour cette clé (libsodium `crypto_box_seal`, vecteurs partagés
+`contract/cases/push_seal.json`) et le relais l'envoie à Apple ou Google sans pouvoir le lire.
+
+- `PUSH_RELAY_URL` : l'adresse du relais. Sans elle, la valeur par défaut `DEFAULT_PUSH_RELAY_URL` (`src/config.rs`),
+  `https://push.bije.dev`, le relais du projet. Tant qu'il ne répond pas, un serveur qui a ses propres clés envoie en direct. `PUSH_RELAY_URL=off` coupe le relais.
+  Une adresse en `http://` est acceptée (essais en local) avec un avertissement au démarrage.
+- Au démarrage, une fois qu'il écoute, le serveur s'enregistre auprès du relais (`POST /v1/servers`) : le relais
+  rappelle `<PUBLIC_URL>/.well-known/bije-relay/<nonce>` pour vérifier que la demande vient de lui. `PUBLIC_URL` doit
+  donc être joignable depuis Internet. Le jeton reçu est gardé en base (table `push_relay`) ; refusé plus tard, le
+  serveur se réenregistre. Échec : nouvel essai après 60 s, puis de plus en plus espacés (jusqu'à 1 h), log
+  « push relay registration failed » ; pendant la minute qui suit un échec, les envois ne retentent pas
+  l'enregistrement (ils échouent tout de suite, voir le repli).
+- **Repli** : si l'envoi par le relais échoue pour une autre raison qu'un jeton d'appareil invalide (relais injoignable,
+  enregistrement raté, refus d'Apple ou de Google, limite), et que le serveur a ses propres clés pour cette plateforme
+  (pour Apple : `APNS_SANDBOX` égal à l'environnement de l'appareil), il envoie cette notification en direct, en
+  clair, comme à une ancienne app. Un refus d'Apple ou de Google à ce repli n'efface pas le jeton.
+- Un appareil sans `push_key` (ancienne version de l'app) reçoit ses notifications en direct, comme ci-dessous,
+  seulement si le serveur a ses propres clés. Le serveur écrit au plus une fois par heure combien il en a envoyé
+  (log « direct push sends (devices without push_key) ») : deux semaines sans cette ligne, on peut retirer ses clés.
+- `GET /health` dit `push: "relay"`, `"direct"` (ses clés seulement) ou `"off"`.
+
+### En direct (transition)
+
+Sans `APNS_KEY_PATH`, pas d'envoi direct à l'iPhone et au Mac. Variables : `APNS_KEY_PATH`, `APNS_KEY_ID`,
+`APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_SANDBOX`. Android : `FCM_SERVICE_ACCOUNT_PATH`. Le code d'envoi est dans
+`push-core/` (crate `bije-push`), partagé avec le relais.
 
 - La clé `.p8` reste hors du dépôt, par exemple `~/.config/bije/AuthKey_<KEYID>.p8`.
 - `APNS_SANDBOX=true` pour une app lancée depuis Xcode, `false` pour TestFlight et l'App Store.

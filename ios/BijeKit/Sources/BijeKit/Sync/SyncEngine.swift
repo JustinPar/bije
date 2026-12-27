@@ -75,6 +75,14 @@ public actor SyncEngine {
 
     public func setOnPublicGroupsChanged(_ hook: (@Sendable () -> Void)?) { onPublicGroupsChanged = hook }
 
+    /// A `server.updated` came with incremental events (multi-server): the server's name, colour or logo changed;
+    /// the session reads `GET /server/info` again. Once per batch; nothing is stored.
+    private var onServerUpdated: (@Sendable () -> Void)?
+
+    public func setOnServerUpdated(_ hook: (@Sendable () -> Void)?) { onServerUpdated = hook }
+
+    static let serverUpdatedType = "server.updated"
+
     public func sync() async throws {
         if let running {
             rerun = true
@@ -179,6 +187,7 @@ public actor SyncEngine {
                 }
                 if !suggestions.isEmpty { onBijouSuggestionsChanged?(suggestions) }
                 if response.events.contains(where: { $0.payload == .publicGroupsChanged }) { onPublicGroupsChanged?() }
+                if response.events.contains(where: { $0.type == Self.serverUpdatedType }) { onServerUpdated?() }
             }
             if !response.hasMore { return }
             guard response.cursor > cursor else { throw SyncError.cursorDidNotAdvance }

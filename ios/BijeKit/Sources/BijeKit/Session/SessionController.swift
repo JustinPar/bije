@@ -64,12 +64,15 @@ public final class SessionController {
         }
     }
 
-    @ObservationIgnored private let store: Store
-    @ObservationIgnored private let tokens: TokenStore
+    @ObservationIgnored let store: Store
+    @ObservationIgnored let tokens: TokenStore
     @ObservationIgnored private let dependencies: SessionDependencies
     /// The app hooks push registration and the badge here.
     @ObservationIgnored public var onSessionStarted: @MainActor (LiveSession) -> Void = { _ in }
     @ObservationIgnored public var onSessionEnded: @MainActor () -> Void = {}
+    /// Set by the account manager: a server where this session may not sign in (an account there already, 8
+    /// accounts), refused before any request (multi-server rule 1).
+    @ObservationIgnored public var refuseServer: @MainActor (URL) -> OnboardingError? = { _ in nil }
 
     public init(store: Store, tokens: TokenStore, dependencies: SessionDependencies) {
         self.store = store
@@ -84,16 +87,43 @@ public final class SessionController {
         (try? store.meta(.serverURL)).flatMap(AppConfig.normalizedServerURL)
     }
 
+    /// What `restore()` found.
+    public enum RestoreOutcome: Equatable, Sendable {
+        case resumed
+        /// No session stored: the token is really absent (or the database never held one).
+        case noSession
+        /// The token or the database could not be read (multi-server rule 2): the session may well be there, the next
+        /// launch tries again. Never a reason to forget the account.
+        case unavailable
+    }
+
     /// App launch: resume the stored session, if any, without any network round trip.
-    public func restore() {
-        guard live == nil, tokens.token() != nil, let me = try? store.meta(.meUserId) else { return }
+    @discardableResult
+    public func restore() -> RestoreOutcome {
+        if live != nil { return .resumed }
+        switch tokens.read() {
+        case .unreadable: return .unavailable
+        case .absent: return .noSession
+        case .present: break
+        }
+        let me: String?
+        let rawServer: String?
+        do {
+            me = try store.meta(.meUserId)
+            rawServer = try store.meta(.serverURL)
+        } catch {
+            Log.store.error("stored session not read: \(String(describing: error))")
+            return .unavailable
+        }
+        guard let me else { return .noSession }
         // Every session stores its server (`begin`); without one there is nothing to resume, and the orphan token goes.
-        guard let serverURL else {
+        guard let serverURL = rawServer.flatMap(AppConfig.normalizedServerURL) else {
             Log.store.fault("a stored session without a server: token cleared, back to onboarding")
             tokens.clear()
-            return
+            return .noSession
         }
         activate(me: me, serverURL: serverURL)
+        return .resumed
     }
 
     /// `serverURL` is the « Adresse du serveur » field, nil when empty; it is normalized (`AppConfig`, an unusable one
@@ -105,6 +135,7 @@ public final class SessionController {
                          deviceName: String?, acceptedTerms: Bool = false) async throws {
         guard let code = InviteCode.parse(invite) else { throw OnboardingError.invalidInvite }
         let server = try Self.normalized(serverURL ?? InviteCode.serverURL(invite))
+        if let refusal = refuseServer(server) { throw refusal }
         // No hooks: a 401 here is a wrong answer to this form, never a dead session.
         let api = dependencies.makeAPI(server, tokens, APIHooks())
         let session = try await api.register(RegisterRequest(
@@ -116,11 +147,18 @@ public final class SessionController {
     /// `serverURL` is the « Adresse du serveur » field, required (`missingServerURL` when nil).
     public func login(serverURL: URL?, displayName: String, password: String, deviceName: String?) async throws {
         let server = try Self.normalized(serverURL)
+        if let refusal = refuseServer(server) { throw refusal }
         let api = dependencies.makeAPI(server, tokens, APIHooks())
         let session = try await api.login(LoginRequest(
             displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines),
             password: password, deviceName: deviceName))
         try begin(session, serverURL: server)
+    }
+
+    /// « Rejoindre » (multi-server rule 11): `GET /auth/invite/{code}` on the link's server, before any account there.
+    public func checkInvite(serverURL: URL, code: String) async throws -> InviteCheckDTO {
+        let server = try Self.normalized(serverURL)
+        return try await dependencies.makeAPI(server, tokens, APIHooks()).checkInvite(code: code)
     }
 
     public func logout() async {
@@ -139,9 +177,11 @@ public final class SessionController {
     }
 
     /// Logout, revoked device or any 401: token and local data go, back to onboarding.
-    /// Idempotent.
+    /// Idempotent. Only this account's caches go (its server's voices and files, the files it staged): the other
+    /// accounts keep theirs (multi-server rule 13).
     public func endSession() {
         guard phase == .active else { return }
+        let server = live?.serverURL
         live?.stop()
         live = nil
         tokens.clear()
@@ -149,11 +189,28 @@ public final class SessionController {
             // The account's data stays on disk: the next session's snapshot replaces it.
             Log.store.fault("local data not wiped at the session's end: \(String(describing: error))")
         }
-        VoiceAudio.clearCache()
-        FileDownload.clearCache()
-        try? FileManager.default.removeItem(at: StagedFile.defaultDirectory)
+        if let server { Self.clearCaches(of: server) }
         phase = .onboarding
         onSessionEnded()
+    }
+
+    /// One server's files on disk: its voices, its downloaded files, the files staged to send there.
+    public static func clearCaches(of server: URL) {
+        VoiceAudio.clearCache(VoiceAudio.cache(for: server))
+        FileDownload.clearCache(FileDownload.cache(for: server))
+        try? FileManager.default.removeItem(at: StagedFile.directory(for: server))
+    }
+
+    /// A session just opened that the account manager refuses (I already have that account, or 8 accounts): logged
+    /// out on the server, its token and data go, and nobody is told (`onSessionEnded` is not called).
+    public func discard() async {
+        guard phase == .active else { return }
+        if let live { try? await live.api.logout() }
+        live?.stop()
+        live = nil
+        tokens.clear()
+        try? store.wipeAll()
+        phase = .onboarding
     }
 
     /// The HTTP client saw a 401 for a request sent with `token`. A late answer to a request of

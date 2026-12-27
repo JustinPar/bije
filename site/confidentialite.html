@@ -47,12 +47,22 @@ connectés sont stockés sur son serveur. Il publie sa propre politique de confi
 tes droits (accès, rectification, effacement), adresse-toi à lui.</p>
 
 <h2>Les notifications</h2>
-<p>Si tu acceptes les notifications, ton appareil reçoit un jeton de notification, que l'app envoie à ton serveur.
-Pour te prévenir d'un nouveau message, ton serveur passe par le service de notifications d'Apple (APNs) sur iPhone et
-Mac, et par celui de Google (Firebase Cloud Messaging) sur Android. La notification contient le nom de l'expéditeur,
-celui de la conversation et un aperçu du message : elle transite donc par Apple ou Google. Pour obtenir ce jeton,
-l'app Android enregistre l'appareil auprès de Google (Firebase). Si tu refuses les notifications, rien de tout cela
-n'a lieu.</p>
+<p>Si tu acceptes les notifications, ton appareil reçoit un jeton de notification. L'app l'envoie à chacun de tes
+serveurs, avec une <strong>clé publique</strong> créée sur ton appareil pour ce compte.</p>
+<p>Pour te prévenir d'un nouveau message, ton serveur <strong>chiffre</strong> la notification (nom de l'expéditeur,
+conversation, aperçu) avec cette clé, que seul ton appareil peut ouvrir. Il la confie au <strong>relais des
+notifications</strong> du projet Bije, qui la transmet au service d'Apple (APNs) sur iPhone et Mac, ou de Google
+(Firebase Cloud Messaging) sur Android. Ton appareil la déchiffre et l'affiche.</p>
+<ul>
+  <li>Le relais voit seulement quel serveur notifie quel jeton d'appareil, à quelle heure, et la taille du message
+    chiffré. Il ne garde rien et ne lit ni l'expéditeur, ni la conversation, ni le texte.</li>
+  <li>Apple et Google voient la même chose, plus un texte de repli identique pour tous (« Nouveau message »).</li>
+  <li>Pendant une période de transition, un serveur qui détient ses propres clés peut encore envoyer une notification
+    non chiffrée à une ancienne version de l'app : elle contient alors l'expéditeur, la conversation et un aperçu, et
+    transite par Apple ou Google.</li>
+</ul>
+<p>Pour obtenir son jeton, l'app Android enregistre l'appareil auprès de Google (Firebase). Si tu refuses les
+notifications, ou que tu les coupes pour un serveur, rien de tout cela n'a lieu pour lui.</p>
 
 <h2>L'IA</h2>
 <ul>

@@ -116,6 +116,16 @@ pub enum Event {
         payload: Empty,
         created_at: OffsetDateTime,
     },
+    /// The server's name, short name, colour or icon changed: reload `GET /server/info`. To everyone.
+    #[serde(rename = "server.updated")]
+    ServerUpdated {
+        id: i64,
+        /// Always null.
+        #[schema(required = true)]
+        conversation_id: Option<Uuid>,
+        payload: Empty,
+        created_at: OffsetDateTime,
+    },
 }
 
 #[derive(Serialize, ToSchema)]

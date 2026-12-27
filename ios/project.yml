@@ -39,6 +39,8 @@ targets:
         product: NukeUI
       # « Partager » vers Bije (spec 2026-10-16-share-to-bije-design.md), in the iPhone and the Mac app (#193).
       - target: BijeShare
+      # The notification extension: opens the relay's sealed notifications and sets the badge (#13, #4).
+      - target: BijeNotifications
     info:
       path: Bije/Info.plist
       properties:
@@ -133,6 +135,40 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.riento.bije.share
         # Sandboxed on the Mac, with the team-prefixed App Group (the iPhone's entitlements are generated above).
         CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: BijeShare/BijeShare-macOS.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+  # The notification extension (push relay #13, multi-server #4): opens each notification's sealed box with the
+  # account's key (Keychain group below, kept by the app), puts back its real title and text (« Asso · Léa » with
+  # several accounts) and sets the badge to the sum of the accounts (App Group). The iPhone and the Mac.
+  BijeNotifications:
+    type: app-extension
+    platform: auto
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: BijeNotifications
+    dependencies:
+      - package: BijeKit
+    info:
+      path: BijeNotifications/Info.plist
+      properties:
+        CFBundleDisplayName: Bije
+        CFBundleDevelopmentRegion: fr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The app keeps the push keys in its default Keychain group, its own app identifier: the extension reads them there.
+        BijeKeychainGroup: $(AppIdentifierPrefix)com.riento.bije
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: BijeNotifications/BijeNotifications.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.riento.bije]
+        keychain-access-groups: [$(AppIdentifierPrefix)com.riento.bije]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.riento.bije.notifications
+        # Sandboxed on the Mac, with the team-prefixed App Group (the iPhone's entitlements are generated above).
+        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: BijeNotifications/BijeNotifications-macOS.entitlements
         TARGETED_DEVICE_FAMILY: "1"
   BijeUITests:
     type: bundle.ui-testing

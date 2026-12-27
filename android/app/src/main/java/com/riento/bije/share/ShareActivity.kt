@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riento.bije.BijeApplication
 import com.riento.bije.MainActivity
+import com.riento.bije.kit.accounts.UnifiedList
 import com.riento.bije.kit.presentation.ShareSuggestions
-import com.riento.bije.kit.session.SessionController
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import com.riento.bije.kit.store.observeConversationList
 import com.riento.bije.ui.components.LocalMediaBaseUrl
 import com.riento.bije.ui.theme.BijeTheme
@@ -51,25 +53,33 @@ class ShareActivity : ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun Root() {
-        val session = services.session
-        val phase by session.phase.collectAsStateWithLifecycle()
-        val live by session.live.collectAsStateWithLifecycle()
-        val current = live?.takeIf { phase == SessionController.Phase.ACTIVE }
-        val listFlow = remember(current) { current?.let { it.store.observeConversationList(it.me) } ?: flowOf(null) }
-        val conversations by listFlow.collectAsStateWithLifecycle(initialValue = null)
+        // The unified list (multi-server): the account follows the conversation chosen.
+        val lives by services.accounts.lives.collectAsStateWithLifecycle()
+        val badges by services.badges.collectAsStateWithLifecycle()
+        val listFlow = remember(lives) {
+            if (lives.isEmpty()) flowOf(null)
+            else combine(lives.map { (id, live) -> live.store.observeConversationList(live.me).map { id to it } }) { it.toMap() }
+        }
+        val perAccount by listFlow.collectAsStateWithLifecycle(initialValue = null)
+        val merged = perAccount?.let { UnifiedList.merge(it, lives.keys.toList()) }
+        // The conversation tapped in the system's share sheet first, and chosen as the sheet opens.
+        val conversations = merged?.map { it.item }?.let { ShareSuggestions.opening(it, model.suggested).conversations }
         LaunchedEffect(conversations != null) { conversations?.let(model::open) }
-        val ordered = remember(conversations, model.suggested) { conversations?.let { ShareSuggestions.opening(it, model.suggested).conversations } }
+        val accountOf = merged.orEmpty().associate { it.item.id to it.accountId }
+        val current = model.selected?.let { accountOf[it] }?.let { lives[it] } ?: lives.values.singleOrNull()
         val sentTo = model.sentTo
         LaunchedEffect(sentTo) {
             if (sentTo == null) return@LaunchedEffect
             Toast.makeText(this@ShareActivity, "Envoyé à $sentTo", Toast.LENGTH_SHORT).show()
             finish()
         }
-        val signedIn = current != null
+        val signedIn = lives.isNotEmpty()
         val state = ShareScreenState(
-            signedIn = signedIn, content = model.content, conversations = ordered, text = model.text, query = model.query,
+            signedIn = signedIn, content = model.content, conversations = conversations, text = model.text, query = model.query,
             selected = model.selected, sending = model.sending, canSend = model.canSend(signedIn), message = model.error ?: model.refusal,
             preparing = model.preparing,
+            badges = if (lives.size >= 2) accountOf.mapNotNull { (c, a) -> badges[a]?.let { c to it } }.toMap() else emptyMap(),
+            mediaBases = accountOf.mapNotNull { (c, a) -> lives[a]?.let { c to it.serverUrl } }.toMap(),
         )
         CompositionLocalProvider(LocalMediaBaseUrl provides current?.serverUrl) {
             ShareScreen(
@@ -77,7 +87,7 @@ class ShareActivity : ComponentActivity() {
                 object : ShareActions {
                     override fun close() = finish()
                     override fun send() {
-                        val target = current ?: return
+                        val target = model.selected?.let { accountOf[it] }?.let { lives[it] } ?: return
                         val title = conversations?.firstOrNull { it.id == model.selected }?.title ?: return
                         model.send(target, title)
                     }

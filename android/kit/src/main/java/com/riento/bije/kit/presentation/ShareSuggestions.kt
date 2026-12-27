@@ -14,15 +14,15 @@ object ShareSuggestions {
     data class Opening(val selected: String?, val conversations: List<ConversationListItem>)
 
     /**
-     * The sheet as it opens on [suggested]: that conversation chosen and first in the list. Unknown (left since, another
-     * account's) or null (Bije itself was picked): nothing chosen, the list as usual.
+     * The sheet as it opens on [suggested]: that conversation chosen and first in the list. Unknown (left since, a
+     * removed account's) or null (Bije itself was picked): nothing chosen, the list as usual.
      */
     fun opening(conversations: List<ConversationListItem>, suggested: String?): Opening {
         val chosen = conversations.firstOrNull { it.id == suggested } ?: return Opening(null, conversations)
         return Opening(chosen.id, listOf(chosen) + (conversations - chosen))
     }
 
-    /** The most recent ones, without the direct conversations with someone I blocked (#3). */
+    /** An account's most recent ones, without the direct conversations with someone I blocked (#3). */
     fun offered(conversations: List<ConversationListItem>, blocked: List<String>): List<ConversationListItem> =
         conversations.filter { it.id !in blocked }.take(MAX_OFFERED)
 

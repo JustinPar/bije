@@ -9,12 +9,14 @@ import UIKit
 /// the sheet « Envoyer à… » opens on (spec `2026-10-16-share-to-bije-design.md`, « Conversations dans la feuille du
 /// système »). What is pure is here, shared with Android by `contract/cases/share.json`; what talks to iOS is below.
 public enum ShareSuggestions {
-    /// The suggestion as the sheet opens: that conversation chosen and first in the list. Unknown (left since, another
-    /// account's): nothing chosen, the list as usual.
-    public static func opening(_ conversations: [ShareTargets.Conversation], on suggested: String?)
-        -> (selected: String?, conversations: [ShareTargets.Conversation]) {
-        guard let suggested, let chosen = conversations.first(where: { $0.id == suggested }) else { return (nil, conversations) }
-        return (suggested, [chosen] + conversations.filter { $0.id != suggested })
+    /// The sheet as it opens on the suggested conversation: that row chosen and first in the list. Unknown (left since,
+    /// a removed account's) or nil (Bije itself was picked): nothing chosen, the list as usual.
+    public static func opening<Row>(_ rows: [Row], on suggested: String?, conversationId: (Row) -> String)
+        -> (selected: Row?, rows: [Row]) {
+        guard let suggested, let index = rows.firstIndex(where: { conversationId($0) == suggested }) else { return (nil, rows) }
+        var others = rows
+        let chosen = others.remove(at: index)
+        return (chosen, [chosen] + others)
     }
 
     /// The conversations iOS must forget once `new` replaces `old` (left, deleted, or not to be offered any more).
@@ -97,7 +99,7 @@ extension ShareSuggestions {
         }
     }
 
-    /// The session ended: none of its conversations may stay in the share sheet.
+    /// No account left: no conversation may stay in the share sheet.
     @MainActor
     public static func forgetAll() async {
         photos.removeAll()

@@ -88,6 +88,10 @@ object UserFacingError {
         }
         is ShareRefusal -> error.text
         is TranslationRefusal -> error.text
+        is com.riento.bije.kit.accounts.AlreadyAddedException -> "Tu as déjà un compte sur ${error.account.serverName}"
+        is com.riento.bije.kit.accounts.AccountLimitException ->
+            "Tu as déjà ${com.riento.bije.kit.accounts.Accounts.LIMIT} serveurs. Retires-en un pour en ajouter un autre."
+        is com.riento.bije.kit.accounts.InvalidInviteException -> com.riento.bije.kit.accounts.InvalidInviteException.TEXT
         is BijouError -> when (error) {
             BijouError.Closed -> com.riento.bije.kit.presentation.BijouRules.CLOSED
             BijouError.Ended -> com.riento.bije.kit.presentation.BijouRules.ENDED

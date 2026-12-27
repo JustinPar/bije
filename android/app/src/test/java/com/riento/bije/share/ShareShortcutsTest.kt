@@ -40,9 +40,12 @@ class ShareShortcutsTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val t0 = Instant.parse("2026-12-27T10:00:00Z")
     private val store = Store.inMemory().also { it.applySnapshot(snapshot("famille", "voisins"), cursor = 1) }
-    private val live = LiveSession("me", "http://localhost:8080", store, unused<ApiClient>(), InMemoryTokenStore("tok"), unused<SocketClient>())
-    private val sessions = MutableStateFlow<LiveSession?>(live)
+    private val live = session("http://localhost:8080", store)
+    private val sessions = MutableStateFlow(mapOf("a1" to live))
     private val shortcuts = ShareShortcuts(context, sessions) { error("no photo here") }
+
+    private fun session(server: String, store: Store) =
+        LiveSession("me", server, store, unused<ApiClient>(), InMemoryTokenStore("tok"), unused<SocketClient>())
 
     @After
     fun tearDown() = live.stop()
@@ -54,11 +57,11 @@ class ShareShortcutsTest {
         } as T
 
     /** The groups [groups], the first the most recent, then a direct conversation with Tom. */
-    private fun snapshot(vararg groups: String): Snapshot {
+    private fun snapshot(vararg groups: String, start: Instant = t0, direct: String = "tom-et-moi"): Snapshot {
         val conversations = groups.mapIndexed { i, id ->
-            ConversationDto(id = id, kind = "group", title = id.replaceFirstChar { it.uppercase() }, lastSeq = 0, createdAt = t0.minusSeconds(i.toLong()))
-        } + ConversationDto(id = "tom-et-moi", kind = "direct", title = null, lastSeq = 0, createdAt = t0.minusSeconds(3600))
-        val members = conversations.map { MemberDto(it.id, "me", "member", t0, 0, null) } + MemberDto("tom-et-moi", "tom", "member", t0, 0, null)
+            ConversationDto(id = id, kind = "group", title = id.replaceFirstChar { it.uppercase() }, lastSeq = 0, createdAt = start.minusSeconds(i.toLong()))
+        } + ConversationDto(id = direct, kind = "direct", title = null, lastSeq = 0, createdAt = start.minusSeconds(3600))
+        val members = conversations.map { MemberDto(it.id, "me", "member", t0, 0, null) } + MemberDto(direct, "tom", "member", t0, 0, null)
         return Snapshot(
             users = listOf(UserDto(id = "me", displayName = "Moi", kind = "human"), UserDto(id = "tom", displayName = "Tom", kind = "human")),
             conversations = conversations, members = members, messages = emptyList(),
@@ -71,37 +74,53 @@ class ShareShortcutsTest {
 
     @Test
     fun theRecentConversationsAreOfferedAndReplaceThePreviousOnes() = runBlocking {
-        shortcuts.publish(live)
+        shortcuts.publish()
         assertEquals(listOf("famille", "voisins", "tom-et-moi"), ids())
         val family = offered().first()
         assertEquals("Famille", family.shortLabel)
         assertEquals("matched to ShareActivity", setOf(ShareShortcuts.CATEGORY), family.categories)
-        assertEquals("a tap on the app icon's menu opens it", MessageNotifications.Target.Conversation("famille"), MessageNotifications.target(family.intent))
+        assertEquals("a tap on the app icon's menu opens it", MessageNotifications.Target.Conversation("famille", accountId = "a1"), MessageNotifications.target(family.intent))
 
         store.applySnapshot(snapshot("famille"), cursor = 2)
         store.replaceSettings(SettingsDto(blockedUserIds = listOf("tom")))
-        shortcuts.publish(live)
+        shortcuts.publish()
         assertEquals("left, or with someone I blocked", listOf("famille"), ids())
     }
 
     @Test
     fun aMessageSentOffersItsConversation() = runBlocking {
-        shortcuts.sent(live, "voisins")
+        shortcuts.sent("a1", live, "voisins")
         assertEquals(listOf("voisins"), ids())
-        shortcuts.sent(live, "unknown")
+        shortcuts.sent("a1", live, "unknown")
         assertEquals(listOf("voisins"), ids())
     }
 
     @Test
     fun nothingStaysNorComesBackAfterTheLogout() = runBlocking {
-        shortcuts.publish(live)
-        sessions.value = null
-        shortcuts.forgetAll()
+        shortcuts.publish()
+        sessions.value = emptyMap()
+        shortcuts.forget("a1")
         assertEquals(emptyList<String>(), ids())
-        // Under way when the session ended: their pictures were still loading.
-        shortcuts.publish(live)
-        shortcuts.sent(live, "famille")
+        // Under way when the session ended: its picture was still loading.
+        shortcuts.sent("a1", live, "famille")
         assertEquals(emptyList<String>(), ids())
+    }
+
+    /** Multi-server: one list for every account, the most recent first; leaving one server keeps the others' conversations. */
+    @Test
+    fun everyAccountsConversationsAreOfferedAndALogoutOnlyRemovesItsOwn() = runBlocking {
+        val asso = session("http://localhost:8081", Store.inMemory().also { it.applySnapshot(snapshot("asso", start = t0.minusMillis(500), direct = "asso-tom"), cursor = 1) })
+        try {
+            sessions.value = mapOf("a1" to live, "a2" to asso)
+            shortcuts.publish()
+            assertEquals(listOf("famille", "asso", "voisins", "tom-et-moi", "asso-tom"), ids())
+            assertEquals(MessageNotifications.Target.Conversation("asso", accountId = "a2"), MessageNotifications.target(offered()[1].intent))
+            sessions.value = mapOf("a2" to asso)
+            shortcuts.forget("a1")
+            assertEquals(listOf("asso", "asso-tom"), ids())
+        } finally {
+            asso.stop()
+        }
     }
 
     /** `res/xml/shortcuts.xml` names the category and the activity by hand: a typo would only show on a phone. */

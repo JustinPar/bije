@@ -19,6 +19,11 @@ public struct StagedFile: Equatable, Sendable {
         FileManager.default.temporaryDirectory.appendingPathComponent("StagedFiles", isDirectory: true)
     }
 
+    /// The files chosen for one server's conversations: that account's logout deletes them.
+    public static func directory(for server: URL) -> URL {
+        defaultDirectory.appendingPathComponent(ServerKey.folderName(server), isDirectory: true)
+    }
+
     /// Copies `source` (already accessible: the caller holds its security scope) under `directory`. Refused,
     /// before anything is copied, when it is a folder, empty or larger than `FileAttachment.maxBytes`.
     /// `mime`: the type the system gives the file, nil when it has none.

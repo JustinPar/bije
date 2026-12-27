@@ -155,9 +155,9 @@ final class ShareTests: XCTestCase {
         let items = try cases().suggested
         XCTAssertFalse(items.isEmpty)
         for item in items {
-            let opening = ShareSuggestions.opening(item.conversations.map { target($0) }, on: item.suggested)
-            XCTAssertEqual(opening.selected, item.selected, item.name)
-            XCTAssertEqual(opening.conversations.map(\.id), item.order, item.name)
+            let opening = ShareSuggestions.opening(item.conversations.map { target($0) }, on: item.suggested, conversationId: { $0.id })
+            XCTAssertEqual(opening.selected?.id, item.selected, item.name)
+            XCTAssertEqual(opening.rows.map(\.id), item.order, item.name)
         }
     }
 

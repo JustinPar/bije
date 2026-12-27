@@ -63,12 +63,13 @@ fun rememberPhotoSaver(): (mediaId: String, date: Instant?, mime: String?) -> Un
         scope.launch {
             val message = try {
                 val services = (context.applicationContext as BijeApplication).services
-                val generation = services.store.generation
+                val store = services.liveFor(base)?.store ?: return@launch
+                val generation = store.generation
                 val bytes = services.mediaBytes(base, mediaId)
                 withContext(Dispatchers.IO) {
                     PhotoSaver.insert(context, bytes, SavedPhoto.fileName(date ?: Instant.now(), mime = mime), mime ?: "image/jpeg")
                     // The account that asked may have signed out meanwhile: its marks are gone, the next one gets none.
-                    runCatching { services.store.markSaved(mediaId, generation = generation) }
+                    runCatching { store.markSaved(mediaId, generation = generation) }
                 }
                 "Photo enregistrée"
             } catch (e: CancellationException) {

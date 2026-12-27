@@ -555,6 +555,11 @@ public enum Queries {
         }
     }
 
+    /// This database holds that conversation (a notification without its account, multi-server rule 4).
+    public static func conversationExists(_ db: Database, id: String) throws -> Bool {
+        try ConversationRecord.exists(db, key: id)
+    }
+
     public static func conversationDetails(_ db: Database, conversationId: String, me: String) throws -> ConversationDetails? {
         guard let conversation = try ConversationRecord.fetchOne(db, key: conversationId) else { return nil }
         let (title, avatar) = try titleAndAvatar(db, conversation, me: me)

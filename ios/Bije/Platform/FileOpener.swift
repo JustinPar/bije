@@ -34,7 +34,7 @@ final class FileOpener {
         loading = Task { [weak self] in
             do {
                 let file = try await FileDownload.load(mediaId: mediaId, name: name, baseURL: baseURL, token: token,
-                                                       cache: FileDownload.defaultCache)
+                                                       cache: FileDownload.cache(for: baseURL))
                 self?.finished(mediaId: mediaId, file: file)
             } catch {
                 self?.finished(mediaId: mediaId, file: nil)

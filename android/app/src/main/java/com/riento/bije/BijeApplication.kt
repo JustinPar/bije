@@ -18,17 +18,17 @@ class BijeApplication : Application() {
         // A process started for a push has no screen: its restored session starts with the socket
         // closed, else the server would take this device for active and stop pushing to it.
         val lifecycle = ProcessLifecycleOwner.get().lifecycle
-        services.session.appIsActive = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        services.accounts.appIsActive = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                services.session.appIsActive = true
+                services.accounts.appIsActive = true
                 services.calendar.wake()
             }
             override fun onStop(owner: LifecycleOwner) {
-                services.session.appIsActive = false
+                services.accounts.appIsActive = false
                 services.offerConversations()
             }
         })
-        services.session.restore()
+        services.accounts.restore()
     }
 }

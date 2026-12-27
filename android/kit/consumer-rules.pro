@@ -22,3 +22,7 @@
 }
 
 # The emoji list (EmojiComposer) is read from the kit's Java resources: emoji.json stays in the APK by default.
+
+# Bouncy Castle (push relay, #13): only its lightweight primitives are used; the provider classes it ships refer to
+# JDK APIs Android lacks.
+-dontwarn org.bouncycastle.**

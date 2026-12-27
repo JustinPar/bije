@@ -40,8 +40,36 @@ public final class HTTPAPIClient: APIClient, @unchecked Sendable {
         try await sendNoContent("POST", "/auth/logout")
     }
 
-    public func registerPushToken(_ token: String) async throws {
-        try await sendNoContent("POST", "/devices/push-token", body: PushTokenRequest(apnsToken: token))
+    public func registerPushToken(_ request: PushTokenRequest) async throws {
+        try await sendNoContent("POST", "/devices/push-token", body: request)
+    }
+
+    public func unregisterPushToken() async throws {
+        try await sendNoContent("DELETE", "/devices/push-token")
+    }
+
+    public func checkInvite(code: String) async throws -> InviteCheckDTO {
+        try await send("GET", "/auth/invite/\(Self.pathEncode(code))", authenticated: false)
+    }
+
+    public func me() async throws -> MeDTO {
+        try await send("GET", "/users/me")
+    }
+
+    public func serverInfo() async throws -> ServerInfoDTO {
+        try await send("GET", "/server/info", authenticated: false)
+    }
+
+    public func updateServerInfo(_ change: ServerInfoChange) async throws -> ServerInfoDTO {
+        try await send("PATCH", "/server/info", body: change)
+    }
+
+    public func setServerIcon(mediaId: String) async throws -> ServerInfoDTO {
+        try await send("PUT", "/server/icon", body: ServerIconRequest(mediaId: mediaId))
+    }
+
+    public func removeServerIcon() async throws -> ServerInfoDTO {
+        try await send("DELETE", "/server/icon")
     }
 
     public func devices() async throws -> [DeviceDTO] {

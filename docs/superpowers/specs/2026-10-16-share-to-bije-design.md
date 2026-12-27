@@ -196,7 +196,10 @@ Règles communes (cas partagés `suggested` et `placeholders`) :
 - le système ne reçoit que l'identifiant, le nom et l'image de la conversation, jamais un message, et tout reste sur
   l'appareil ;
 - une conversation quittée ou supprimée, ou un message direct avec une personne bloquée (#3), n'est plus proposée ; à
-  la déconnexion, plus aucune.
+  la déconnexion d'un compte, plus aucune des siennes ;
+- plusieurs serveurs (`2026-12-27-multi-server-design.md`) : les conversations de tous les comptes sont proposées
+  ensemble. Un compte par serveur, donc l'identifiant de la conversation suffit à retrouver le sien. La feuille du
+  système ne montre pas la pastille du serveur ; « Envoyer à… » la montre avant l'envoi.
 
 C'est le système qui choisit lesquelles il montre, et dans quel ordre : Bije ne peut pas l'imposer.
 
@@ -205,11 +208,11 @@ accepté par le serveur, l'app (`LiveSession.onSent`) ou l'extension donne une `
 `INSendMessageIntent` (nom, `conversationIdentifier`, image de 360 px). Une conversation n'apparaît donc qu'après un
 message envoyé depuis cet iPhone avec cette version, et l'historique ne compte pas. `IntentsSupported` dans
 l'`Info.plist` de l'extension ; elle lit le choix dans `extensionContext.intent`. Aucun droit Siri. Oubli :
-`INInteraction.delete(with:)` quand l'app réécrit `ShareTargets.json`, `deleteAll()` à la déconnexion (et par
-l'extension si elle se découvre sans session).
+`INInteraction.delete(with:)` quand l'app réécrit la liste d'un compte (`ShareTargets.json`), à la déconnexion de ce
+compte, et par l'extension quand la conversation touchée n'existe plus ; `deleteAll()` quand il ne reste aucun compte.
 
 **Android** (`ShareShortcuts`, « Direct Share », Android 10 et plus) : un raccourci dynamique par conversation, relié à
-`ShareActivity` par `res/xml/shortcuts.xml`. Les 8 plus récentes sont publiées quand Bije quitte l'écran ; un message
+`ShareActivity` par `res/xml/shortcuts.xml`. Les 8 plus récentes, tous comptes confondus, sont publiées quand Bije quitte l'écran ; un message
 envoyé remonte la sienne (`pushDynamicShortcut`). `ShareActivity` lit le choix dans `EXTRA_SHORTCUT_ID`. Un appui long
 sur l'icône de Bije montre aussi ces conversations et les ouvre. Android 8 et 9 : seulement cet appui long (leur
 feuille demanderait la bibliothèque `androidx.sharetarget`).

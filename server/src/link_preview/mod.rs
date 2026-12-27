@@ -281,6 +281,7 @@ async fn delete_unused_image(state: &AppState, id: Uuid) -> anyhow::Result<()> {
              AND NOT EXISTS (SELECT 1 FROM messages WHERE media_id = $1)
              AND NOT EXISTS (SELECT 1 FROM users WHERE avatar_media_id = $1)
              AND NOT EXISTS (SELECT 1 FROM conversations WHERE avatar_media_id = $1)
+             AND NOT EXISTS (SELECT 1 FROM server_appearance WHERE icon_media_id = $1)
          RETURNING path, thumb_path",
     )
     .bind(id)

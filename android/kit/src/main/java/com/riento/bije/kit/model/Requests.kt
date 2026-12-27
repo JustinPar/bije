@@ -65,6 +65,33 @@ object Requests {
     /** `POST /devices/push-token` from Android: the Firebase registration token. */
     fun pushToken(fcmToken: String): JsonObject = buildJsonObject { put("fcm_token", fcmToken) }
 
+    /**
+     * `POST /devices/push-token` for the push relay (#13): the token, this account's X25519 public key and its id, and
+     * `computes_badge` (the app adds up the unread of all its accounts, multi-server), sent only with a key (rule 5).
+     */
+    fun pushToken(fcmToken: String, key: com.riento.bije.kit.push.PushKey?): JsonObject = buildJsonObject {
+        put("fcm_token", fcmToken)
+        if (key != null) {
+            put("computes_badge", true)
+            put("push_key", key.publicKey)
+            put("key_id", key.keyId)
+        }
+    }
+
+    /** `PATCH /server/info` (server admin): only the fields given; [color] `null` inside [Change.Remove] clears it. */
+    fun serverInfo(name: String? = null, shortName: String? = null, color: Change<String> = Change.Unchanged): JsonObject = buildJsonObject {
+        name?.let { put("name", it.trim()) }
+        shortName?.let { put("short_name", it.trim()) }
+        when (color) {
+            is Change.Set -> put("color", color.value)
+            Change.Remove -> put("color", JsonNull)
+            Change.Unchanged -> Unit
+        }
+    }
+
+    /** `PUT /server/icon`: the logo sent first by `POST /media` `purpose=avatar`. */
+    fun serverIcon(mediaId: String): JsonObject = buildJsonObject { put("media_id", mediaId) }
+
     /** `PATCH /conversations/{id}` (group admins): the AI memory switch; the backfill is sent only when switching on. */
     fun aiMemory(enabled: Boolean, backfill: Boolean): JsonObject = buildJsonObject {
         put("ai_memory_enabled", enabled)

@@ -22,12 +22,12 @@ Bije est sur invitation et ne sert qu'à un cercle de proches. Deux possibilité
 | 5.1.1(v) : une app où l'on crée un compte doit permettre de le supprimer depuis l'app | Supprimer son compte (serveur et tous les clients) | #86 |
 | 1.2 : contenu créé par les utilisateurs | Signaler un message, bloquer une personne, conditions d'utilisation acceptées à l'inscription | #3 (fait : spec `docs/superpowers/specs/2026-12-26-report-block-design.md`) |
 | 5.1.1(i) : politique de confidentialité accessible dans l'app | Liens « Confidentialité » et « Assistance » dans Réglages | #88 |
-| Fiche App Store | URL de confidentialité et d'assistance | site vitrine `site/` (GitHub Pages, #5) : `site/confidentialite.html` et `site/support.html` ; chaque serveur sert les siennes (`server/legal/`) |
+| Fiche App Store | URL de confidentialité et d'assistance | site vitrine `site/` (Cloudflare Pages, `https://chat.bije.dev`, #5) : `site/confidentialite.html` et `site/support.html` ; chaque serveur sert les siennes (`server/legal/`) |
 
-La fiche ne renvoie qu'au site vitrine, jamais à un serveur. Une fois le site publié (workflow `pages`) :
+La fiche ne renvoie qu'au site vitrine, jamais à un serveur. Le site est publié par Cloudflare Pages à chaque passage sur `main` :
 
-- `https://justinpar.github.io/bije/confidentialite.html`
-- `https://justinpar.github.io/bije/support.html`
+- `https://chat.bije.dev/confidentialite.html`
+- `https://chat.bije.dev/support.html`
 
 ## 3. Fiche App Store Connect
 
@@ -39,8 +39,8 @@ Textes prêts à coller : [`fiche.md`](fiche.md).
 | Langue principale | Français |
 | Catégorie | Réseaux sociaux (déjà déclarée dans `Info.plist`) |
 | Prix | Gratuit |
-| URL de confidentialité | `https://justinpar.github.io/bije/confidentialite.html` |
-| URL d'assistance | `https://justinpar.github.io/bije/support.html` |
+| URL de confidentialité | `https://chat.bije.dev/confidentialite.html` |
+| URL d'assistance | `https://chat.bije.dev/support.html` |
 | Copyright | `2026 Justin Pariente` |
 | Version | passer `MARKETING_VERSION` de `0.2.0` à `1.0.0` dans `ios/project.yml` |
 | Chiffrement | déjà déclaré exempté (`ITSAppUsesNonExemptEncryption = false`, HTTPS seulement) |
@@ -112,9 +112,9 @@ soumission :
 
 ## 8. Étapes, dans l'ordre
 
-1. Activer le site vitrine : sur `JustinPar/bije`, Settings → Pages → Source « GitHub Actions ». Puis Settings →
-   Environments → `github-pages` : ajouter `main` aux branches autorisées (par défaut, seule `develop`, la branche par
-   défaut, peut y déployer). Lancer le workflow `pages` à la main et vérifier les deux URL du point 2.
+1. Site vitrine : dans Cloudflare › Workers & Pages › Create › Pages › « Connect to Git » › `JustinPar/bije`,
+   branche de production `main`, sans commande de build, dossier de sortie `site`. Puis « Custom domains » › `chat.bije.dev`.
+   Vérifier les deux URL du point 2.
 2. Lever les blocages du point 2. Les livrer jusqu'à `main` : la fonctionnalité doit être dans le build soumis.
 3. Monter le serveur de démonstration (Railway, PR #1) : régler `OPERATOR_NAME` et `OPERATOR_CONTACT`, lancer
    `server demo-seed` (point 7), vérifier ses pages `/confidentialite.html`, `/support.html` et `/conditions.html`.

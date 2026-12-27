@@ -13,6 +13,11 @@ public enum FileDownload {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Files", isDirectory: true)
     }
 
+    /// One server's files (one account per server, multi-server rule 13): its logout deletes only these.
+    public static func cache(for server: URL) -> URL {
+        defaultCache.appendingPathComponent(ServerKey.folderName(server), isDirectory: true)
+    }
+
     /// Deletes every downloaded file: other people's files must not outlive the session.
     public static func clearCache(_ cache: URL = defaultCache) {
         try? FileManager.default.removeItem(at: cache)

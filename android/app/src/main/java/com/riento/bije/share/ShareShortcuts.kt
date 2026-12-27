@@ -21,6 +21,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.riento.bije.MainActivity
 import com.riento.bije.R
+import com.riento.bije.kit.accounts.UnifiedList
 import com.riento.bije.kit.net.MediaAuth
 import com.riento.bije.kit.presentation.ShareSuggestions
 import com.riento.bije.kit.session.LiveSession
@@ -31,6 +32,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -42,61 +44,77 @@ import kotlinx.coroutines.withContext
  * [ShareActivity] by `res/xml/shortcuts.xml`. A long press on the app's icon shows them too, and opens the
  * conversation. They stay on the device, with a name and a picture, never a message.
  */
-class ShareShortcuts(private val context: Context, private val sessions: StateFlow<LiveSession?>, private val images: () -> ImageLoader) {
+class ShareShortcuts(
+    private val context: Context,
+    /** The running sessions, by account id (multi-server). */
+    private val sessions: StateFlow<Map<String, LiveSession>>,
+    private val images: () -> ImageLoader,
+) {
     /** Held while the system's list changes: nothing of an account is written once its logout has erased it. */
     private val lock = Any()
 
     /** While the process lives: each message sent moves its conversation up in the system's ranking. */
     fun run(scope: CoroutineScope) {
         scope.launch {
-            sessions.collectLatest { live -> live?.sentTo?.collect { sent(live, it) } }
+            sessions.collectLatest { lives ->
+                coroutineScope {
+                    for ((account, live) in lives) launch { live.sentTo.collect { sent(account, live, it) } }
+                }
+            }
         }
     }
 
-    /** The app leaves the screen, so before any share: the recent conversations replace the previous ones. */
-    suspend fun publish(live: LiveSession) = guarded {
-        val shortcuts = live.store.shareSuggestions(live.me).mapIndexed { rank, item -> shortcut(item, live, rank).build() }
-            .take(ShortcutManagerCompat.getMaxShortcutCountPerActivity(context))
-        change(live) {
+    /**
+     * The app leaves the screen, so before any share: the recent conversations of every account replace the previous
+     * ones.
+     */
+    suspend fun publish() = guarded {
+        val lives = sessions.value
+        val recent = UnifiedList.merge(lives.mapValues { (_, live) -> live.store.shareSuggestions(live.me) }, lives.keys.toList())
+            .take(minOf(ShareSuggestions.MAX_OFFERED, ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)))
+        val built = recent.mapIndexed { rank, (account, item) -> account to shortcut(item, account, lives.getValue(account), rank).build() }
+        synchronized(lock) {
+            // An account may have gone while the pictures were loading.
+            val shortcuts = built.filter { (account, _) -> isCurrent(account, lives.getValue(account)) }.map { it.second }
             // Left, deleted or blocked since: the system may keep a long-lived one that is only replaced.
-            val kept = shortcuts.map { it.id }.toSet()
-            remove(offeredIds() - kept)
+            remove(offered().map { it.id } - shortcuts.map { it.id }.toSet())
             ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
         }
     }
 
     /** I sent a message to [conversationId], from the app or from « Envoyer à… ». */
-    suspend fun sent(live: LiveSession, conversationId: String) = guarded {
+    suspend fun sent(accountId: String, live: LiveSession, conversationId: String) = guarded {
         val item = live.store.shareSuggestions(live.me).firstOrNull { it.id == conversationId } ?: return@guarded
-        val builder = shortcut(item, live, rank = 0)
+        val builder = shortcut(item, accountId, live, rank = 0)
         if (item.isGroup) {
             builder.addCapabilityBinding(SEND_MESSAGE, "message.recipient.@type", listOf("Audience"))
         } else {
             builder.addCapabilityBinding(SEND_MESSAGE)
         }
-        change(live) { ShortcutManagerCompat.pushDynamicShortcut(context, builder.build()) }
+        synchronized(lock) { if (isCurrent(accountId, live)) ShortcutManagerCompat.pushDynamicShortcut(context, builder.build()) }
     }
 
-    /** The session ended: none of its conversations stays in the system's sheet. */
-    fun forgetAll() {
+    /** The account is gone: none of its conversations stays in the system's sheet; the other accounts' do. */
+    fun forget(accountId: String) {
         synchronized(lock) {
             try {
-                remove(offeredIds())
-                ShortcutManagerCompat.removeAllDynamicShortcuts(context)
+                remove(offered().filter { it.intent.getStringExtra(MessageNotifications.EXTRA_ACCOUNT_ID) == accountId }.map { it.id })
             } catch (e: Exception) {
                 Log.e(TAG, "conversations still offered in the share sheet", e)
             }
         }
     }
 
-    private fun change(live: LiveSession, write: () -> Unit) = synchronized(lock) { if (sessions.value === live) write() }
+    private fun isCurrent(accountId: String, live: LiveSession) = sessions.value[accountId] === live
 
-    private fun offeredIds(): Set<String> = ShortcutManagerCompat.getShortcuts(
-        context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
-    ).map { it.id }.toSet()
+    private fun offered(): List<ShortcutInfoCompat> =
+        ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED)
 
-    private fun remove(ids: Set<String>) {
-        if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids.toList())
+    /** The published ones, and those the system kept after they were replaced. */
+    private fun remove(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
+        ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
     }
 
     /** The system refuses while the phone is locked after a restart, or past its rate: the next pass catches up. */
@@ -110,13 +128,14 @@ class ShareShortcuts(private val context: Context, private val sessions: StateFl
         }
     }
 
-    private suspend fun shortcut(item: ConversationListItem, live: LiveSession, rank: Int) =
+    private suspend fun shortcut(item: ConversationListItem, accountId: String, live: LiveSession, rank: Int) =
         ShortcutInfoCompat.Builder(context, item.id)
             .setShortLabel(item.title.ifBlank { "Conversation" })
             .setIcon(IconCompat.createWithAdaptiveBitmap(icon(item, live)))
             .setIntent(
                 Intent(context, MainActivity::class.java).setAction(MessageNotifications.ACTION_OPEN)
-                    .putExtra(MessageNotifications.EXTRA_CONVERSATION_ID, item.id),
+                    .putExtra(MessageNotifications.EXTRA_CONVERSATION_ID, item.id)
+                    .putExtra(MessageNotifications.EXTRA_ACCOUNT_ID, accountId),
             )
             .setCategories(setOf(CATEGORY))
             .setLongLived(true)

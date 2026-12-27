@@ -47,8 +47,64 @@ public struct ReportRequest: Encodable, Equatable, Sendable {
     }
 }
 
+/// `POST /devices/push-token`. With several accounts the app computes its badge (`computesBadge`), and with the push
+/// relay (#13) it sends the account's public key (`pushKey`, `keyId`) and whether the token is from Apple's sandbox
+/// (`apnsSandbox`, a Debug build). Nil fields are left out.
 public struct PushTokenRequest: Encodable, Equatable, Sendable {
     public var apnsToken: String
+    public var computesBadge: Bool?
+    public var pushKey: String?
+    public var keyId: String?
+    public var apnsSandbox: Bool?
+
+    public init(apnsToken: String, computesBadge: Bool? = nil, pushKey: String? = nil, keyId: String? = nil,
+                apnsSandbox: Bool? = nil) {
+        self.apnsToken = apnsToken
+        self.computesBadge = computesBadge
+        self.pushKey = pushKey
+        self.keyId = keyId
+        self.apnsSandbox = apnsSandbox
+    }
+}
+
+/// `PATCH /server/info` (the server's administrator, « Mon serveur »): an absent field is unchanged; `color`
+/// `.remove` sends `null` (back to no colour).
+public struct ServerInfoChange: Encodable, Equatable, Sendable {
+    public enum ColorChange: Equatable, Sendable {
+        case unchanged
+        case set(String)
+        case remove
+    }
+
+    public var name: String?
+    public var shortName: String?
+    public var color: ColorChange
+
+    public init(name: String? = nil, shortName: String? = nil, color: ColorChange = .unchanged) {
+        self.name = name
+        self.shortName = shortName
+        self.color = color
+    }
+
+    enum CodingKeys: String, CodingKey { case name, shortName, color }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(name, forKey: .name)
+        try c.encodeIfPresent(shortName, forKey: .shortName)
+        switch color {
+        case .unchanged: break
+        case .set(let value): try c.encode(value, forKey: .color)
+        case .remove: try c.encodeNil(forKey: .color)
+        }
+    }
+}
+
+/// `PUT /server/icon`: a still image uploaded first with `POST /media` `purpose=avatar`.
+public struct ServerIconRequest: Encodable, Equatable, Sendable {
+    public var mediaId: String
+
+    public init(mediaId: String) { self.mediaId = mediaId }
 }
 
 public struct DeleteAccountRequest: Encodable, Equatable, Sendable {

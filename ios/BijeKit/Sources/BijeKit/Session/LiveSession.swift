@@ -101,6 +101,8 @@ public final class LiveSession {
     @ObservationIgnored var unmarkOnRead: Set<String> = []
     /// The token is dead (401): the owner ends the session.
     @ObservationIgnored public var onUnauthorized: @MainActor () -> Void = {}
+    /// `server.updated` (multi-server): the server's appearance changed; the account manager reads it again.
+    @ObservationIgnored public var onServerUpdated: @MainActor () -> Void = {}
     /// New app badge value, computed from the local store after every sync.
     @ObservationIgnored public var onBadge: @MainActor (Int) -> Void = { _ in }
     /// After every sync: my read position in each conversation, read here or on another device. The
@@ -224,6 +226,9 @@ public final class LiveSession {
             }
             await syncEngine.setOnPublicGroupsChanged {
                 Task { @MainActor in self?.publicGroupsChanged() }
+            }
+            await syncEngine.setOnServerUpdated {
+                Task { @MainActor in self?.onServerUpdated() }
             }
             await self?.syncNow()
             await self?.loadBijouxInBackground()

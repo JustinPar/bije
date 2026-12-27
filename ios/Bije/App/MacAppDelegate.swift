@@ -33,13 +33,13 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
     func applicationDidResignActive(_ notification: Notification) {
         updateForeground()
         // Another app in front: the share extension may open from it (#193).
-        MainActor.assumeIsolated { AppServices.current.map { $0.writeShareTargets($0.session.live) } }
+        MainActor.assumeIsolated { AppServices.current?.writeAllShareTargets() }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
-        Task { @MainActor in await AppServices.current?.session.live?.registerPushToken(hex) }
+        Task { @MainActor in await AppServices.current?.registerPushToken(hex) }
     }
 
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
@@ -50,8 +50,8 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
     /// The Mac gives no completion handler nor deadline: the app keeps running.
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
         Task { @MainActor in
-            guard let live = AppServices.current?.session.live else { return }
-            let outcome = await live.handleRemoteNotification()
+            guard let services = AppServices.current else { return }
+            let outcome = await services.syncAll(first: services.account(of: userInfo)?.id)
             try? await UNUserNotificationCenter.current().setBadgeCount(outcome.badge)
         }
     }
@@ -75,7 +75,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationC
             }
             guard let services = AppServices.current else { return }
             // Reads first: opening the socket re-offers the open conversation's read.
-            services.session.readsHeld = !MacForeground.isForeground(appActive: NSApp.isActive,
+            services.accounts.readsHeld = !MacForeground.isForeground(appActive: NSApp.isActive,
                                                                      windowVisible: windowVisible,
                                                                      screenLocked: screenLocked)
             services.setActive(MacForeground.showsLive(windowVisible: windowVisible, screenLocked: screenLocked))

@@ -15,9 +15,13 @@ final class ShareModel {
 
     private(set) var phase: Phase = .loading
     private(set) var content = SharedContent()
-    private(set) var targets: ShareTargets?
+    /// Every account's conversations, in one list (multi-server spec): the account follows the conversation chosen.
+    private(set) var rows: [Row] = []
+    /// With two accounts or more, each row shows its server's badge.
+    private(set) var several = false
     var text = ""
     var query = ""
+    /// The chosen row's `id` (account and conversation).
     var selected: String?
     private(set) var sending = false
     /// Upload fraction of the attachment being sent, nil between uploads (and while a video is compressed).
@@ -27,22 +31,36 @@ final class ShareModel {
     /// A send stopped part way (or its last answer was lost): the conversation and the text are kept as
     /// they were, so « Envoyer » resumes the same share there, and the rest never leaves elsewhere.
     private(set) var resumesOnly = false
-    /// The conversations in the sheet's order: the one tapped in the system's share sheet first.
-    private var ordered: [ShareTargets.Conversation] = []
 
-    let tokens: TokenStore
+    /// A conversation of one account.
+    struct Row: Identifiable {
+        let accountId: String
+        let conversation: ShareTargets.Conversation
+        let serverURL: URL
+        let tokens: TokenStore
+        let badge: ServerBadge?
+        var id: String { accountId + "\u{1F}" + conversation.id }
+    }
+
     private let context: () -> NSExtensionContext?
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Shared-\(UUID().uuidString)", isDirectory: true)
-    /// Kept across attempts: it knows what already left.
+    /// Kept across attempts: it knows what already left (one account's, the one of the conversation chosen).
     private var sender: ShareSender?
 
     init(context: @escaping () -> NSExtensionContext?) {
         self.context = context
+    }
+
+    /// An account's token, where the app keeps it (`AppServices`).
+    private static func tokens(for accountId: String) -> TokenStore {
         #if DEBUG && os(macOS)
-        // Where a Debug Mac app keeps it (AppServices); without the App Group, no session.
-        tokens = ShareTargets.containerURL.map { DevFileTokenStore(directory: $0) as TokenStore } ?? InMemoryTokenStore()
+        // Where a Debug Mac app keeps it; without the App Group, no session.
+        return ShareTargets.containerURL.map {
+            DevFileTokenStore(directory: $0, fileName: DevFileTokenStore.fileName(for: accountId)) as TokenStore
+        } ?? InMemoryTokenStore()
         #else
-        tokens = KeychainTokenStore(accessGroup: Bundle.main.object(forInfoDictionaryKey: "BijeKeychainGroup") as? String)
+        return KeychainTokenStore(account: Account.tokenKey(for: accountId),
+                                  accessGroup: Bundle.main.object(forInfoDictionaryKey: "BijeKeychainGroup") as? String)
         #endif
     }
 
@@ -53,31 +71,64 @@ final class ShareModel {
             let read = await ShareIntake.read(items, into: folder)
             content = read
             text = ShareText.initial(texts: read.texts, urls: read.urls)
-            let targets = ShareTargets.defaultURL.flatMap(ShareTargets.read(from:))
-            self.targets = targets
-            applySuggestion(targets)
-            phase = targets != nil && tokens.token() != nil ? .ready : .signedOut
+            rows = Self.readRows()
+            phase = rows.isEmpty && !Self.hasAnySession() ? .signedOut : .ready
             #if os(iOS)
-            // Logged out since: iOS must not offer that account's conversations any more.
-            if phase == .signedOut { await ShareSuggestions.forgetAll() }
+            await applySuggestion()
             #endif
         }
     }
 
-    /// « Léa » tapped in the system's share sheet: the sheet opens with her conversation chosen, first in the list.
-    private func applySuggestion(_ targets: ShareTargets?) {
-        #if os(iOS)
+    #if os(iOS)
+    /// « Léa » tapped in the system's share sheet: the sheet opens with her conversation chosen, first in the list. The
+    /// iPhone only: macOS offers no conversation in its share menu.
+    private func applySuggestion() async {
         let suggested = ShareSuggestions.conversationId(of: context())
-        #else
-        let suggested: String? = nil   // macOS offers no conversation in its share menu.
-        #endif
-        (selected, ordered) = ShareSuggestions.opening(targets?.conversations ?? [], on: suggested)
+        let opening = ShareSuggestions.opening(rows, on: suggested, conversationId: { $0.conversation.id })
+        rows = opening.rows
+        selected = opening.selected?.id
+        // Logged out or left since: iOS must not offer it any more.
+        if phase == .signedOut {
+            await ShareSuggestions.forgetAll()
+        } else if let suggested, opening.selected == nil {
+            await ShareSuggestions.forget([suggested])
+        }
+    }
+    #endif
+
+    /// The accounts the app listed (`Accounts.json`), else the single account of an older app; each with the list it
+    /// left and its token. Merged by activity, like the app's list.
+    private static func readRows() -> [Row] {
+        let accounts = ShareTargets.containerURL.flatMap { AccountsStore(directory: $0).load()?.accounts }
+            ?? [Account(id: Account.mainId, serverURL: URL(string: "https://bije.invalid")!, userId: "")]
+        let badges = ServerBadges.resolve(accounts)
+        var all: [(order: Int, row: Row)] = []
+        for account in accounts {
+            let accountTokens = Self.tokens(for: account.id)
+            guard accountTokens.token() != nil, let url = ShareTargets.url(for: account.id),
+                  let targets = ShareTargets.read(from: url) else { continue }
+            for conversation in targets.conversations {
+                let row = Row(accountId: account.id, conversation: conversation, serverURL: targets.serverURL,
+                              tokens: accountTokens, badge: accounts.count >= 2 ? badges[account.id] : nil)
+                all.append((order: all.count, row: row))
+            }
+        }
+        return all.sorted { lhs, rhs in
+            let left = lhs.row.conversation.lastActivity ?? .distantPast
+            let right = rhs.row.conversation.lastActivity ?? .distantPast
+            return left != right ? left > right : lhs.order < rhs.order
+        }.map { $0.row }
+    }
+
+    private static func hasAnySession() -> Bool {
+        let accounts = ShareTargets.containerURL.flatMap { AccountsStore(directory: $0).load()?.accounts } ?? []
+        return accounts.contains { Self.tokens(for: $0.id).token() != nil }
     }
 
     /// Most recent first, after the one tapped in the system's share sheet; filtered by name, case and accents ignored.
-    var conversations: [ShareTargets.Conversation] {
+    var conversations: [Row] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? ordered : ordered.filter { ConversationSearch.matches($0.title, query: trimmed) }
+        return trimmed.isEmpty ? rows : rows.filter { ConversationSearch.matches($0.conversation.title, query: trimmed) }
     }
 
     var refusal: String? { SharePlan.refusal(text: text, attachments: content.items.map(\.attachment)) }
@@ -95,38 +146,40 @@ final class ShareModel {
 
     /// The chosen conversation's name, for « Envoyer à Léa ».
     var selectedTitle: String? {
-        targets?.conversations.first { $0.id == selected }?.title
+        rows.first { $0.id == selected }?.conversation.title
     }
 
-    func toggle(_ conversationId: String) {
+    func toggle(_ rowId: String) {
         guard !resumesOnly else { return }
-        selected = selected == conversationId ? nil : conversationId
+        selected = selected == rowId ? nil : rowId
     }
 
     func send() {
-        guard canSend, let conversationId = selected, let targets else { return }
+        guard canSend, let row = rows.first(where: { $0.id == selected }) else { return }
+        let conversationId = row.conversation.id
         sending = true
         error = nil
         // A shared video is compressed in the sheet's folder: whatever happens, it goes with it (`cleanUp`).
-        let sender = sender ?? ShareSender(api: HTTPAPIClient(baseURL: targets.serverURL, tokens: tokens),
+        let sender = sender ?? ShareSender(api: HTTPAPIClient(baseURL: row.serverURL, tokens: row.tokens),
                                            videoDirectory: folder.appendingPathComponent("Videos", isDirectory: true))
         self.sender = sender
         let text = text
         let items = content.items
+        #if os(iOS)
+        let (conversation, serverURL, tokens) = (row.conversation, row.serverURL, row.tokens)
+        #endif
         Task {
             do {
                 #if os(iOS)
                 // Fetched during the send: the sheet does not wait for it after.
-                let conversation = targets.conversations.first { $0.id == conversationId }
-                let tokens = tokens
-                async let image = Self.image(for: conversation, targets: targets, tokens: tokens)
+                async let image = ShareSuggestions.image(for: conversation, serverURL: serverURL, tokens: tokens)
                 #endif
                 try await sender.send(text: text, items: items, to: conversationId) { fraction in
                     Task { @MainActor in self.progress = fraction < 1 ? fraction : nil }
                 }
                 #if os(iOS)
                 // Before the sheet closes: iOS may stop the extension right after.
-                if let conversation { await ShareSuggestions.donate(conversation, image: await image) }
+                await ShareSuggestions.donate(conversation, image: await image)
                 #endif
                 finish()
             } catch {
@@ -137,13 +190,6 @@ final class ShareModel {
             }
         }
     }
-
-    #if os(iOS)
-    private static func image(for conversation: ShareTargets.Conversation?, targets: ShareTargets, tokens: TokenStore) async -> Data? {
-        guard let conversation else { return nil }
-        return await ShareSuggestions.image(for: conversation, serverURL: targets.serverURL, tokens: tokens)
-    }
-    #endif
 
     func cancel() {
         cleanUp()

@@ -1,11 +1,24 @@
 package com.riento.bije.ui.list
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import com.riento.bije.kit.accounts.ListFilter
+import com.riento.bije.kit.accounts.ServerBadge
+import com.riento.bije.ui.components.CornerBadge
+import com.riento.bije.ui.components.LocalMediaBaseUrl
+import com.riento.bije.ui.components.ServerBadgeView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,6 +122,27 @@ data class ListContent(
     val items: List<ConversationListItem> = emptyList(),
     val search: SearchContext = SearchContext(),
     val loaded: Boolean = false,
+    /** With two accounts or more (multi-server): each conversation's server badge, by conversation id. */
+    val badges: Map<String, ServerBadge> = emptyMap(),
+    /** Each conversation's server address, for its photos (`GET /media/…` of its own server). */
+    val mediaBases: Map<String, String> = emptyMap(),
+    /** « Tous » then one per server; empty with a single account. */
+    val filters: List<ListFilter> = emptyList(),
+    /** Each server's badge, by account id, for the filters. */
+    val serverBadges: Map<String, ServerBadge> = emptyMap(),
+    /** The chosen filter's account; null for « Tous ». */
+    val selectedFilter: String? = null,
+    /** With « Tous » and two accounts or more: the search's results, grouped by server. */
+    val searchGroups: List<SearchGroup> = emptyList(),
+)
+
+/** One server's part of a search on « Tous » (multi-server): its conversations, its search context, its messages. */
+data class SearchGroup(
+    val accountId: String,
+    val badge: ServerBadge,
+    val items: List<ConversationListItem>,
+    val search: SearchContext,
+    val messageSearch: MessageSearcher? = null,
 )
 
 /** What the list asks for; [com.riento.bije.ui.MainScreen] wires it to the live session. */
@@ -124,6 +158,9 @@ interface ListActions {
     /** « Non lu » ([unread]) or « Lu », from the swipe or the long-press menu. */
     suspend fun setUnread(conversationId: String, unread: Boolean)
     suspend fun startDirect(userId: String): String
+
+    /** A filter chosen (multi-server): an account, or null for « Tous ». */
+    fun selectFilter(accountId: String?) {}
 }
 
 /**
@@ -162,6 +199,10 @@ fun ConversationListScreen(
     // No row to scroll near the bottom of: the next page at once, until one shows or the end.
     val needsNextPage = trimmed.isNotEmpty() && visibleHits.isEmpty() && messages.canLoadMore
     LaunchedEffect(needsNextPage, messages.nextBefore) { if (needsNextPage) messageSearch?.loadMore() }
+    // Multi-server, « Tous »: each server's search of messages, its results under its own heading.
+    val groups = content.searchGroups
+    val groupMessages = groups.map { g -> key(g.accountId) { (g.messageSearch?.state ?: noMessageSearch).collectAsStateWithLifecycle().value } }
+    LaunchedEffect(query, groups.map { it.accountId }) { groups.forEach { it.messageSearch?.search(query) } }
 
     Scaffold(
         topBar = {
@@ -191,7 +232,12 @@ fun ConversationListScreen(
                         shape = RoundedCornerShape(24.dp),
                     )
                 }
-                if (trimmed.isNotEmpty()) {
+                if (content.filters.isNotEmpty()) {
+                    item("filters") { FilterRow(content, actions::selectFilter) }
+                }
+                if (trimmed.isNotEmpty() && groups.isNotEmpty()) {
+                    groupedResults(trimmed, groups, groupMessages, content, actions, ::run) { query = "" }
+                } else if (trimmed.isNotEmpty()) {
                     val results = ConversationSearch.results(trimmed, content.items, content.search)
                     fun openMessage(hit: MessageSearch.Hit) = actions.openMessage(hit.message.conversationId, hit.message.id, hit.message.seq)
                     // First of all, even when the words find nothing: that is where it helps most.
@@ -210,7 +256,7 @@ fun ConversationListScreen(
                     // People first (my direct conversations, then the others), then groups with the members found (#46).
                     if (results.directs.isNotEmpty() || results.people.isNotEmpty()) {
                         item("h-people") { SectionTitle("Personnes") }
-                        items(results.directs, key = { "c" + it.id }) { Row(it, actions, ::run) }
+                        items(results.directs, key = { "c" + it.id }) { Row(it, actions, ::run, badge = content.badges[it.id], mediaBase = content.mediaBases[it.id]) }
                         items(results.people, key = { "p" + it.id }) { user ->
                             PersonRow(user) {
                                 run {
@@ -223,7 +269,9 @@ fun ConversationListScreen(
                     }
                     if (results.groups.isNotEmpty()) {
                         item("h-groups") { SectionTitle("Groupes") }
-                        items(results.groups, key = { "c" + it.item.id }) { Row(it.item, actions, ::run, it.members) }
+                        items(results.groups, key = { "c" + it.item.id }) {
+                            Row(it.item, actions, ::run, it.members, badge = content.badges[it.item.id], mediaBase = content.mediaBases[it.item.id])
+                        }
                     }
                     // « Aucun résultat » stands alone: no empty « Messages » under it.
                     if (messageSearch != null && messages.showsSection && !nothingFound) {
@@ -243,7 +291,7 @@ fun ConversationListScreen(
                         if (messages.loadingMore) item("messages-more") { SearchMoreProgress() }
                     }
                 } else {
-                    items(content.items, key = { it.id }) { Row(it, actions, ::run) }
+                    items(content.items, key = { it.id }) { Row(it, actions, ::run, badge = content.badges[it.id], mediaBase = content.mediaBases[it.id]) }
                 }
             }
             if (content.loaded && content.items.isEmpty() && trimmed.isEmpty()) {
@@ -254,14 +302,21 @@ fun ConversationListScreen(
 }
 
 @Composable
-private fun Row(item: ConversationListItem, actions: ListActions, run: (suspend () -> Unit) -> Any, members: List<String> = emptyList()) {
+private fun Row(
+    item: ConversationListItem, actions: ListActions, run: (suspend () -> Unit) -> Any, members: List<String> = emptyList(),
+    badge: ServerBadge? = null, mediaBase: String? = null,
+) {
+    if (mediaBase != null && mediaBase != LocalMediaBaseUrl.current) {
+        CompositionLocalProvider(LocalMediaBaseUrl provides mediaBase) { Row(item, actions, run, members, badge, null) }
+        return
+    }
     var menu by remember { mutableStateOf(false) }
     val mark = MarkUnread.action(item.unreadCount, item.markedUnread)
     val toggleMark = { run { actions.setUnread(item.id, mark == MarkUnread.Action.MARK_UNREAD) }; Unit }
     Box {
         SwipeToMark(mark, toggleMark) { swipe ->
             ConversationRow(
-                item, onClick = { actions.open(item.id) }, onLongClick = { menu = true }, members = members,
+                item, onClick = { actions.open(item.id) }, onLongClick = { menu = true }, members = members, badge = badge,
                 // TalkBack cannot swipe: the same action, on the row.
                 modifier = swipe.semantics { customActions = listOf(CustomAccessibilityAction(mark.menuLabel) { toggleMark(); true }) },
             )
@@ -282,6 +337,8 @@ private fun Row(item: ConversationListItem, actions: ListActions, run: (suspend 
 fun ConversationRow(
     item: ConversationListItem, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: () -> Unit = {},
     members: List<String> = emptyList(),
+    /** Multi-server: the server's badge on the corner of the avatar. */
+    badge: ServerBadge? = null,
 ) {
     val palette = Bije.palette
     Row(
@@ -290,7 +347,10 @@ fun ConversationRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
-        Avatar(if (item.isGroup) AvatarKind.Group else AvatarKind.Person(item.title), item.avatarMediaId, Sizes.listAvatar, emoji = item.avatarEmoji)
+        Box {
+            Avatar(if (item.isGroup) AvatarKind.Group else AvatarKind.Person(item.title), item.avatarMediaId, Sizes.listAvatar, emoji = item.avatarEmoji)
+            CornerBadge(badge, Sizes.listAvatar)
+        }
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (item.kind.hasIcon) {
@@ -527,6 +587,107 @@ fun EmptyState(title: String, message: String, icon: androidx.compose.ui.graphic
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(message, style = MaterialTheme.typography.bodyMedium, color = Bije.palette.secondaryText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
+}
+
+/** « Tous » then one chip per server, with its badge and its unread conversations (multi-server). */
+@Composable
+private fun FilterRow(content: ListContent, onSelect: (String?) -> Unit) {
+    LazyRow(
+        Modifier.fillMaxWidth().testTag("list.filters"), contentPadding = PaddingValues(horizontal = Spacing.l),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        items(content.filters, key = { it.accountId ?: "all" }) { filter ->
+            val badge = filter.accountId?.let { content.serverBadges[it] }
+            FilterChip(
+                selected = filter.accountId == content.selectedFilter, onClick = { onSelect(filter.accountId) },
+                label = { Text(if (filter.unread > 0) "${filter.label} ${filter.unread}" else filter.label) },
+                leadingIcon = badge?.let { b -> { ServerBadgeView(b, 18.dp) } },
+                modifier = Modifier.testTag("list.filter.${filter.accountId ?: "all"}")
+                    .semantics { contentDescription = filter.label + if (filter.unread > 0) ", ${filter.unread} non lues" else "" },
+            )
+        }
+    }
+}
+
+/** A server's heading in the grouped search: its badge and its name. */
+@Composable
+private fun ServerHeading(badge: ServerBadge) = Row(
+    Modifier.fillMaxWidth().padding(start = Spacing.l, top = Spacing.l, bottom = Spacing.xs).testTag("search.server.${badge.accountId}"),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+) {
+    ServerBadgeView(badge, 20.dp)
+    Text(badge.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+}
+
+/** The search on « Tous » with two servers or more: each server's people, groups and messages under its heading. */
+private fun LazyListScope.groupedResults(
+    query: String, groups: List<SearchGroup>, messages: List<MessageSearchResults>, content: ListContent, actions: ListActions,
+    run: (suspend () -> Unit) -> Any, clearQuery: () -> Unit,
+) {
+    var any = false
+    var searching = false
+    // « Demander à l'IA » asks one server (rule 14): choosing it puts its filter on, where the question waits.
+    item("ask-pick") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("search.askPick")) {
+            Text(com.riento.bije.ui.accounts.AccountTexts.ASK_AI_PICK, style = MaterialTheme.typography.bodyMedium, color = Bije.palette.secondaryText)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                groups.forEach { group ->
+                    androidx.compose.material3.AssistChip(
+                        onClick = { actions.selectFilter(group.accountId) },
+                        label = { Text(group.badge.shortName) },
+                        leadingIcon = { ServerBadgeView(group.badge, 18.dp) },
+                        modifier = Modifier.testTag("search.askPick.${group.accountId}"),
+                    )
+                }
+            }
+        }
+    }
+    groups.forEachIndexed { index, group ->
+        val results = ConversationSearch.results(query, group.items, group.search)
+        val found = messages.getOrNull(index) ?: MessageSearchResults()
+        val known = group.items.associateBy { it.id }
+        val hits = found.hits.filter { it.message.conversationId in known }
+        if (found.phase == MessageSearchResults.Phase.LOADING || found.loadingMore) searching = true
+        if (results.isEmpty && hits.isEmpty()) return@forEachIndexed
+        any = true
+        val a = group.accountId
+        val base = content.mediaBases.entries.firstOrNull { it.key in known }?.value
+        item("g-$a") { ServerHeading(group.badge) }
+        if (results.directs.isNotEmpty() || results.people.isNotEmpty()) {
+            item("$a-h-people") { SectionTitle("Personnes") }
+            items(results.directs, key = { "$a-c" + it.id }) { Row(it, actions, run, badge = group.badge, mediaBase = content.mediaBases[it.id]) }
+            items(results.people, key = { "$a-p" + it.id }) { user ->
+                CompositionLocalProvider(LocalMediaBaseUrl provides (base ?: LocalMediaBaseUrl.current)) {
+                    PersonRow(user) {
+                        run {
+                            val id = actions.startDirect(user.id)
+                            clearQuery()
+                            actions.open(id)
+                        }
+                    }
+                }
+            }
+        }
+        if (results.groups.isNotEmpty()) {
+            item("$a-h-groups") { SectionTitle("Groupes") }
+            items(results.groups, key = { "$a-c" + it.item.id }) {
+                Row(it.item, actions, run, it.members, badge = group.badge, mediaBase = content.mediaBases[it.item.id])
+            }
+        }
+        if (hits.isNotEmpty()) {
+            item("$a-h-messages") { SectionTitle(MessageSearch.SECTION) }
+            itemsIndexed(hits, key = { _, hit -> "$a-m" + hit.message.id }) { i, hit ->
+                if (i >= hits.size - 3) LaunchedEffect(hit.message.id, found.hits.size) { group.messageSearch?.loadMore() }
+                known[hit.message.conversationId]?.let { item ->
+                    CompositionLocalProvider(LocalMediaBaseUrl provides (content.mediaBases[item.id] ?: LocalMediaBaseUrl.current)) {
+                        MessageResultRow(hit, found.query, item) { actions.openMessage(hit.message.conversationId, hit.message.id, hit.message.seq) }
+                    }
+                }
+            }
+            if (found.loadingMore) item("$a-more") { SearchMoreProgress() }
+        }
+    }
+    if (!any && !searching) item("none") { Hint("Aucun résultat pour « $query »") }
 }
 
 @Suppress("unused")

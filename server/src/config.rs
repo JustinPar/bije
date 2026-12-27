@@ -60,6 +60,9 @@ pub struct Config {
     pub apns: Option<ApnsConfig>,
     /// The Firebase service account key (JSON) for Android push (#74); None: no push to Android.
     pub fcm_service_account: Option<PathBuf>,
+    /// The push relay (#13, `PUSH_RELAY_URL`): devices that sent a `push_key` get their notifications through it,
+    /// sealed. Unset: `DEFAULT_PUSH_RELAY_URL`; `off`: none.
+    pub push_relay_url: Option<String>,
     pub auth_rate_burst: u32,
     pub auth_rate_refill_secs: u64,
     pub event_retention_days: i64,
@@ -103,6 +106,13 @@ pub struct Config {
     /// The setup code (`SETUP_CODE`): an invitation as long as the server has no human account, so that the first one
     /// is made from a browser. None: not set, or shorter than `MIN_SETUP_CODE_CHARS` (ignored, with a warning).
     pub setup_code: Option<Secret>,
+    /// The server's name before its administrator chooses one (`SERVER_NAME`, `server_info.rs`). None: `OPERATOR_NAME`,
+    /// else the host of `PUBLIC_URL`.
+    pub server_name: Option<String>,
+    /// Its short name (`SERVER_SHORT_NAME`), 12 characters at most. None: the first word of the name.
+    pub server_short_name: Option<String>,
+    /// Its colour (`SERVER_COLOR`), one of `server_info::PALETTE`. None: no colour (an unknown one is ignored).
+    pub server_color: Option<String>,
     /// The first human account gets a « Modération » group, chosen as the moderation group when none is. On outside
     /// the tests (no variable): most tests do not expect that group.
     pub auto_moderation_group: bool,
@@ -125,6 +135,19 @@ pub fn setup_code_from(raw: Option<&str>) -> Result<Option<Secret>, usize> {
 /// of `auth::generate_invite_code`: another setup code works only from a browser.
 pub fn is_app_invite_code(code: &str) -> bool {
     code.len() == 16 && code.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The push relay every server uses unless `PUSH_RELAY_URL` says otherwise (`relay/`, run by the project). Until it
+/// answers, a server that holds its own APNs/FCM keys falls back to sending directly.
+pub const DEFAULT_PUSH_RELAY_URL: Option<&str> = Some("https://push.bije.dev");
+
+/// `PUSH_RELAY_URL`: unset or blank gives the default relay, `off` none, anything else that address (no final `/`).
+pub fn push_relay_url_from(raw: Option<&str>) -> Option<String> {
+    match raw.map(str::trim).filter(|v| !v.is_empty()) {
+        None => DEFAULT_PUSH_RELAY_URL.map(str::to_string),
+        Some(v) if v.eq_ignore_ascii_case("off") => None,
+        Some(v) => Some(v.trim_end_matches('/').to_string()),
+    }
 }
 
 pub const DEFAULT_WEB_PUSH_KEY_PATH: &str = "secrets/web-push-vapid.pem";
@@ -239,6 +262,7 @@ impl Config {
             voice_audio_retention_days: env_parse("VOICE_AUDIO_RETENTION_DAYS", 0u32)?,
             apns,
             fcm_service_account: env_nonempty("FCM_SERVICE_ACCOUNT_PATH").map(PathBuf::from),
+            push_relay_url: push_relay_url_from(std::env::var("PUSH_RELAY_URL").ok().as_deref()),
             auth_rate_burst: env_parse("AUTH_RATE_BURST", 10u32)?,
             auth_rate_refill_secs: env_parse("AUTH_RATE_REFILL_SECS", 6u64)?,
             event_retention_days: env_parse("EVENT_RETENTION_DAYS", 90i64)?,
@@ -259,6 +283,15 @@ impl Config {
             operator_name: env_nonempty("OPERATOR_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             operator_contact: env_nonempty("OPERATOR_CONTACT").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             setup_code,
+            server_name: env_nonempty("SERVER_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            server_short_name: env_nonempty("SERVER_SHORT_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            server_color: env_nonempty("SERVER_COLOR").and_then(|v| {
+                let color = crate::server_info::palette_color(&v);
+                if color.is_none() {
+                    tracing::warn!("SERVER_COLOR {v} is not one of the palette's colours: ignored");
+                }
+                color
+            }),
             auto_moderation_group: true,
         };
         config.check_test_only_switches()?;
@@ -313,6 +346,7 @@ impl Config {
             voice_audio_retention_days: 0,
             apns: None,
             fcm_service_account: None,
+            push_relay_url: None,
             auth_rate_burst: 10_000,
             auth_rate_refill_secs: 1,
             event_retention_days: 90,
@@ -333,6 +367,9 @@ impl Config {
             operator_name: None,
             operator_contact: None,
             setup_code: None,
+            server_name: None,
+            server_short_name: None,
+            server_color: None,
             auto_moderation_group: false,
         }
     }
@@ -370,6 +407,15 @@ fn web_dir_from_env() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn push_relay_url_default_off_or_given() {
+        assert_eq!(push_relay_url_from(None), DEFAULT_PUSH_RELAY_URL.map(str::to_string));
+        assert_eq!(push_relay_url_from(Some("  ")), DEFAULT_PUSH_RELAY_URL.map(str::to_string));
+        assert_eq!(push_relay_url_from(Some("off")), None);
+        assert_eq!(push_relay_url_from(Some("OFF")), None);
+        assert_eq!(push_relay_url_from(Some("https://relay.example.org/")), Some("https://relay.example.org".into()));
+    }
 
     #[test]
     fn removed_variables_still_set_are_reported() {

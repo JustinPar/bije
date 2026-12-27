@@ -1,0 +1,86 @@
+{
+  "about": "Boîtes scellées des notifications passées par le relais (#13) : libsodium crypto_box_seal (X25519 + XSalsa20-Poly1305). sealed = base64(clé publique éphémère (32 octets) ‖ étiquette (16) ‖ texte chiffré), nonce = BLAKE2b-192(clé éphémère ‖ clé du destinataire). Toutes les valeurs binaires en base64 standard avec remplissage. Le texte clair est le JSON (UTF-8, compact) que le serveur scelle. producer bije-server : reproduit octet pour octet depuis ephemeral_secret_key (tests du serveur) ; libsodium : produit par la bibliothèque de référence (tools/push_seal_vectors.py). Chaque client doit ouvrir chaque boîte de boxes avec la clé secrète de key et retrouver plaintext, et refuser celles de must_not_open. Clés de test uniquement.",
+  "keys": [
+    {
+      "name": "alice-iphone",
+      "secret_key": "k4m8WWw9ySFFdhVQ5Lx61ZaaqJ/ioC/lgjk4iQEPQpQ=",
+      "public_key": "mQKJY/+3Muj/R2bkFdMy6oykjipgFEv1lLx8fH/Nezg="
+    },
+    {
+      "name": "bob-android",
+      "secret_key": "qg+SswvR3BnlOYjcPGkII7fJkk423BLCN00IIe2W9xs=",
+      "public_key": "X47Aen+Z2CbbrR019kgfHqSUCLmMgnEDGwr9YS5NHWc="
+    }
+  ],
+  "boxes": [
+    {
+      "producer": "bije-server",
+      "key": "alice-iphone",
+      "plaintext": "{\"server\":\"https://bije.example.org\",\"kind\":\"message\",\"title\":\"Léa dans Famille\",\"body\":\"On dîne à 20 h ? 🍝\",\"conversation_id\":\"0b4c9f0e-6a4e-4d1e-9c55-2f5d1f7d8a01\",\"message_id\":\"5f2b8c1d-3e4a-4b6c-8d9e-0f1a2b3c4d5e\",\"seq\":42,\"thread_id\":\"0b4c9f0e-6a4e-4d1e-9c55-2f5d1f7d8a01\",\"badge\":3}",
+      "ephemeral_secret_key": "CQxYM1VQdJl9saRs7QgfZaecz1hSnX9Bg2Migpb+0YE=",
+      "sealed": "v9ga1YhVIVhs7zwPYGSgOk8+TezU+9RyMim1+wM/mA1z7HRKxPTAiwjNzV2eH/rqFW1QL6tcQoT8at2SvSzH0QYR7SvtN222YcNVIEGo2eUQRPvTmy59uyVVQMateU/kYxpSWV4EjAnUwRitklbUlYeHSHygtIW2A1YvDtN4RPBIu723f2HqVUI2nrvceW2X06yxu1TPCR5C30ZtGZFd7aqnotzZ7es5FyWo7BETHPsuEqZbz+7mAAg38eAfEQkRS5WCk3mu6+EM1QX2Mj8XOu4cgLDkpoA+38T//mWpp5EBiOz/gMXzNyhEOaJYPOzrQgpLOrCNgMw44O8Z5+v+SAtbPPB6S/N3ouqS3klVmibIOpz+vbY2c7dyMnYwvrybvY51yez6i3kUANj8rNLGwsTb06aYpeebD2MtFaIKNzMG8kuR/Zp+wQdBYiJf92TaLxjoNVuC"
+    },
+    {
+      "producer": "libsodium",
+      "key": "alice-iphone",
+      "plaintext": "{\"server\":\"https://bije.example.org\",\"kind\":\"message\",\"title\":\"Léa dans Famille\",\"body\":\"On dîne à 20 h ? 🍝\",\"conversation_id\":\"0b4c9f0e-6a4e-4d1e-9c55-2f5d1f7d8a01\",\"message_id\":\"5f2b8c1d-3e4a-4b6c-8d9e-0f1a2b3c4d5e\",\"seq\":42,\"thread_id\":\"0b4c9f0e-6a4e-4d1e-9c55-2f5d1f7d8a01\",\"badge\":3}",
+      "sealed": "CxkknaiyaJk3iUK1igPRuACFzonb1J80lYZ4Aomr/yc10AD1SedPg9FgnV5XPb/9ee1CQHJYBKti9T+bnnInsW/n1TQo0IlsLmujS11TyHbBAzfrlyvExGPCHk7cPxPISARAjhIhHlmtrhZ2qiIOHqNgP8UFPeiaHwhCAAoc8i3omcLOA0ai+v5rV2rnR7/vEb25eg1gd/tBsk4lQCPxrOgHFBr239k+6NKYkaiM1XGbGCOfcxnDZBNo7sdg5Pg8dLUSnmQqUJQDa2Sqp6dlXciTWawkdrTDRfWoihKs2aiN2XU8YHlaDmqh/CzF7+ftyJ+4Z/wikUf5fPZkCZK4g3rCF7YOONnfqlc0SI8Jh6Yo1BLI4zRQhmdKOvRlMp60OG0PcfO01aL/lw+jk8KwDXOKw4Kfx35RwX2TCgeDGynRxD1s98wfOFlvsW6HinZ7Z5xYpT9U"
+    },
+    {
+      "producer": "bije-server",
+      "key": "bob-android",
+      "plaintext": "{\"server\":\"https://bije.example.org\",\"kind\":\"message\",\"title\":\"Rob te mentionne dans Asso\",\"body\":\"@Léa tu peux relire ?\",\"conversation_id\":\"7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6\",\"message_id\":\"9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d\",\"seq\":7,\"thread_id\":\"7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6\"}",
+      "ephemeral_secret_key": "zsswk87Q43nPkdUf6ObE3dd37B5Ssan+WUHY53AwmMU=",
+      "sealed": "UB7mmgRVZu1ggAMpskjL1J7fBXE9OcJ6pUOWNy6ihHoBLlMC8Dk7O+/khGyvO794ytrAJh57V5sL2IpPUEIcBn6XLYky/YYSAnt6RYT7taN6JXvlTdekmn/I7T9YNZON202wmBGaRzeE1eDWjl2tfvx0KiKk6SFzfzXP37oMEIuKxEjoJnxWtey0LgQ0dbHltYjDvlp1CyW39GlbDNUta+7XPtAalwfAkyQhyrrdBwZabVB0cgvf7PtWDSEWaKlex3r9Cf+5zUqbOlcYYLFXh2Kq3kSiBHl6oIEiK0ZKbh74f8R4NA+9iWLh+cYoAYEEUmedkjN0BIS0T+k3jzQBkiz1Q9N6lUeXHXIEo/VGXV0s6qvaeL8SjzclDovI1Cf8/KXj5tTgEEbHhzBeNIVURIrwFaesj9iRhqk89Bh9J52nKxFAGRLprUdyqShfEfsYpYXD"
+    },
+    {
+      "producer": "libsodium",
+      "key": "bob-android",
+      "plaintext": "{\"server\":\"https://bije.example.org\",\"kind\":\"message\",\"title\":\"Rob te mentionne dans Asso\",\"body\":\"@Léa tu peux relire ?\",\"conversation_id\":\"7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6\",\"message_id\":\"9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d\",\"seq\":7,\"thread_id\":\"7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6\"}",
+      "sealed": "27Va52bdF2gDlB6Dwwg0fbWEV4XpB7eWUZbAyAn78SSg2k37e2f/MEZcxiCoStlSW75V/pow7FcxA+yG8BNChiy5nieSgkQeyBwaUjpnk1wmdukfSliwB6vTjV69dXpY63PAHUJSvZ5dLdTffvkPPgW3jGlC3CShDDlvun4qjHXEFRRSCX8fdfEf6/OCm3z+PmwpDsKF97MXjsKeP3FDCWJRj2Pedll6hbRmS7Qy9VSeXihWdbJYUn474eQVXNy6sukA01q/7j87rJvXQkcfDFU21fXhC3winFFUWq/SzCQDa6FyJyrVf+5Q7roawqQt4CySiCzzmSxwYVa8jSFj39sLZslYcIxdG/pEC/vxYZv3Z5CC0j238AszVWhLLyF8X7FnmuSAKyBwVuHJgAy9oqNK24Rs1E65x845Tzbek+fJcw1awF/Hqxps2cSJ7pyDupc1"
+    },
+    {
+      "producer": "bije-server",
+      "key": "alice-iphone",
+      "plaintext": "{\"server\":\"https://bije.example.org\",\"kind\":\"bijou\",\"title\":\"💎 Les 30 ans de Rob\",\"body\":\"Tony t'invite : samedi 19 h\",\"bijou_id\":\"c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f\",\"thread_id\":\"bijou-c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f\",\"badge\":1}",
+      "ephemeral_secret_key": "XA110TdvXamwAXpIhy/O7FJKMSCQAcH7x7bt/+lk6sI=",
+      "sealed": "7FmXix5HhoX4h4r11FHuWOjbnWP0Or6pp2T5NPQqmx7T3mn/VZwmJRe+u+Dx+1gRPXfdK6I4sZHbpUYwetqQDMFVQVQVphrElx9zAC7rxLIi/v9T50Jsh529SDv1ThESzfLcPEKKuSihSoC1x/xDLUg8IdpbzDYUWtMVTZUCV1o87dq/dnphtBb0NnkeNoxQhdxpKp4tQICtL0xTd3cWJxL105RBAP8fKNzC9LNDNx4vBJs7U0EeyL5pkoyTxDW0JKQ+Agt1fkBP9crYdoZpKRH59/Un9bOQwFqMwqUAFROFWpcdIWuGVdY+RNL3nv9EC0oRlpXiK83ecVVp3zcWpZe/UmzD6ohpmBdSqy4huJIoRiWVDdzg36yR9q1sK8E="
+    },
+    {
+      "producer": "libsodium",
+      "key": "alice-iphone",
+      "plaintext": "{\"server\":\"https://bije.example.org\",\"kind\":\"bijou\",\"title\":\"💎 Les 30 ans de Rob\",\"body\":\"Tony t'invite : samedi 19 h\",\"bijou_id\":\"c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f\",\"thread_id\":\"bijou-c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f\",\"badge\":1}",
+      "sealed": "yC100Vw7ZxWehlinCLjmWH3KtMtqnw24KIgPZn4RFBHFqQZ1XEakz0WTbQJM1HfG6H74EQLdRdvlocPwGnuB2yuFXVAgxqMFYxNAROEiWLcAw4teG71MWUhZMPwHGgUlS9qT1ZMfFc41skjxKu7lsvKvWtWCZGY47F+oK5xnD0ojCA4W2jCSzNUhjEUuNzEz4VI8CEolHiLP2y6JrOVYxUJihQr4/JDeaA1oG0LV3x36ttGIAg9cqMpBdUS0fA1fuJSpyjF8rAGCc5YfV7/R83KZJocGA+X46Lr8KxSZSs6qyd+3Sap5oODs/NFk1OkV7xLfWdpClH6BLuS0QDvoXG38DU3RJk3F6Y7YAAUWZoeyQ2jli4NFj58dzsWXYTY="
+    },
+    {
+      "producer": "bije-server",
+      "key": "bob-android",
+      "plaintext": "{\"server\":\"https://bije.example.org\",\"kind\":\"read\",\"badge\":0}",
+      "ephemeral_secret_key": "5SrGxbM67xmc467fad2assWNhzWj+9Xn3OviDus+TLE=",
+      "sealed": "JpNpv2UqcJvQkS2KnbtJzEN5JhMwjGYeFAb3xrmxh11oHdO/J8hQ7Ttr4ew54LhRzMupXb/uQRjn2pXx1EUsaS/BBZgHmd+VOY/JQ6OQYWTC5OeZrOmx1S4JShpTkBWsvTtVf9lR028Fe2Lmng=="
+    },
+    {
+      "producer": "libsodium",
+      "key": "bob-android",
+      "plaintext": "{\"server\":\"https://bije.example.org\",\"kind\":\"read\",\"badge\":0}",
+      "sealed": "USP3rMl0rTZWbilThGEPS3NWSrkyUMuttj5zrrAQQhqNDCda4fZOKi+b5wfLhF0pD1Rox836LB/qO9fdLgzpgt0c9uHmmGMXnfQHClrs7ukxpIaKcf5z06gYO/3H2yW2BrFtJe/Psid+ciLV5g=="
+    }
+  ],
+  "must_not_open": [
+    {
+      "why": "scellée pour alice-iphone",
+      "key": "bob-android",
+      "sealed": "Mkaa/QfWrCr2b3CN0hME5jZrHB8W+FqZQD4E8pI+lRcR/AcxLz1lAZOGwPOMzy2KeS2rdd+OgCyCfByDxVSySMBMlL6ZYvJTdHo1k7TpN0gIcLksIly5SHAvuwyi0Vcm9ZheD7VkdsKmY2qAAmpg3AbG9DuRfox9TU/EriMadSebMBxOzkig9ERS2FRlVvDxdMIzmB/DPGblXt7DxsSIFMW4m6C1mZT7co1U798p0qucSqBndmy8qQgU+q6CUCpDcl3KtVYI/g8+xLjMC5lLzrDvBq85Jkgu0qiYMvddfJ7aX696suVeYrrc1hVA88Ufj4TXdnH058L0uQp7CaDVLO1pbplfjT+jYWSkvurbtiGdyueO+HFg+rC8RXFUf88hqiJURG92Kzp3B4x3/l+i64QtS7s9/LuCV12ULrob/8+f2MDTe+bP6I05gIG+qo5656P0LN26"
+    },
+    {
+      "why": "dernier octet modifié",
+      "key": "alice-iphone",
+      "sealed": "Mkaa/QfWrCr2b3CN0hME5jZrHB8W+FqZQD4E8pI+lRcR/AcxLz1lAZOGwPOMzy2KeS2rdd+OgCyCfByDxVSySMBMlL6ZYvJTdHo1k7TpN0gIcLksIly5SHAvuwyi0Vcm9ZheD7VkdsKmY2qAAmpg3AbG9DuRfox9TU/EriMadSebMBxOzkig9ERS2FRlVvDxdMIzmB/DPGblXt7DxsSIFMW4m6C1mZT7co1U798p0qucSqBndmy8qQgU+q6CUCpDcl3KtVYI/g8+xLjMC5lLzrDvBq85Jkgu0qiYMvddfJ7aX696suVeYrrc1hVA88Ufj4TXdnH058L0uQp7CaDVLO1pbplfjT+jYWSkvurbtiGdyueO+HFg+rC8RXFUf88hqiJURG92Kzp3B4x3/l+i64QtS7s9/LuCV12ULrob/8+f2MDTe+bP6I05gIG+qo5656P0LN27"
+    },
+    {
+      "why": "trop courte",
+      "key": "alice-iphone",
+      "sealed": "Mkaa/QfWrCr2b3CN0hME5jZrHB8W+FqZQD4E8pI+lRcR/AcxLz1lAQ=="
+    }
+  ]
+}
