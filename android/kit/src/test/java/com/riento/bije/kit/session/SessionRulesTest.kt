@@ -80,6 +80,7 @@ class SessionRulesTest {
         assertEquals(InviteLink(code, "https://bije.example.org:8443"), InviteLink.parse("bije.example.org:8443/invite/$code"))
         assertEquals(InviteLink(code, "http://localhost:8080"), InviteLink.parse("  http://localhost:8080/invite/9F86D081884C7D65/\n"))
         assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("https://bije.example.org/invite/$code/"))
+        assertEquals(InviteLink(code, null), InviteLink.parse("ftp://bije.example.org/invite/$code"))
         assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("https://bije.example.org/invite/$code?ref=sms#x"))
         assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("Rejoins-moi : https://bije.example.org/invite/$code !"))
         assertEquals(InviteLink(code, "https://bije.example.org"), InviteLink.parse("(https://bije.example.org/invite/$code)"))

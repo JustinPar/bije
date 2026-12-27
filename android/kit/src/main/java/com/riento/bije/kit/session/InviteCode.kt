@@ -33,6 +33,8 @@ data class InviteLink(val code: String, val server: String?) {
         private fun server(before: String): String? {
             val token = before.split(Regex("\\s+")).last()
             val scheme = Regex("https?://", RegexOption.IGNORE_CASE).find(token)
+            // Another scheme (`ftp://…`): no server, rather than the host read as an https address.
+            if (scheme == null && "://" in token) return null
             val address = scheme?.let { token.substring(it.range.first) }
                 ?: token.split(Regex("[^\\p{L}\\p{N}.:\\[\\]-]+")).last().dropWhile { !it.isLetterOrDigit() }
             return AppConfig.normalizedServerUrl(address)

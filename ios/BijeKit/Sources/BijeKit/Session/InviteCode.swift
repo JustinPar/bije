@@ -32,6 +32,8 @@ public enum InviteCode {
         if let start = schemes.max() {
             return AppConfig.normalizedServerURL(String(prefix[start...]))
         }
+        // Another scheme (`ftp://…`): no server, rather than the host read as an https address.
+        if prefix.contains("://") { return nil }
         return AppConfig.normalizedServerURL(lastWord(of: prefix))
     }
 
