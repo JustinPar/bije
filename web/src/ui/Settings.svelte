@@ -10,6 +10,7 @@
   import MyStats from './MyStats.svelte'
   import CalendarFeed from './CalendarFeed.svelte'
   import MyReminders from './MyReminders.svelte'
+  import BlockedPeople from './BlockedPeople.svelte'
 
   let { session, onClose, onAccountDeleted }: { session: Session; onClose: () => void; onAccountDeleted: () => void } = $props()
   let deleting = $state(false)
@@ -51,10 +52,12 @@
       <StyleEditor {session} />
       <ReplySuggestionSetting />
       <DevicesList {session} />
+      <BlockedPeople {session} />
       <section>
         <h3>Compte</h3>
         <p class="links">
           <a href="/confidentialite.html" target="_blank" rel="noopener">Confidentialité</a>
+          <a href="/conditions.html" target="_blank" rel="noopener">Conditions d’utilisation</a>
           <a href="/support.html" target="_blank" rel="noopener">Assistance</a>
         </p>
         <button class="danger" onclick={() => (deleting = true)}>Supprimer mon compte</button>

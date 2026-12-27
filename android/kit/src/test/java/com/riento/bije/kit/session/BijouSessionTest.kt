@@ -44,11 +44,11 @@ class BijouSessionTest {
     private val store = Store.inMemory()
     private val api = FakeApiClient()
     private val socket = FakeSocketClient()
-    private val live = LiveSession(Make.ME, "https://bije.pariente.org", store, api, InMemoryTokenStore("tok"), socket, clock = { now })
+    private val live = LiveSession(Make.ME, "https://bije.example.org", store, api, InMemoryTokenStore("tok"), socket, clock = { now })
     private val bijoux get() = live.bijoux
 
     private val invited: BijouDto = Fixture.decode<BijouDto>("bijou").copy(id = "b1", myStatus = BijouStatus.INVITED, visibility = "private")
-    private val feed = CalendarFeedDto("webcal://bije.pariente.org/agenda/t.ics", "https://bije.pariente.org/agenda/t.ics", offered = false)
+    private val feed = CalendarFeedDto("webcal://bije.example.org/agenda/t.ics", "https://bije.example.org/agenda/t.ics", offered = false)
     private val form = BijouForm(title = "Bière", startsAt = now.plusSeconds(86400))
 
     @After

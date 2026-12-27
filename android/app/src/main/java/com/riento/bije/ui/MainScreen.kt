@@ -88,6 +88,11 @@ import com.riento.bije.ui.details.LeaderboardScreen
 import com.riento.bije.ui.details.QuickReactionsHubScreen
 import com.riento.bije.ui.newconversation.NewConversationScreen
 import com.riento.bije.ui.publicgroups.PublicGroupsScreen
+import com.riento.bije.kit.presentation.Terms
+import com.riento.bije.kit.store.MySettings
+import com.riento.bije.kit.store.observeSettings
+import com.riento.bije.ui.safety.BlockedPeopleScreen
+import com.riento.bije.ui.safety.TermsDialog
 import com.riento.bije.ui.list.ConversationListScreen
 import com.riento.bije.ui.list.ListActions
 import com.riento.bije.ui.list.ListContent
@@ -314,8 +319,10 @@ fun MainScreen(
                         onMyStats = { nav.navigate("settings/stats") },
                         onLogout = { services.session.logout() },
                         onDeleteAccount = { nav.navigate("settings/delete") },
+                        onBlockedPeople = { nav.navigate("settings/blocked") },
                     )
                 }
+                composable("settings/blocked") { BlockedPeopleScreen(live) { nav.popBackStack() } }
                 // Success ends the session: the app goes back to onboarding on its own.
                 composable("settings/delete") {
                     DeleteAccountScreen(
@@ -340,6 +347,9 @@ fun MainScreen(
             }
         }
     }
+    // « Conditions d'utilisation » (#3): over everything until accepted, once per account.
+    val settings by remember(live) { live.store.observeSettings() }.collectAsStateWithLifecycle(MySettings())
+    if (Terms.mustAccept(settings)) TermsDialog(live.serverUrl) { live.acceptTerms() }
     // After the NavHost, so its graph is set. Back from the conversation returns to the list.
     // MainActivity is exported (launcher, invite and Bijou links): an intent from another app could name any
     // id, so only a conversation of this account is opened. Already open, it opens again (a new

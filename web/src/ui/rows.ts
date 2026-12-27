@@ -96,14 +96,15 @@ export function rows(data: Data, outbox: OutboxItem[], me: Uuid, now: Date): Row
     .sort((a, b) => b.date.getTime() - a.date.getTime())
 }
 
-/** What the list's search needs besides the rows (BijeKit's `Queries.searchContext`). */
-export function searchContext(data: Data, me: Uuid): SearchContext {
+/** What the list's search needs besides the rows (BijeKit's `Queries.searchContext`). The people I blocked (#3) are
+ * found neither among the people nor by their name in a group; my direct conversation with them still is, by its title. */
+export function searchContext(data: Data, me: Uuid, blocked: ReadonlySet<Uuid> = new Set()): SearchContext {
   const memberNames: Record<Uuid, string[]> = {}
   const directPartners = new Set<Uuid>()
   for (const conversation of Object.values(data.conversations)) {
     const others = otherMembers(data, conversation.id, me)
     if (conversation.kind === 'direct') for (const user of others) directPartners.add(user.id)
-    memberNames[conversation.id] = others.filter((u) => u.kind === 'human').map((u) => u.display_name)
+    memberNames[conversation.id] = others.filter((u) => u.kind === 'human' && !blocked.has(u.id)).map((u) => u.display_name)
   }
-  return { memberNames, directPartners, directory: Object.values(data.users).filter((u) => u.id !== me) }
+  return { memberNames, directPartners, directory: Object.values(data.users).filter((u) => u.id !== me && !blocked.has(u.id)) }
 }

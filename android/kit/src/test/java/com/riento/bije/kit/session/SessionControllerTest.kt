@@ -45,11 +45,12 @@ class SessionControllerTest {
             makeApi = { url, _, h -> apiUrls += url; hooks += h; api },
             makeSocket = { url, _ -> socketUrls += url; FakeSocketClient().also { sockets += it } },
         ),
-        defaultServerUrl = "http://localhost:8080",
     )
 
     init {
         api.sessionResult = Result.success(SessionResponse(tokenA, Make.user(Make.ME, "Moi"), "dev1"))
+        // The address of an earlier login: the app has no built-in server (#5).
+        store.setMeta(MetaKey.SERVER_URL, "http://localhost:8080")
     }
 
     @After
@@ -63,16 +64,16 @@ class SessionControllerTest {
 
     @Test
     fun registerWithAFullLinkStoresTokenAndMetaAndStartsTheSession() = runBlocking<Unit> {
-        controller.register("https://bije.pariente.org/", "Rejoins : https://bije.pariente.org/invite/9f86d081884c7d65 !", " Moi ", "12345678", "Pixel")
+        controller.register("https://bije.example.org/", "Rejoins : https://bije.example.org/invite/9f86d081884c7d65 !", " Moi ", "12345678", "Pixel")
         assertEquals(SessionController.Phase.ACTIVE, controller.phase.value)
         assertEquals(tokenA, tokens.token())
         assertEquals(Make.ME, store.meta(MetaKey.ME_USER_ID))
         assertEquals("dev1", store.meta(MetaKey.DEVICE_ID))
-        assertEquals("https://bije.pariente.org", store.meta(MetaKey.SERVER_URL))
+        assertEquals("https://bije.example.org", store.meta(MetaKey.SERVER_URL))
         assertEquals("9f86d081884c7d65", api.registerBodies.first()["invite_code"]!!.jsonPrimitive.content)
         assertEquals("Moi", api.registerBodies.first()["display_name"]!!.jsonPrimitive.content)
-        assertEquals(listOf("https://bije.pariente.org", "https://bije.pariente.org"), apiUrls)
-        assertEquals(listOf("wss://bije.pariente.org/ws"), socketUrls)
+        assertEquals(listOf("https://bije.example.org", "https://bije.example.org"), apiUrls)
+        assertEquals(listOf("wss://bije.example.org/ws"), socketUrls)
         assertEquals(listOf("start"), sockets.last().log.toList())
     }
 
@@ -89,6 +90,55 @@ class SessionControllerTest {
             assertEquals(OnboardingError.InvalidInvite, e)
         }
         assertTrue(api.calls.isEmpty())
+    }
+
+    /** #5: no built-in server; the field names it, else (sign-up only) the invite link. */
+    @Test
+    fun theServerComesFromTheInviteLinkOrTheField() = runBlocking<Unit> {
+        store.setMeta(MetaKey.SERVER_URL, null)
+        assertNull(controller.serverUrl)
+        for (blank in listOf(null, " ")) {
+            try {
+                controller.register(blank, "9f86d081884c7d65", "Moi", "12345678", null); fail()
+            } catch (e: OnboardingError) {
+                assertEquals(OnboardingError.MissingServerUrl, e)
+            }
+            try {
+                controller.login(blank, "Moi", "12345678", null); fail()
+            } catch (e: OnboardingError) {
+                assertEquals(OnboardingError.MissingServerUrl, e)
+            }
+        }
+        assertTrue(api.calls.isEmpty())
+        controller.register(null, "https://bije.example.org/invite/9f86d081884c7d65", "Moi", "12345678", null)
+        assertEquals("https://bije.example.org", store.meta(MetaKey.SERVER_URL))
+        controller.logout()
+        assertEquals("the last address is offered after a logout", "https://bije.example.org", controller.serverUrl)
+        controller.register("bije.example.net", "bije.example.org/invite/9f86d081884c7d65", "Moi", "12345678", null)
+        assertEquals("the visible field wins over the link", "https://bije.example.net", store.meta(MetaKey.SERVER_URL))
+    }
+
+    /** #5: an unusable field is refused even beside a full link, before any request. */
+    @Test
+    fun anUnusableFieldIsRefusedEvenBesideALink() = runBlocking<Unit> {
+        for (bad in listOf("https://a.b@evil.example", "https://evil.example/https://bije.example.org")) {
+            try {
+                controller.register(bad, "https://bije.example.org/invite/9f86d081884c7d65", "Moi", "12345678", null); fail()
+            } catch (e: OnboardingError) {
+                assertEquals(OnboardingError.InvalidServerUrl, e)
+            }
+        }
+        assertTrue(api.calls.isEmpty())
+    }
+
+    @Test
+    fun restoreWithoutAServerStaysOnboardingAndForgetsTheToken() {
+        store.setMeta(MetaKey.SERVER_URL, null)
+        tokens.save("tok")
+        store.setMeta(MetaKey.ME_USER_ID, Make.ME)
+        controller.restore()
+        assertEquals(SessionController.Phase.ONBOARDING, controller.phase.value)
+        assertNull("a token without its server is useless", tokens.token())
     }
 
     @Test
@@ -176,7 +226,7 @@ class SessionControllerTest {
 
     @Test
     fun loginRejectedWith401NeverWipes() = runBlocking<Unit> {
-        store.setMeta(MetaKey.SERVER_URL, "https://bije.pariente.org")
+        store.setMeta(MetaKey.SERVER_URL, "https://bije.example.org")
         store.saveUsers(listOf(Make.user("tom", "Tom")))
         var ended = false
         controller.onSessionEnded = { ended = true }
@@ -190,7 +240,7 @@ class SessionControllerTest {
         hooks.last().onUnauthorized("anything")
         assertEquals(SessionController.Phase.ONBOARDING, controller.phase.value)
         assertFalse(ended)
-        assertEquals("https://bije.pariente.org", store.meta(MetaKey.SERVER_URL))
+        assertEquals("https://bije.example.org", store.meta(MetaKey.SERVER_URL))
         assertEquals(1L, store.db.read { it.longOf("SELECT COUNT(*) FROM users") })
     }
 

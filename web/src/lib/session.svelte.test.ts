@@ -835,3 +835,54 @@ describe('Session private translation', () => {
     expect(session.translationLanguagesKnown).toEqual([{ code: 'fr', name: 'français' }])
   })
 })
+
+describe('Session report, block and terms (#3)', () => {
+  it('blocking and unblocking show at once; the terms once accepted are no longer asked', async () => {
+    const api = fakeApi(async () => snapshot)
+    api.settings = async () => ({ ...DEFAULT_SETTINGS, terms_accepted: false, blocked_user_ids: ['ann'] })
+    const calls: string[] = []
+    api.blockUser = async (id) => { calls.push(`block ${id}`) }
+    api.unblockUser = async (id) => { calls.push(`unblock ${id}`) }
+    api.acceptTerms = async () => { calls.push('terms') }
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket(), cache: null })
+    await session.loadSettings()
+    expect([...session.blocked]).toEqual(['ann'])
+    await session.setBlocked('tom', true)
+    expect([...session.blocked]).toEqual(['ann', 'tom'])
+    await session.setBlocked('ann', false)
+    expect([...session.blocked]).toEqual(['tom'])
+    await session.acceptTerms()
+    expect(session.settings?.terms_accepted).toBe(true)
+    expect(calls).toEqual(['block tom', 'unblock ann', 'terms'])
+  })
+
+  it('a refused block changes nothing', async () => {
+    const api = fakeApi(async () => snapshot)
+    api.blockUser = async () => { throw new ApiError(400, 'bad_request', 'not a person') }
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket(), cache: null })
+    await session.loadSettings()
+    await expect(session.setBlocked('ia', true)).rejects.toBeInstanceOf(ApiError)
+    expect(session.blocked.size).toBe(0)
+  })
+
+  it('a reaction refused `blocked`: « Tu ne peux pas écrire… », forgotten when my settings change', async () => {
+    const api = fakeApi(async () => ({ ...snapshot, snapshot: { ...snapshot.snapshot!, messages: [message] } }))
+    api.setReaction = async () => { throw new ApiError(403, 'blocked', 'blocked') }
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket(), cache: null })
+    await session.syncNow()
+    await session.toggleReaction('m', '👍')
+    expect(session.writeRefused).toEqual({ g: true })
+    expect(session.syncError).toBeNull()
+    await session.loadSettings()
+    expect(session.writeRefused).toEqual({})
+  })
+
+  it('blocking or unblocking someone forgets « Tu ne peux pas écrire… »', async () => {
+    const api = fakeApi(async () => snapshot)
+    api.blockUser = async () => {}
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket(), cache: null })
+    session.writeRefused = { g: true }
+    await session.setBlocked('tom', true)
+    expect(session.writeRefused).toEqual({})
+  })
+})

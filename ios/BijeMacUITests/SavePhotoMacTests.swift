@@ -24,11 +24,16 @@ final class SavePhotoMacTests: XCTestCase {
         app.activate()
 
         require(app.buttons["onboarding.switch"], "onboarding shown").click()
+        // No server is built in (#5): the server on this Mac unless TEST_RUNNER_BIJE_UITEST_SERVER names another.
+        app.textFields["onboarding.server"].click()
+        app.typeText(env["BIJE_UITEST_SERVER"] ?? "http://localhost:8080")
         app.textFields["onboarding.name"].click()
         app.typeText(user)
         app.secureTextFields["onboarding.password"].click()
         app.typeText(password)
         app.buttons["onboarding.submit"].click()
+        // An account made before #3 (or by an older app) is asked to accept the terms once.
+        if app.buttons["terms.accept"].waitForExistence(timeout: 8) { app.buttons["terms.accept"].click() }
         let conversation = app.staticTexts
             .matching(NSPredicate(format: "value BEGINSWITH 'Pixb'")).firstMatch
         require(conversation, "signed in, conversation listed", timeout: 15).click()

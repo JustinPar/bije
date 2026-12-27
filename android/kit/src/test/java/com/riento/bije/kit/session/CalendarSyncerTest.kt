@@ -25,7 +25,7 @@ import java.time.Instant
 /** The event 📅 put in the calendar follows its Bijou (#255): the reconciler and the links, with a fake calendar. */
 @RunWith(RobolectricTestRunner::class)
 class CalendarSyncerTest {
-    private val server = "https://bije.pariente.org"
+    private val server = "https://bije.example.org"
     private val store = Store.inMemory()
     private val calendar = FakeCalendar()
     private val syncer = CalendarSyncer(store, calendar) { BijouRules.calendarEvent(it, server) }

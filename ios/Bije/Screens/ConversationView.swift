@@ -183,6 +183,18 @@ struct ConversationView: View {
     @State private var detailsGeneration = 0
     /// The composer has the keyboard focus (the Mac's ⌘V sends an image only from there or from no field).
     @State private var composerFocused = false
+    /// The people I blocked (#3): their group messages are grey lines, the composer of our direct conversation closed.
+    @State private var blockedIds: Set<String> = []
+    /// The grey lines tapped open during this visit.
+    @State private var revealedIds: Set<String> = []
+    /// « Signaler » is open on this message.
+    @State private var reportTarget: ReportTarget?
+    /// « Merci, le message a été signalé. » for two seconds.
+    @State private var reportedNotice: String?
+    /// « Bloquer aussi » failed after the report went through: said once the report sheet is gone.
+    @State private var reportBlockError: String?
+    /// « Bloquer <nom> » from a message's menu asks first.
+    @State private var blockRequest: BlockRequest?
 
     private var positions: [BubblePosition] {
         MessageLayout.positions(newestFirst: rows.map {
@@ -332,7 +344,7 @@ struct ConversationView: View {
             let row = rows.first { $0.id == target.id } ?? target.row
             MessageMenuOverlay(
                 target: target, isGroup: details?.isGroup == true, mentionNames: memberNames,
-                reactions: row.acceptsReplies ? quickReactions(for: row) : nil,
+                reactions: row.acceptsReplies && reactionsOffered ? quickReactions(for: row) : nil,
                 actions: menuActions(for: row),
                 onReact: { toggle($0.emoji, on: row, isMine: $0.isMine) },
                 onMoreReactions: { emojiPickerRow = row },
@@ -363,6 +375,24 @@ struct ConversationView: View {
             }
             .macSheet(width: 360, height: 420)
         }
+        .sheet(item: $reportTarget, onDismiss: {
+            // After the sheet: an alert asked while it is up would not show.
+            if let blockError = reportBlockError {
+                reportBlockError = nil
+                error = blockError
+            }
+        }) { target in
+            ReportSheet(target: target, submit: { reason, alsoBlock in
+                try await live.report(messageId: target.messageId, reason: reason,
+                                      alsoBlock: alsoBlock ? target.authorId : nil)
+            }, onReported: { outcome in
+                reportedNotice = Blocking.reportedText
+                // The report went through; only « Bloquer aussi » failed: said, never sent again.
+                reportBlockError = outcome.blockError
+            })
+            .macSheet(width: 420, height: 420)
+        }
+        .blockConfirmation($blockRequest) { setBlocked(true, userId: $0.userId) }
         .sheet(item: $emojiPickerRow) { row in
             EmojiPickerSheet { emoji in
                 // A picker sets a reaction; it never removes one already there.
@@ -423,6 +453,7 @@ struct ConversationView: View {
         .microphoneDeniedAlert($microphoneDenied)
         .photoSavedBanner($photoSaved)
         .savedBanner($reminderNotice, systemImage: nil, identifier: "reminder.scheduled")
+        .savedBanner($reportedNotice, identifier: "report.done")
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             photoItem = nil
@@ -544,13 +575,30 @@ struct ConversationView: View {
             let me = live.me
             let id = conversationId
             let count = limit
-            let observation = ValueObservation.tracking { db in
-                try Queries.messagePage(db, conversationId: id, me: me, limit: count)
+            let observation = ValueObservation.tracking { db -> [MessageRow] in
+                let page = try Queries.messagePage(db, conversationId: id, me: me, limit: count)
+                // The people I blocked (#3): their group messages hidden, their reactions out.
+                let isGroup = try ConversationRecord.fetchOne(db, key: id)?.isGroup ?? false
+                return Blocking.masked(page, isGroup: isGroup, blocked: try Queries.blockedUserIds(db))
             }
             do {
                 for try await value in observation.values(in: live.store.reader) {
                     rows = value
                     rowsLimit = count
+                }
+            } catch {}
+        }
+        .task(id: conversationId) {
+            revealedIds = []
+            let id = conversationId
+            let observation = ValueObservation.tracking { db in try Queries.settings(db) }.removeDuplicates()
+            var first = true
+            do {
+                for try await settings in observation.values(in: live.store.reader) {
+                    blockedIds = Set(settings.blockedUserIds)
+                    // My settings changed (#3): « Tu ne peux pas écrire… » goes until the next refusal.
+                    if !first { live.writeRefusals.forget(id) }
+                    first = false
                 }
             } catch {}
         }
@@ -688,6 +736,9 @@ struct ConversationView: View {
         if row.message.kind == "system" {
             // No menu on a system line.
             SystemMessageRow(text: row.message.body).flippedForList()
+        } else if row.hiddenAsBlocked && !revealedIds.contains(row.id) {
+            // Someone I blocked, in a group (#3): shown once tapped, still blocked.
+            HiddenMessageRow { revealedIds.insert(row.id) }.flippedForList()
         } else {
             bubble(row, position)
         }
@@ -836,7 +887,7 @@ struct ConversationView: View {
             isHighlighted: highlightedId == row.id,
             mentionNames: memberNames,
             onLongPress: actions.isEmpty || !Self.longPressMenu ? nil : { frame in openMenu(row, position, frame: frame) },
-            onDoubleTap: Self.doubleTapReacts ? QuickReactions.bubbleReaction(on: row, quick: quickReactionEmojis).map { tap in { toggleBubbleReaction(tap, on: row) } } : nil,
+            onDoubleTap: Self.doubleTapReacts && reactionsOffered ? QuickReactions.bubbleReaction(on: row, quick: quickReactionEmojis).map { tap in { toggleBubbleReaction(tap, on: row) } } : nil,
             isMenuTarget: menuTarget?.id == row.id,
             menuAccessibilityActions: accessibilityActions(for: row, menu: actions),
             isTranslating: live.translations.isTranslating(row.message.id))
@@ -883,16 +934,19 @@ struct ConversationView: View {
     /// actions as the iPhone's menu.
     @ViewBuilder private func macMenu(for row: MessageRow, actions: [MessageMenuAction]) -> some View {
         if row.acceptsReplies {
-            ControlGroup {
-                ForEach(quickReactions(for: row)) { reaction in
-                    Button { toggle(reaction.emoji, on: row, isMine: reaction.isMine) } label: {
-                        Self.emojiImage(reaction.emoji)
+            // Not in a direct conversation with someone I blocked (#3): the bar in place of the composer says it.
+            if reactionsOffered {
+                ControlGroup {
+                    ForEach(quickReactions(for: row)) { reaction in
+                        Button { toggle(reaction.emoji, on: row, isMine: reaction.isMine) } label: {
+                            Self.emojiImage(reaction.emoji)
+                        }
+                        .accessibilityLabel(reaction.isMine ? "Retirer \(reaction.emoji)" : reaction.emoji)
                     }
-                    .accessibilityLabel(reaction.isMine ? "Retirer \(reaction.emoji)" : reaction.emoji)
                 }
+                .controlGroupStyle(.palette)
+                Button("Autre réaction…", systemImage: "face.smiling") { emojiPickerRow = row }
             }
-            .controlGroupStyle(.palette)
-            Button("Autre réaction…", systemImage: "face.smiling") { emojiPickerRow = row }
             if !row.reactions.isEmpty {
                 // Also a long click on a capsule (a click reacts like it).
                 Button("Voir qui a réagi", systemImage: "person.2") { reactionsTarget = ReactionsTarget(id: row.message.id) }
@@ -973,6 +1027,26 @@ struct ConversationView: View {
                 run(reportingTo: $error) { try await live.closePoll(messageId: message.id) }
             })
         }
+        // #3: report any message of someone else; block (or unblock) its author when a person.
+        if Blocking.canReport(row) {
+            actions.append(MessageMenuAction(kind: .report, title: Blocking.reportTitle, systemImage: "flag") {
+                openReport(row)
+            })
+        }
+        if !row.isMine, let author = row.author, Blocking.canBlock(author, me: live.me) {
+            // The account's name, not the group nickname (#3).
+            let name = author.displayName
+            if blockedIds.contains(author.id) {
+                actions.append(MessageMenuAction(kind: .block, title: Blocking.unblockTitle(name), systemImage: "hand.raised.slash") {
+                    setBlocked(false, userId: author.id)
+                })
+            } else {
+                actions.append(MessageMenuAction(kind: .block, title: Blocking.blockTitle(name), systemImage: "hand.raised",
+                                                 isDestructive: true) {
+                    blockRequest = BlockRequest(userId: author.id, name: name)
+                })
+            }
+        }
         if row.isMine {
             // Not while a voice take exists: the recording bar and the edit bar share the composer.
             if ["text", "image", "file", "video"].contains(message.kind), recorder.phase == .idle {
@@ -989,6 +1063,42 @@ struct ConversationView: View {
         return actions
     }
 
+    /// « Signaler » on a message: « Bloquer aussi <nom> » for a person I have not blocked yet.
+    private func openReport(_ row: MessageRow) {
+        let authorId = row.message.authorId
+        reportTarget = ReportTarget(messageId: row.message.id, authorId: authorId,
+                                    authorName: row.author?.displayName ?? memberName(authorId),
+                                    offersBlock: Blocking.canBlock(row.author, me: live.me) && !blockedIds.contains(authorId))
+    }
+
+    private func setBlocked(_ blocked: Bool, userId: String) {
+        run(reportingTo: $error) { try await live.setBlocked(blocked, userId: userId) }
+    }
+
+    /// What takes the composer's place (#3): nothing, my block of the other person, or the server's refusal.
+    private var composerState: Blocking.ComposerState {
+        guard let details else { return .open }
+        return Blocking.composerState(isGroup: details.isGroup, other: details.isSelf ? nil : details.directPerson,
+                                      blocked: blockedIds, refused: live.writeRefusals.contains(conversationId))
+    }
+
+    /// The quick reactions (the menu's bar, the double tap): not while I block the other person of this direct
+    /// conversation (#3).
+    private var reactionsOffered: Bool { Blocking.offersReactions(composerState) }
+
+    /// A write here (edit, reaction, poll vote) refused with 403 `blocked` (#3): the notice above the composer says
+    /// it (or the bar of my own block), never an alert. Other errors show as usual.
+    private func runWrite(_ action: @escaping @MainActor () async throws -> Void) {
+        let conversation = conversationId
+        run(reportingTo: $error) {
+            do {
+                try await action()
+            } catch let failure as APIError where failure.code == "blocked" {
+                live.writeRefusals.refused(conversation)
+            }
+        }
+    }
+
     /// A member's name in this conversation (`Le Baron @Rob`, #261), people who left by their real name
     /// (`fallback` when unknown).
     private func memberName(_ userId: String, fallback: String = "Quelqu'un") -> String {
@@ -1003,6 +1113,10 @@ struct ConversationView: View {
                 do {
                     try await live.votePoll(messageId: messageId, optionIds: optionIds)
                     return true
+                } catch let failure as APIError where failure.code == "blocked" {
+                    // A direct conversation where one of us blocked the other (#3): the composer's notice says it.
+                    live.writeRefusals.refused(conversationId)
+                    return false
                 } catch let failure {
                     error = UserFacingError.message(for: failure)
                     return false
@@ -1036,7 +1150,7 @@ struct ConversationView: View {
     /// and « Réessayer » are already actions of the bubble.
     private func accessibilityActions(for row: MessageRow, menu: [MessageMenuAction]) -> [MessageMenuAction] {
         var actions: [MessageMenuAction] = []
-        if row.acceptsReplies {
+        if row.acceptsReplies && reactionsOffered {
             actions.append(MessageMenuAction(kind: .react, title: "Réagir", systemImage: "face.smiling") {
                 emojiPickerRow = row
             })
@@ -1254,7 +1368,7 @@ struct ConversationView: View {
     private var mentionSuggestions: [MentionComposer.Row] {
         guard details?.isGroup == true, editing == nil, commandAnchor == nil,
               let query = MentionComposer.query(in: draft) else { return [] }
-        let others = (details?.members ?? []).filter { $0.member.userId != live.me }
+        let others = Blocking.mentionable((details?.members ?? []).filter { $0.member.userId != live.me }, blocked: blockedIds)
         let menu = MentionComposer.menu(for: query, names: others.map(\.displayName), botNames: botNames,
                                         nicknames: mentionNicknames)
         return MentionComposer.rows(menu, unfolded: aiUnfolded)
@@ -1384,7 +1498,15 @@ struct ConversationView: View {
                                                onResults: { showingSearchResults = true })
                 }
             } else {
-                composerArea
+                switch composerState {
+                case .blockedByMe(let userId, let name):
+                    BlockedComposerBar(name: name) { setBlocked(false, userId: userId) }
+                case .cannotWrite:
+                    CannotWriteNotice()
+                    composerArea
+                case .open:
+                    composerArea
+                }
             }
         }
         .composerBarBackground()
@@ -1762,13 +1884,15 @@ struct ConversationView: View {
     }
 
     private func send() {
+        // A new try: a `blocked` refusal before says nothing about this one (#3).
+        live.writeRefusals.forget(conversationId)
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if let editing {
             // A caption (photo, file, video) may be emptied; a text may not.
             guard !text.isEmpty || ["image", "file", "video"].contains(editing.message.kind) else { return }
             self.editing = nil
             draft = ""
-            run(reportingTo: $error) { try await live.edit(messageId: editing.message.id, body: text) }
+            runWrite { try await live.edit(messageId: editing.message.id, body: text) }
             return
         }
         if let photo = pendingPhoto {
@@ -2290,7 +2414,7 @@ struct ConversationView: View {
             return
         }
         #endif
-        run(reportingTo: $error) {
+        runWrite {
             try await live.toggleReaction(messageId: row.message.id, emoji: emoji, isMine: isMine)
             if haptic { Haptics.reaction() }
         }

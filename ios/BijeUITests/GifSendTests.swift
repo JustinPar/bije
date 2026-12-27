@@ -17,9 +17,16 @@ final class GifSendTests: XCTestCase {
         app.launchArguments = ["-BijeResetState"]
         app.launch()
 
-        type(invite, into: require(app.textFields["onboarding.invite"], "onboarding shown"))
+        type(UITestServer.address, into: require(app.textFields["onboarding.server"], "onboarding shown"))
+        type(invite, into: app.textFields["onboarding.invite"])
         type("Gif\(suffix)", into: app.textFields["onboarding.name"])
         type("correct horse", into: app.secureTextFields["onboarding.password"])
+        // « J'accepte les conditions d'utilisation » (#3): « Créer le compte » waits for it.
+        let terms = app.switches["onboarding.terms"]
+        for _ in 0..<3 where !(terms.exists && terms.isHittable) { app.swipeUp() }
+        XCTAssertTrue(terms.waitForExistence(timeout: 5), "terms checkbox shown")
+        if terms.value as? String != "1" { terms.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
+        XCTAssertEqual(terms.value as? String, "1", "terms accepted")
         app.buttons["onboarding.submit"].tap()
         let newConversation = require(app.buttons["list.new"], "registered", timeout: 15)
         for label in ["Plus tard", "Not Now"] where app.buttons[label].waitForExistence(timeout: 3) {

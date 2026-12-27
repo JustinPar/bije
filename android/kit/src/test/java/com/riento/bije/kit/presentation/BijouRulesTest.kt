@@ -256,23 +256,23 @@ class BijouRulesTest {
 
     @Test
     fun calendarEventDefaultsToTwoHoursAndEndsWithTheLink() {
-        val e = BijouRules.calendarEvent(base.copy(endsAt = null), "https://bije.pariente.org/")
+        val e = BijouRules.calendarEvent(base.copy(endsAt = null), "https://bije.example.org/")
         assertEquals("💎 Les 30 ans de Rob", e.title)
         assertEquals(base.startsAt.plusSeconds(7200), e.end)
         assertEquals("Le Perchoir", e.location)
-        assertEquals("Apportez un gâteau.\n\nhttps://bije.pariente.org/b/${base.id}", e.notes)
-        assertEquals("https://bije.pariente.org/b/${base.id}", BijouRules.calendarEvent(base.copy(description = " "), "https://bije.pariente.org").notes)
+        assertEquals("Apportez un gâteau.\n\nhttps://bije.example.org/b/${base.id}", e.notes)
+        assertEquals("https://bije.example.org/b/${base.id}", BijouRules.calendarEvent(base.copy(description = " "), "https://bije.example.org").notes)
         // The event's link opens the app.
-        assertEquals(AppLink.Bijou(base.id), AppLink.parse(e.notes.substringAfterLast("\n"), "https://bije.pariente.org/"))
+        assertEquals(AppLink.Bijou(base.id), AppLink.parse(e.notes.substringAfterLast("\n"), "https://bije.example.org/"))
     }
 
     @Test
     fun googleAndMapsUrls() {
-        val e = BijouRules.calendarEvent(base.copy(startsAt = Instant.parse("2026-10-24T19:00:00Z"), endsAt = null), "https://bije.pariente.org")
+        val e = BijouRules.calendarEvent(base.copy(startsAt = Instant.parse("2026-10-24T19:00:00Z"), endsAt = null), "https://bije.example.org")
         val template = BijouRules.googleTemplateUrl(e)
         assertTrue(template.startsWith("https://calendar.google.com/calendar/render?action=TEMPLATE&text="))
         assertTrue(template.contains("&dates=20261024T190000Z/20261024T210000Z"))
-        val webcal = "webcal://bije.pariente.org/agenda/abc.ics"
+        val webcal = "webcal://bije.example.org/agenda/abc.ics"
         val subscribe = BijouRules.googleSubscribeUrl(webcal)
         assertEquals(webcal, URLDecoder.decode(subscribe.substringAfter("cid="), "UTF-8"))
         assertEquals("https://www.google.com/maps/search/?api=1&query=Le%20Perchoir%2C%20Paris", BijouRules.mapsUrl("Le Perchoir, Paris"))

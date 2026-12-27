@@ -1,9 +1,10 @@
-# Only server/, contract/, web/, the release notes and the entrypoint go into the image: everything else stays out of the build context.
+# Only server/, contract/, web/, the release notes, the logo and the entrypoint go into the image: everything else stays out of the build context.
 *
 !server
 !contract
 !web
 !docs/notes-de-version.md
+!docs/brand/bije-logo.svg
 !deploy/docker-entrypoint.sh
 server/target
 server/media

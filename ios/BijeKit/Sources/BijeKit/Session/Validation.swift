@@ -21,8 +21,10 @@ public enum OnboardingValidation {
 
 public enum OnboardingError: Error, Equatable {
     case invalidInvite
-    /// The « Serveur » override is not an `http(s)://host[:port]` address (see `AppConfig`).
+    /// The « Adresse du serveur » field is not an `http(s)://host[:port]` address (see `AppConfig`).
     case invalidServerURL
+    /// No server (#5): a login, or a bare invite code, with the « Adresse du serveur » field empty.
+    case missingServerURL
 }
 
 /// The server is older than the feature (mixed versions during a rollout).
@@ -49,6 +51,8 @@ public enum FeatureUnavailable: Error, Equatable, Sendable {
     case messageSearch
     /// « Demander à l'IA » in the search (2026-11-06).
     case askAI
+    /// Reporting a message, blocking a person, the terms of use (#3, 2026-12-26).
+    case moderation
 }
 
 /// French text for any error an action can throw. Branches on the stable `code`, never on the
@@ -68,15 +72,21 @@ public enum UserFacingError {
                 return MessageSearch.unavailable
             case .askAI:
                 return AskAI.Failure.notSupported.text
+            case .moderation:
+                return "Ton serveur ne gère pas encore cette fonction. Réessaie après sa mise à jour."
             }
         }
         if let error = error as? OnboardingError {
             switch error {
             case .invalidInvite: return "Colle le lien d'invitation complet ou le code de 16 caractères."
             case .invalidServerURL: return "Adresse du serveur invalide."
+            case .missingServerURL: return "Indique l'adresse de ton serveur Bije."
             }
         }
         if let error = error as? ShareRefusal {
+            return error.text
+        }
+        if let error = error as? ReportFailure {
             return error.text
         }
         if let error = error as? ImagePreparationError {
@@ -134,6 +144,8 @@ public enum UserFacingError {
             case "ai_unavailable": return "L'IA est hors ligne."
             case "ai_timeout": return "L'IA a mis trop de temps à répondre."
             case "bad_request": return "Demande refusée par le serveur."
+            // A direct conversation where one of us blocked the other (#3): never says who.
+            case "blocked": return Blocking.cannotWriteText
             default: return status >= 500 ? "Le serveur a un problème. Réessaie plus tard." : "Une erreur est survenue."
             }
         }
@@ -153,6 +165,14 @@ public enum UserFacingError {
     public static func registrationMessage(for error: Error) -> String {
         if let error = error as? APIError, error.code == "bad_request" {
             return "Ce nom est déjà pris. Choisis-en un autre."
+        }
+        return message(for: error)
+    }
+
+    /// Adding a member (#3): 403 `blocked` when that person blocked me, said without telling it.
+    public static func addMemberMessage(for error: Error) -> String {
+        if let error = error as? APIError, error.code == "blocked" {
+            return Blocking.cannotAddText
         }
         return message(for: error)
     }

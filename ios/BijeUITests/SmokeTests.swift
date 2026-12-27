@@ -23,9 +23,16 @@ final class SmokeTests: XCTestCase {
         app.launch()
 
         // Onboarding
-        type(invite, into: require(app.textFields["onboarding.invite"], "onboarding shown"))
+        type(UITestServer.address, into: require(app.textFields["onboarding.server"], "onboarding shown"))
+        type(invite, into: app.textFields["onboarding.invite"])
         type("Smoke\(suffix)", into: app.textFields["onboarding.name"])
         type("correct horse", into: app.secureTextFields["onboarding.password"])
+        // « J'accepte les conditions d'utilisation » (#3): « Créer le compte » waits for it.
+        let terms = app.switches["onboarding.terms"]
+        for _ in 0..<3 where !(terms.exists && terms.isHittable) { app.swipeUp() }
+        XCTAssertTrue(terms.waitForExistence(timeout: 5), "terms checkbox shown")
+        if terms.value as? String != "1" { terms.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() }
+        XCTAssertEqual(terms.value as? String, "1", "terms accepted")
         app.buttons["onboarding.submit"].tap()
 
         // Conversation list; iOS may offer to save the password first.

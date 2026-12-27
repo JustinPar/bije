@@ -22,10 +22,13 @@ final class PhotoZoomTests: XCTestCase {
         app.launch()
 
         require(app.buttons["onboarding.switch"], "onboarding shown").tap()
+        type(UITestServer.address, into: app.textFields["onboarding.server"])
         type(user, into: app.textFields["onboarding.name"])
         type(password, into: app.secureTextFields["onboarding.password"])
         app.buttons["onboarding.submit"].tap()
         require(app.buttons["list.new"], "signed in", timeout: 15)
+        // An account made before #3 (or by an older app) is asked to accept the terms once.
+        if app.buttons["terms.accept"].waitForExistence(timeout: 5) { app.buttons["terms.accept"].tap() }
         for label in ["Plus tard", "Not Now"] where app.buttons[label].waitForExistence(timeout: 2) {
             app.buttons[label].tap()
         }

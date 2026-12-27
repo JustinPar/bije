@@ -78,6 +78,10 @@ pub async fn invite_from_settings(state: &AppState, conversation_id: Uuid, bijou
     if !rules::can_invite(row.is_public(), row.guests_can_invite, &viewer) {
         return Err(AppError::new(ErrorCode::Forbidden, "you may not invite to this bijou"));
     }
+    // Only now, so the code tells nothing to someone who may not invite (#3).
+    if crate::moderation::has_blocked(&mut *tx, user, actor).await? {
+        return Err(AppError::new(ErrorCode::Blocked, "this person blocked you"));
+    }
     let kind: Option<(String, bool)> = sqlx::query_as("SELECT kind, deleted_at IS NOT NULL FROM users WHERE id = $1")
         .bind(user)
         .fetch_optional(&mut *tx)

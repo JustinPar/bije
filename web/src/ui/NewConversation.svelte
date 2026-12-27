@@ -22,7 +22,7 @@
   let error = $state('')
   let titleField = $state<HTMLInputElement>()
 
-  const people = $derived(directory(Object.values(session.data.users), session.me.id, kind))
+  const people = $derived(directory(Object.values(session.data.users), session.me.id, kind, session.blocked))
   const ready = $derived(canCreateGroup(title, selected.length, isPublic))
 
   onMount(() => {

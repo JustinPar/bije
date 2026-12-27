@@ -56,6 +56,12 @@ class ContractRequestsTest {
     private val cases = listOf(
         case("register") { register(Requests.register("INVITE", "Ana", "un mot de passe", "Pixel 9")) },
         case("register") { register(Requests.register("INVITE", "Ana", "un mot de passe", null)) },
+        case("register") { register(Requests.register("INVITE", "Ana", "un mot de passe", "Pixel 9", acceptedTerms = true)) },
+        case("acceptTerms") { acceptTerms() },
+        case("blockUser") { blockUser(U) },
+        case("unblockUser") { unblockUser(U) },
+        case("reportMessage") { reportMessage(M, "Insultes") },
+        case("reportMessage") { reportMessage(M, null) },
         case("login") { login(Requests.login("Ana", "un mot de passe", "Pixel 9")) },
         case("logout") { logout() },
         case("registerPushToken") { registerPushToken("fcm-token") },

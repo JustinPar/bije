@@ -24,6 +24,8 @@ class Outbox(
     private val onProgress: (clientId: String, progress: UploadProgress?) -> Unit = { _, _ -> },
     /** A message just marked failed by a definitive error (a « / » command's 400, #267). */
     private val onFailed: (item: OutboxRecord, error: ApiError) -> Unit = { _, _ -> },
+    /** A message the server accepted (#3: its conversation's « Tu ne peux pas écrire… » goes). */
+    private val onSent: (item: OutboxRecord) -> Unit = {},
     /** The device's language, sent with each message for `/traduire` in reply (2026-11-04). */
     private val locale: () -> String = { java.util.Locale.getDefault().toLanguageTag() },
 ) {
@@ -87,6 +89,7 @@ class Outbox(
                 }
                 store.completeOutbox(item.clientId, message)
                 if (item.hasUpload) onProgress(item.clientId, null)
+                onSent(item)
             } catch (e: ApiError) {
                 if (item.hasUpload) onProgress(item.clientId, null)
                 // Klipy down (503 gifs_unavailable) on a picker GIF: definitive for that item, so the queue moves on.

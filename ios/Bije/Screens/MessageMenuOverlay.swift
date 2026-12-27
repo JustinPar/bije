@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One entry of a message's menu: a row of the overlay's card, and an accessibility action of the bubble.
 struct MessageMenuAction: Identifiable {
-    enum Kind: Hashable { case retry, reply, copy, translate, translateTo, hideTranslation, save, readers, closePoll, edit, delete, react }
+    enum Kind: Hashable { case retry, reply, copy, translate, translateTo, hideTranslation, save, readers, closePoll, report, block, edit, delete, react }
     let kind: Kind
     let title: String
     let systemImage: String

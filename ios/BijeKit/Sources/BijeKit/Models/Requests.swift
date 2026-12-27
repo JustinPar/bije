@@ -8,12 +8,16 @@ public struct RegisterRequest: Encodable, Equatable, Sendable {
     public var displayName: String
     public var password: String
     public var deviceName: String?
+    /// `true`: « J'accepte les conditions d'utilisation » was ticked (#3); nil is left out (an older server ignores it).
+    public var acceptedTerms: Bool?
 
-    public init(inviteCode: String, displayName: String, password: String, deviceName: String?) {
+    public init(inviteCode: String, displayName: String, password: String, deviceName: String?,
+                acceptedTerms: Bool? = nil) {
         self.inviteCode = inviteCode
         self.displayName = displayName
         self.password = password
         self.deviceName = deviceName
+        self.acceptedTerms = acceptedTerms
     }
 }
 
@@ -26,6 +30,20 @@ public struct LoginRequest: Encodable, Equatable, Sendable {
         self.displayName = displayName
         self.password = password
         self.deviceName = deviceName
+    }
+}
+
+/// `POST /messages/{id}/report` (#3): the reason, trimmed, nil (sent as `null`) when blank.
+public struct ReportRequest: Encodable, Equatable, Sendable {
+    public var reason: String?
+
+    public init(reason: String?) { self.reason = reason }
+
+    enum CodingKeys: String, CodingKey { case reason }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        if let reason { try c.encode(reason, forKey: .reason) } else { try c.encodeNil(forKey: .reason) }
     }
 }
 

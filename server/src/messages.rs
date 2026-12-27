@@ -365,6 +365,7 @@ pub async fn send_message(state: &AppState, author_id: Uuid, conversation_id: Uu
         }
         return Ok((m, false));
     }
+    crate::moderation::require_not_blocked_in(&state.db, conversation_id, author_id).await?;
 
     let mut poll = None;
     let (kind, body, media_id) = match req.kind.as_str() {
@@ -460,7 +461,7 @@ pub async fn send_and_trigger(state: &AppState, author_id: Uuid, conversation_id
         (status = 201, description = r#"Sent."#, body = crate::dto::MessageDto),
         (status = 400, description = r#"`bad_request`: empty or too long body, missing media or of another kind, a quote from another conversation, an invalid poll, a malformed command, too many pending reminders."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`: not a member of the conversation (also for an unknown conversation)."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`: not a member of the conversation (also for an unknown conversation); `blocked`: a direct conversation where one of us blocked the other."#, body = crate::error::ErrorBody),
         (status = 503, description = r#"`ai_unavailable`: translation impossible, nothing stored."#, body = crate::error::ErrorBody),
         (status = 504, description = r#"`ai_timeout`: translation too slow, nothing stored."#, body = crate::error::ErrorBody),
     ),
@@ -510,7 +511,7 @@ async fn update_and_emit(state: &AppState, update_sql: &str, id: Uuid, body: Opt
         (status = 200, description = r#"The message."#, body = crate::dto::MessageDto),
         (status = 400, description = r#"`not_editable`: a voice message, a poll, a Bijou card; `bad_request`: a deleted or `system` message, an empty or too long text."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`; `not_author`."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`; `not_author`; `blocked`: a direct conversation where one of us blocked the other."#, body = crate::error::ErrorBody),
         (status = 404, description = r#"`not_found`."#, body = crate::error::ErrorBody),
     ),
 )]
@@ -518,6 +519,7 @@ pub async fn edit(State(state): State<AppState>, auth: AuthUser, Path(id): Path<
     let current = load_message(&state.db, id).await?;
     authz::require_member(&state.db, current.conversation_id, auth.user_id).await?;
     authz::check_author(current.author_id, auth.user_id)?;
+    crate::moderation::require_not_blocked_in(&state.db, current.conversation_id, auth.user_id).await?;
     if current.deleted_at.is_some() {
         return Err(AppError::bad_request("message is deleted"));
     }
@@ -565,8 +567,15 @@ pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Pat
         return Err(AppError::bad_request("system messages cannot be deleted"));
     }
     authz::check_author(current.author_id, auth.user_id)?;
+    Ok(Json(delete_message(&state, current).await?))
+}
+
+/// Empties `current` as its author's `DELETE /messages/{id}` does (also `server delete-message`, #3). Already deleted:
+/// returned as it is.
+pub async fn delete_message(state: &AppState, current: MessageDto) -> AppResult<MessageDto> {
+    let id = current.id;
     if current.deleted_at.is_some() {
-        return Ok(Json(current));
+        return Ok(current);
     }
     let sql = format!(
         "WITH transcript AS (DELETE FROM voice_transcripts WHERE message_id = $1), forget AS (DELETE FROM message_translations WHERE message_id = $1)
@@ -581,8 +590,8 @@ pub async fn delete(State(state): State<AppState>, auth: AuthUser, Path(id): Pat
     // The AI memory forgets what only this message taught it, in the same transaction.
     crate::ai::memory::store::forget_deleted_message(&mut tx, message.conversation_id, message.seq).await?;
     tx.commit().await?;
-    events::poke_conversation(&state, message.conversation_id).await;
-    Ok(Json(message))
+    events::poke_conversation(state, message.conversation_id).await;
+    Ok(message)
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -710,6 +719,9 @@ pub(crate) async fn toggle_reaction(state: &AppState, user_id: Uuid, id: Uuid, e
     if set && message.deleted_at.is_some() {
         return Err(AppError::bad_request("message is deleted"));
     }
+    if set {
+        crate::moderation::require_not_blocked_in(&state.db, message.conversation_id, user_id).await?;
+    }
     let mut tx = events::begin(&state.db).await?;
     let sql = if set {
         "INSERT INTO reactions (message_id, user_id, emoji) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING"
@@ -751,7 +763,7 @@ pub(crate) async fn toggle_reaction(state: &AppState, user_id: Uuid, id: Uuid, e
         (status = 204, description = r#"Done."#),
         (status = 400, description = r#"`bad_request`: an invalid emoji, a deleted message."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`; `blocked`: a direct conversation where one of us blocked the other."#, body = crate::error::ErrorBody),
         (status = 404, description = r#"`not_found`."#, body = crate::error::ErrorBody),
     ),
 )]

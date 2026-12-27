@@ -28,7 +28,7 @@ const uid = () => `${Date.now().toString(36)}${n++}`
 
 async function registerApp(request: APIRequestContext, name: string) {
   const code = invite().split('/').pop()
-  const resp = await request.post(`${BASE}/auth/register`, { data: { invite_code: code, display_name: name, password: 'correct horse', device_name: 'test' } })
+  const resp = await request.post(`${BASE}/auth/register`, { data: { invite_code: code, display_name: name, password: 'correct horse', device_name: 'test', accepted_terms: true } })
   expect(resp.status()).toBe(201)
   const body = await resp.json()
   return { token: body.token as string, id: body.user.id as string }
@@ -38,6 +38,7 @@ async function registerWeb(page: Page, name: string): Promise<string> {
   await page.goto(new URL(invite()).pathname)
   await page.getByLabel('Ton nom').fill(name)
   await page.getByLabel('Mot de passe').fill('correct horse')
+  await page.getByTestId('register-terms').check()
   await page.getByRole('button', { name: 'Créer mon compte' }).click()
   await expect(page.getByLabel('Rechercher une conversation')).toBeVisible()
   return (await (await page.request.get('/auth/web/session')).json()).user.id

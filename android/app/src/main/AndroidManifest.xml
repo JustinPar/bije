@@ -29,9 +29,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Invite links open the registration with the code filled in, a Bijou's link (`/b/<id>`, each `.` one
-                 character, like the iPhone's apple-app-site-association) its page. The site publishes
-                 /.well-known/assetlinks.json, so Android opens them in the app without asking. -->
+            <!-- Invite links open the registration with the link filled in (it names the server and the code), a Bijou's
+                 link (`/b/<id>`, each `.` one character, like the iPhone's apple-app-site-association) its page. The site
+                 publishes /.well-known/assetlinks.json, so Android opens them in the app without asking. Only the
+                 reference instance is declared (#5): another server's invite link is pasted into the app. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

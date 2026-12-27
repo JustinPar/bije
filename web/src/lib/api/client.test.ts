@@ -663,3 +663,25 @@ describe('Api private translation', () => {
     expect(calls.length).toBe(2)
   })
 })
+
+describe('Api report, block and terms (#3)', () => {
+  it('sends the sign-up with accepted_terms, then the report, the block and the terms routes', async () => {
+    const { api, calls } = recording(204)
+    await api.reportMessage('m1', 'Insultes')
+    await api.reportMessage('m1', null)
+    await api.blockUser('max')
+    await api.unblockUser('max')
+    await api.acceptTerms()
+    expect(calls.map((c) => [c.init.method, c.path, c.init.body ?? null])).toEqual([
+      ['POST', '/messages/m1/report', JSON.stringify({ reason: 'Insultes' })],
+      ['POST', '/messages/m1/report', JSON.stringify({ reason: null })],
+      ['PUT', '/users/max/block', null],
+      ['DELETE', '/users/max/block', null],
+      ['PUT', '/users/me/terms', null],
+    ])
+    expect(calls.every((c) => (c.init.headers as Record<string, string>)['X-Bije-Client'] === 'web')).toBe(true)
+    const signUp = recording(200, { user: {}, device_id: 'd' })
+    await signUp.api.register('code', 'Léa', 'motdepasse', 'Firefox', true)
+    expect(JSON.parse(signUp.calls[0].init.body as string)).toEqual({ invite_code: 'code', display_name: 'Léa', password: 'motdepasse', device_name: 'Firefox', accepted_terms: true })
+  })
+})

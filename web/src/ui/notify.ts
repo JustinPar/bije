@@ -56,6 +56,7 @@ export function notifyIncoming(
       authorName: author ? memberNameIn(data, conversation.id, author.id).text : 'Quelqu’un',
       // Neither an AI nor the system account (#213) mentions anyone, as on the server.
       authorIsHuman: (author?.kind ?? 'human') === 'human',
+      authorBlocked: session.blocked.has(message.author_id),
       conversation: {
         kind: conversation.kind,
         title: conversation.kind === 'group' ? titleOf(data, conversation, session.me.id) : conversation.title,

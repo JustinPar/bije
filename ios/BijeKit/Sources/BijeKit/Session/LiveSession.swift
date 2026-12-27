@@ -36,6 +36,8 @@ public final class LiveSession {
     public let translations: PrivateTranslationState
     /// The search's routes a 404 showed missing (message search, « Demander à l'IA »), for the rest of the session.
     public let searchAvailability = SearchAvailability()
+    /// The conversations where a send or a reaction came back 403 `blocked` (#3).
+    public let writeRefusals: WriteRefusals
     /// The conversation on screen (foreground notifications for it are not shown; its read
     /// position is re-offered on reconnect and foreground).
     public var openConversationId: String?
@@ -148,11 +150,16 @@ public final class LiveSession {
         let slash = SlashCommandState()
         self.slash = slash
         translations = PrivateTranslationState()
+        let refusals = WriteRefusals()
+        writeRefusals = refusals
         // The app's background task covers every outbox drain (a send just before locking the phone).
         let outbox = Outbox(api: api, store: store, onProgress: { clientId, fraction in
             Task { @MainActor in uploads.set(clientId, fraction) }
         }, backgroundActivity: backgroundActivity, onRejected: { item, error in
-            Task { @MainActor in slash.refused(item, error) }
+            Task { @MainActor in
+                slash.refused(item, error)
+                if error.code == "blocked" { refusals.refused(item.conversationId) }
+            }
         })
         self.outbox = outbox
         syncEngine = SyncEngine(api: api, store: store, me: me, outbox: outbox, legacySettings: legacySettings)
@@ -258,7 +265,11 @@ public final class LiveSession {
     private func alert(for messages: [MessageDTO]) {
         guard let onLocalAlerts, alertsArmed, !inBackground, !stopped else { return }
         let me = me
-        guard let alerts = try? store.reader.read({ db in try Queries.localAlerts(db, for: messages, me: me) }),
+        guard let alerts = try? store.reader.read({ db -> [LocalAlert.Content] in
+            // Never for someone I blocked (#3), like the server's pushes.
+            let blocked = try Queries.blockedUserIds(db)
+            return try Queries.localAlerts(db, for: messages.filter { !blocked.contains($0.authorId) }, me: me)
+        }),
               !alerts.isEmpty else { return }
         onLocalAlerts(alerts)
     }

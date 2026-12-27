@@ -388,6 +388,26 @@ VAPID (#70, spec `docs/superpowers/specs/2026-10-16-web-push-design.md`).
 - `WEB_PUSH_ALLOW_ANY_ENDPOINT` reste absent en production (tests seulement) : avec un `PUBLIC_URL` en `https`, il
   empêche le serveur de démarrer, comme `KLIPY_ALLOW_PRIVATE` (#302).
 
+## Exploitant (pages légales)
+
+`/confidentialite.html`, `/support.html` et `/conditions.html` sont servies par le serveur lui-même (modèles
+`server/legal/`, inclus dans le binaire) et nomment l'exploitant à partir de deux variables (#5) :
+
+- `OPERATOR_NAME` : la personne ou l'association qui exploite le serveur. Absente : « l'exploitant de ce serveur ».
+- `OPERATOR_CONTACT` : une adresse e-mail (devient un lien `mailto:`) ou une adresse web `https://…`. Absente : les
+  pages ne donnent aucun contact, et le serveur écrit `OPERATOR_CONTACT not set` au démarrage.
+
+Les deux font partie de l'installation. Comme la clé Klipy, leurs valeurs ne vont que dans `~/bije/shared/.env` du
+serveur, jamais dans le dépôt (public) :
+
+- Mise en service : ajouter les deux lignes à la main, entre apostrophes droites, par exemple
+  `OPERATOR_NAME='Prénom Nom'` et `OPERATOR_CONTACT='adresse@exemple.fr'` (dotenvy refuse un espace hors guillemets ;
+  pour une apostrophe dans le nom, utiliser ’), puis `ssh … '<home>/bije/current/release.sh restart'` et
+  `deploy/verify.sh`. Vérifier : `curl -s https://<serveur>/support.html | grep -i contact`.
+- `deploy/bootstrap.sh --rewrite-env` réécrit le `.env` : exporter `OPERATOR_NAME` et `OPERATOR_CONTACT` dans le
+  terminal du Mac avant de le lancer, sinon les lignes reviennent vides.
+- Ces pages ne viennent plus du site web (`web/public/`) : un serveur sans site (`WEB_DIR` absent) les sert aussi.
+
 ## Service « bije » (admin alwaysdata)
 
 Dans les commandes ci-dessous, `<home>` est le résultat de `echo $HOME` sur le compte (le champ Commande d'un Service alwaysdata exige un chemin absolu : remplace `<home>` par ce résultat).
@@ -406,6 +426,8 @@ Le Service relance le serveur quand il s'arrête. Le bouton « Redémarrer » en
 1. `deploy/bootstrap.sh` : dossiers, clé APNs, `shared/.env` (demande le mot de passe PostgreSQL).
 2. `deploy/deploy.sh stage` : construit, envoie et active la release sans redémarrer.
 3. Créer le Service « bije » (ci-dessus), puis `deploy/deploy.sh check`.
+4. Créer dans l'app un groupe qui ne contient que l'exploitant (et ses modérateurs), puis le choisir comme groupe de
+   modération : `server moderation-group '<nom>'` (voir « Signalements et exclusions »).
 
 ## Déployer
 
@@ -469,6 +491,39 @@ Pas d'invitation dans l'app : depuis le Mac,
 
 affiche `https://bije.pariente.org/invite/<code>`, à envoyer ; le lien ou le code se colle dans l'écran
 d'accueil de l'app.
+
+### Signalements et exclusions (#3)
+
+Un message signalé dans l'app est posté par bije_app dans le groupe de modération, à examiner sous 24 h (règle de
+l'App Store). Les commandes se lancent sur le serveur, dans `~/bije/shared` (pour son `.env`) :
+
+    ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server moderation-group 'Modération'"
+    ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server reports"
+    ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server delete-message <id du message>"
+    ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server remove-user '<nom>'"
+
+Choisir ce groupe fait partie de l'installation (le serveur écrit un `warn` à chaque démarrage tant qu'il ne l'est
+pas). Il ne doit contenir que l'exploitant (et ses modérateurs) : ses membres lisent les messages signalés. Aucun autre
+groupe ne le remplace, pas même celui de l'alerte disque ; sans lui, les signalements sont seulement enregistrés et
+écrits dans les logs. `moderation-group` sans argument affiche le groupe actuel, `off` le retire. Détails :
+`server/README.md`, section Modération.
+
+## Serveur de démonstration (`server demo-seed`)
+
+Pour la relecture de l'App Store (#5, dossier `docs/app-store/README.md`), sur un serveur **dédié à la
+démonstration**, jamais sur la production : la commande se sert de comptes existants s'ils portent les mêmes noms.
+
+    server demo-seed
+    server demo-seed --reset-passwords
+
+Elle crée, s'ils manquent, trois comptes fictifs (« Apple Review », « Camille », « Hugo », conditions d'utilisation
+acceptées), le groupe « Les copains » avec l'IA, une conversation à deux entre Camille et Apple Review, des messages,
+des réactions et un sondage ; « Apple Review » y garde des non-lus pour le résumé. Elle affiche l'adresse du serveur,
+puis le nom et le mot de passe généré de chaque compte créé. Relancée, elle ne recrée rien et ne change aucun mot de
+passe ; `--reset-passwords` en génère de nouveaux pour les trois comptes. Elle ne touche pas au groupe de modération :
+l'exploitant le crée avec son propre compte et le choisit avec `server moderation-group` (section précédente). Comme
+les autres commandes, elle se lance dans le dossier du `.env` du serveur de démonstration, qui règle aussi ses
+propres `OPERATOR_NAME` et `OPERATOR_CONTACT`.
 
 ## Vérifier
 

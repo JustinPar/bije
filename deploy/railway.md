@@ -2,7 +2,8 @@
 
 Une communauté peut avoir son propre serveur Bije, avec sa base et ses comptes, sans rien installer : [Railway](https://railway.com)
 construit l'image depuis le `Dockerfile` du dépôt et la fait tourner. Le serveur sert aussi le site web : on s'y connecte
-depuis un navigateur, ou depuis l'app (iPhone, Mac, Android) en changeant de serveur sur l'écran d'accueil.
+depuis un navigateur, ou depuis l'app (iPhone, Mac, Android) : un lien d'invitation collé sur l'écran d'accueil
+remplit l'adresse du serveur, et pour un compte existant on tape cette adresse.
 
 Compter un abonnement Railway (le serveur et Postgres tournent en continu) et une dizaine de minutes la première fois.
 
@@ -18,8 +19,12 @@ Dans un projet Railway :
    | Variable | Valeur |
    |---|---|
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (référence à la base du projet) |
+   | `OPERATOR_NAME` | qui exploite le serveur (personne ou association), sans guillemets dans Railway |
+   | `OPERATOR_CONTACT` | une adresse e-mail ou `https://…` pour vous joindre |
 
-   C'est la seule obligatoire. L'adresse publique (`PUBLIC_URL`) est déduite du domaine Railway ; la donner seulement
+   Seule `DATABASE_URL` est obligatoire pour démarrer. Les deux autres remplissent les pages Confidentialité,
+   Assistance et Conditions d'utilisation que le serveur sert et que les apps ouvrent : sans elles, ces pages disent
+   « l'exploitant de ce serveur », sans contact. L'adresse publique (`PUBLIC_URL`) est déduite du domaine Railway ; la donner seulement
    pour un domaine à soi.
 4. **Un volume** (clic droit sur le serveur › « Attach Volume ») monté sur **`/data`**. Les photos, vidéos, vocaux et
    fichiers y sont gardés, ainsi que la clé Web Push. Sans volume, tout disparaît au déploiement suivant.
@@ -36,6 +41,18 @@ le serveur écrit au démarrage, dans ses logs (onglet « Deployments » › « 
 
 Ouvrir ce lien (ou le coller dans l'app, après avoir choisi ce serveur) et créer son compte. Le même lien revient à
 chaque redémarrage tant qu'il n'a pas servi ; il disparaît des logs dès qu'un compte existe.
+
+## Le groupe de modération
+
+Un message signalé dans l'app est posté par bije_app dans le groupe de modération, à examiner sous 24 h. Une fois son
+compte créé : dans l'app, créer un groupe dont on est le seul membre (« Modération »), puis dans un terminal du serveur
+(section suivante) :
+
+    /app/server moderation-group 'Modération'
+
+Ses membres lisent les messages signalés : n'y mettre que les modérateurs. Pour agir : `/app/server reports`,
+`/app/server delete-message <id>`, `/app/server remove-user '<nom>'` (`deploy/README.md`, « Signalements et
+exclusions »).
 
 ## Inviter les autres
 
@@ -89,6 +106,17 @@ les appels à l'IA et à la transcription (`AI_PROXY`). Le reste (navigateurs, a
 
 L'identité du nœud est gardée dans le volume (`/data/tailscale`) : un redéploiement ne crée pas de nouvel appareil
 dans l'admin, et la clé ne sert qu'à la première connexion (ou après suppression du nœud).
+
+## Un serveur de démonstration
+
+Pour montrer Bije (par exemple aux relecteurs de l'App Store) sans ouvrir un vrai serveur : un projet Railway à part,
+réglé comme ci-dessus, puis dans un terminal du serveur :
+
+    /app/server demo-seed
+
+La commande crée des comptes fictifs (« Apple Review », « Camille », « Hugo »), un groupe avec l'IA, des messages et un
+sondage, et affiche les mots de passe. Relancée, elle ne recrée rien ; `--reset-passwords` en génère d'autres. Jamais
+sur un serveur où de vraies personnes ont un compte (`deploy/README.md`, « Serveur de démonstration »).
 
 ## Mettre à jour
 

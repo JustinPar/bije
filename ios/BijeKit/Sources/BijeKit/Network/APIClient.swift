@@ -13,6 +13,15 @@ public protocol APIClient: Sendable {
     func updateProfile(_ request: UpdateProfileRequest) async throws -> UserDTO
     /// Deletes my account (#86); 401 `invalid_credentials` for a wrong password.
     func deleteAccount(password: String) async throws
+    /// `PUT /users/me/terms` (#3): I accept the terms of use, once for the account; 404 from an older server.
+    func acceptTerms() async throws
+    /// `PUT /users/{id}/block` (#3), idempotent; 400 for myself or an account that is not a person's, 404 unknown.
+    func blockUser(id: String) async throws
+    /// `DELETE /users/{id}/block`, idempotent.
+    func unblockUser(id: String) async throws
+    /// `POST /messages/{id}/report` (#3): to the server's operator. 400 a system line, one of mine or a reason over
+    /// 500 characters; 403 `not_member`; 404 `not_found` (and from an older server).
+    func reportMessage(id: String, reason: String?) async throws
     func sync(since: Int64) async throws -> SyncResponse
     func createConversation(_ request: CreateConversationRequest) async throws -> ConversationWithMembers
     func updateConversation(id: String, _ request: UpdateConversationRequest) async throws -> ConversationDTO

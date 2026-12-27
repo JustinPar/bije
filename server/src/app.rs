@@ -66,6 +66,8 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(crate::commands::remind::mine))
         .routes(routes!(crate::commands::remind::cancel))
         .routes(routes!(auth_routes::update_me, auth_routes::delete_me))
+        .routes(routes!(crate::moderation::accept_terms))
+        .routes(routes!(crate::moderation::block, crate::moderation::unblock))
         .routes(routes!(stats::my_stats_route))
         .routes(upload)
         .routes(routes!(media_routes::get_full))
@@ -102,6 +104,7 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(ai::memory::routes::get_memory))
         .routes(routes!(messages::edit, messages::delete))
         .routes(routes!(messages::set_reaction, messages::unset_reaction))
+        .routes(routes!(crate::moderation::report))
         .routes(routes!(crate::commands::translate::private))
         .routes(routes!(crate::commands::translate::languages))
         .routes(routes!(crate::polls::vote))
@@ -122,7 +125,12 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         // Subscribed from a calendar app: no sign-in, the token in the address is the key.
         .routes(routes!(crate::bijoux::feed::serve))
         // Read by Apple (its CDN) to open a Bijou's link in the iPhone and Mac app.
-        .routes(routes!(crate::app_links::apple_app_site_association));
+        .routes(routes!(crate::app_links::apple_app_site_association))
+        // The operator's pages (`legal.rs`): served before the web site, which no longer holds them.
+        .routes(routes!(crate::legal::privacy))
+        .routes(routes!(crate::legal::support))
+        .routes(routes!(crate::legal::terms))
+        .routes(routes!(crate::legal::logo));
     if mcp_enabled {
         // AI agents (docs/superpowers/specs/2026-10-14-mcp-agents-design.md).
         let (schemas, paths, mcp_route) = routes!(mcp::handle);

@@ -18,12 +18,13 @@ function api(request: APIRequestContext, token: string) {
 async function directWithTom(page: Page, request: APIRequestContext) {
   const name = `Tom${uid()}`
   const code = invite().split('/').pop()
-  const resp = await request.post(`${BASE}/auth/register`, { data: { invite_code: code, display_name: name, password: 'correct horse', device_name: 'test' } })
+  const resp = await request.post(`${BASE}/auth/register`, { data: { invite_code: code, display_name: name, password: 'correct horse', device_name: 'test', accepted_terms: true } })
   expect(resp.status()).toBe(201)
   const tom = { token: (await resp.json()).token as string, name }
   await page.goto(new URL(invite()).pathname)
   await page.getByLabel('Ton nom').fill(`Léa${uid()}`)
   await page.getByLabel('Mot de passe').fill('correct horse')
+  await page.getByTestId('register-terms').check()
   await page.getByRole('button', { name: 'Créer mon compte' }).click()
   await expect(page.getByLabel('Rechercher une conversation')).toBeVisible()
   const leaId = (await (await page.request.get('/auth/web/session')).json()).user.id

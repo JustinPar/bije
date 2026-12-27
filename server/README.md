@@ -50,6 +50,50 @@ Tant qu'aucun compte n'existe (un serveur neuf), le serveur écrit au démarrage
 (`no account yet: open this first invitation…`, 1 inscription, 7 jours), la même à chaque redémarrage tant qu'elle n'a
 pas servi.
 
+## Modération (signalements, blocages)
+
+Spec : `docs/superpowers/specs/2026-12-26-report-block-design.md` (#3). Pas de rôle d'administrateur dans l'app :
+l'exploitant agit par ces commandes.
+
+    cargo run -- moderation-group "Modération"   # groupe où bije_app poste les signalements (sans argument : l'actuel ; off)
+    cargo run -- reports                          # signalements non traités, du plus ancien au plus récent
+    cargo run -- delete-message <id>              # retire le message (« Message supprimé »), signalements traités
+    cargo run -- remove-user <nom>                # supprime le compte comme DELETE /users/me, signalements traités
+
+Choisir le groupe de modération fait partie de l'installation. Ses membres lisent les messages signalés : il ne
+contient que l'exploitant (et ses éventuels modérateurs), jamais d'autres personnes. Aucun autre groupe ne le remplace
+(pas même celui de l'alerte disque) : sans lui, les signalements sont seulement enregistrés (table `reports`) et écrits
+dans les logs (`warn`), et le serveur le rappelle par un `warn` à chaque démarrage. `delete-message` et `remove-user`
+confirment dans ce groupe (« ✅ … ») ; si la confirmation ne peut pas y être postée, la commande réussit quand même
+(un `warn` dans les logs). Lancées à côté du serveur, ces deux commandes écrivent en base et
+envoient les notifications push, mais ne réveillent pas les WebSocket du serveur en marche : les apps ouvertes voient
+le changement à leur prochaine synchronisation (la notification de la confirmation en déclenche une chez les
+modérateurs).
+
+## Pages de l'exploitant (confidentialité, assistance, conditions)
+
+`/confidentialite.html`, `/support.html` et `/conditions.html` sont des modèles (`server/legal/`), inclus dans le
+binaire et servis par des routes du serveur, avant le site web et même sans lui (#5, spec
+`docs/superpowers/specs/2026-12-26-app-store-prep-design.md`, section 2). Variables :
+
+- `OPERATOR_NAME` : qui exploite le serveur (personne ou association). Absente : « l'exploitant de ce serveur ».
+- `OPERATOR_CONTACT` : une adresse e-mail (lien `mailto:`) ou une adresse `https://…` (lien) ; autre chose s'affiche
+  tel quel. Absente : la phrase de contact disparaît et le serveur écrit un `warn` au démarrage.
+
+Dans `.env`, entre apostrophes droites : `OPERATOR_NAME='Prénom Nom'`. Les valeurs sont échappées pour le HTML.
+Marqueurs des modèles : `{{operator_name}}`, `{{operator_contact}}`, `{{server_url}}` (`PUBLIC_URL`), et les blocs
+`{{#name}}…{{/name}}`, `{{#contact}}…{{/contact}}` (gardés si la variable est réglée), `{{^contact}}…{{/contact}}`
+(gardé sinon). Tests : `cargo test --lib legal` et `cargo test --test legal_pages_test`.
+
+## Serveur de démonstration
+
+    cargo run -- demo-seed                    # comptes « Apple Review », « Camille », « Hugo », groupe « Les copains »…
+    cargo run -- demo-seed --reset-passwords  # nouveaux mots de passe pour les trois comptes
+
+Pour un serveur dédié à la démonstration (relecture de l'App Store), jamais la production. Idempotente ; affiche les
+mots de passe générés ; ne touche pas au groupe de modération. Mode d'emploi : `deploy/README.md`, section Serveur de
+démonstration.
+
 ## Derrière un proxy
 
 La limitation de `/auth/register` et `/auth/login` (10 essais, puis 1 toutes les 6 s) se fait par

@@ -1,34 +1,44 @@
 import Foundation
 
-/// Server URL resolution. The default comes from the `BijeServerURL` Info.plist key,
-/// which Xcode fills from the `BIJE_SERVER_URL` build setting.
+/// Server addresses and the pages linked from the app. No server is built in (#5): the person chooses one (the invite
+/// link carries it, or the « Adresse du serveur » field), and the app remembers the last one used.
 public enum AppConfig {
-    public static let infoPlistServerKey = "BijeServerURL"
-    public static let fallbackServerURL = URL(string: "http://localhost:8080")!
+    /// The project's showcase site (GitHub Pages, `site/`): the app's own privacy policy, support and terms, linked
+    /// before a server is known.
+    public static let showcaseURL = URL(string: "https://justinpar.github.io/bije/")!
 
-    public static func defaultServerURL(info: [String: Any]?) -> URL {
-        if let raw = info?[infoPlistServerKey] as? String, let url = normalizedServerURL(raw) {
-            return url
-        }
-        return fallbackServerURL
-    }
-
-    /// Accepts `host`, `host:port`, `https://host/`; returns `scheme://host[:port]` without a trailing
-    /// slash, or nil when unusable (empty, unexpanded `$(...)`, other scheme, no host).
+    /// The canonical server address (#5): accepts `host`, `host:port`, `http(s)://host[:port]` with an optional
+    /// trailing `/`, and returns `scheme://host[:port]` rebuilt from its parts (scheme and host lowercased, no trailing
+    /// slash; `https://` when no scheme is given). Nil when unusable: empty, unexpanded `$(...)`, a scheme other than
+    /// http/https, no host, credentials (`user@`, `user:pass@`), a path other than empty or `/`, a query or a fragment.
+    /// So `https://a.b@evil.example/` and `https://evil.example/https://bije.exemple.fr` are refused, never turned into
+    /// a server that would receive a name and a password. Stored addresses go through it too (already canonical).
     public static func normalizedServerURL(_ raw: String) -> URL? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains("$(") else { return nil }
         if !text.contains("://") { text = "https://" + text }
-        while text.hasSuffix("/") { text.removeLast() }
-        guard let url = URL(string: text),
-              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = url.host, !host.isEmpty else { return nil }
-        return url
+        guard let parts = URLComponents(string: text),
+              let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = parts.host?.lowercased(), !host.isEmpty,
+              parts.user == nil, parts.password == nil,
+              parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/",
+              parts.query == nil, parts.fragment == nil else { return nil }
+        // An IPv6 literal (`[::1]`) keeps its brackets.
+        let hostPart = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        let portPart = parts.port.map { ":\($0)" } ?? ""
+        return URL(string: "\(scheme)://\(hostPart)\(portPart)")
     }
 
-    /// The server's privacy policy and help pages (#88), served with its web site.
-    public static func privacyURL(for server: URL) -> URL { server.appendingPathComponent("confidentialite.html") }
-    public static func supportURL(for server: URL) -> URL { server.appendingPathComponent("support.html") }
+    /// The server's privacy policy and help pages (#88), served with its web site; the showcase site's before a server
+    /// is known (same file names).
+    public static func privacyURL(for server: URL?) -> URL { page("confidentialite.html", of: server) }
+    public static func supportURL(for server: URL?) -> URL { page("support.html", of: server) }
+    /// The terms of use (#3), served by each server like the privacy policy.
+    public static func termsURL(for server: URL?) -> URL { page("conditions.html", of: server) }
+
+    private static func page(_ name: String, of server: URL?) -> URL {
+        (server ?? showcaseURL).appendingPathComponent(name)
+    }
 
     /// `http(s)://host[:port]` becomes `ws(s)://host[:port]/ws`.
     public static func webSocketURL(for server: URL) -> URL {

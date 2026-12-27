@@ -15,7 +15,7 @@ use crate::{
     dto::{MessageDto, MESSAGE_COLUMNS},
     error::{AppError, AppResult},
     events::{self, EventType},
-    messages::{post_message, NewMessage, SendMessageReq},
+    messages::{post_message_with, NewMessage, SendMessageReq},
     state::AppState,
     system_user::SYSTEM_USER_ID,
 };
@@ -170,7 +170,8 @@ struct DueRow {
 /// Claims one due reminder (`FOR UPDATE SKIP LOCKED`), posts it, and marks it sent in the claiming transaction.
 /// The post's `client_id` (`remind-<id>`) makes it idempotent: a crash between the post and the commit leaves the
 /// reminder due, and the next pass finds the message instead of posting a second one. A deleted quoted message
-/// cancels the reminder, as does an author who left the conversation or deleted the account. A personal one is
+/// cancels the reminder, as does an author who left the conversation or deleted the account, or a block between the
+/// two members of a direct conversation (a quoted message then only loses its mark). A personal one is
 /// posted the same way, in the author's « Toi ». `None` when nothing is due
 /// (`skip`: failed in this pass).
 async fn fire_one(state: &AppState, skip: &[Uuid]) -> AppResult<Option<(Uuid, AppResult<bool>)>> {
@@ -192,7 +193,24 @@ async fn fire_one(state: &AppState, skip: &[Uuid]) -> AppResult<Option<(Uuid, Ap
     .await?;
     let Some(due) = due else { return Ok(None) };
     let id = due.id;
+    // A reminder in a direct conversation where one of them blocked the other is not posted (#3).
+    let blocked = match due.kind.as_str() {
+        "quoted" | "shared" if !due.deleted => match crate::moderation::is_blocked_in(&state.db, due.conversation_id, due.author_id).await {
+            Ok(blocked) => blocked,
+            Err(error) => return Ok(Some((id, Err(error)))),
+        },
+        _ => false,
+    };
+    // In a group, those who blocked the author get no push for it, as for the author's own messages.
+    let no_push_to = match due.kind.as_str() {
+        "quoted" | "shared" if !due.deleted && !blocked => match crate::moderation::blockers_of(&state.db, due.author_id).await {
+            Ok(ids) => ids,
+            Err(error) => return Ok(Some((id, Err(error)))),
+        },
+        _ => Vec::new(),
+    };
     let posted_body = match due.kind.as_str() {
+        _ if blocked => None,
         "quoted" if !due.deleted => Some((due.conversation_id, reminder_body(&due.author, due.seconds), due.message_id)),
         "shared" if !due.deleted => Some((due.conversation_id, shared_body(&due.author, due.body.as_deref().unwrap_or_default()), due.reply_to_id)),
         // In the author's conversation with themself (« Toi »), created when missing.
@@ -203,7 +221,7 @@ async fn fire_one(state: &AppState, skip: &[Uuid]) -> AppResult<Option<(Uuid, Ap
         _ => None,
     };
     if let Some((conversation_id, body, reply_to_id)) = posted_body {
-        let posted = post_message(state, NewMessage {
+        let posted = post_message_with(state, NewMessage {
             conversation_id,
             author_id: SYSTEM_USER_ID,
             kind: "text".into(),
@@ -215,7 +233,7 @@ async fn fire_one(state: &AppState, skip: &[Uuid]) -> AppResult<Option<(Uuid, Ap
             poll: None,
             bijou_card: None,
             translation: None,
-        })
+        }, &no_push_to)
         .await;
         if let Err(error) = posted {
             return Ok(Some((id, Err(error))));
@@ -237,9 +255,9 @@ async fn fire_one(state: &AppState, skip: &[Uuid]) -> AppResult<Option<(Uuid, Ap
                 Ok(()) => events::poke_conversation(state, due.conversation_id).await,
                 Err(error) => tracing::warn!(%error, reminder = %id, "message.updated after a reminder failed"),
             }
-            Ok(Some((id, Ok(true))))
+            Ok(Some((id, Ok(!blocked))))
         }
-        "shared" | "personal" if !due.deleted => Ok(Some((id, Ok(true)))),
+        "shared" | "personal" if !due.deleted && !blocked => Ok(Some((id, Ok(true)))),
         _ => Ok(Some((id, Ok(false)))),
     }
 }
@@ -328,7 +346,7 @@ pub struct ScheduleReq {
         (status = 201, description = r#"Scheduled."#, body = crate::commands::remind::ReminderDto),
         (status = 400, description = r#"`bad_request`: not a reminder command, no moment or text, too many reminders, an invalid quote."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`: not a member of the conversation (also for an unknown conversation)."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`: not a member of the conversation (also for an unknown conversation); `blocked`: a `/rappel` in a direct conversation where one of us blocked the other."#, body = crate::error::ErrorBody),
     ),
 )]
 pub async fn schedule(
@@ -355,6 +373,10 @@ pub async fn schedule(
         Some((command, _)) if command.name == "rappelperso" => "personal",
         _ => return Err(AppError::bad_request("not /rappel or /rappelperso")),
     };
+    // A `/rappelperso` goes to my own conversation: only the shared one is a message in a blocked conversation.
+    if kind == "shared" {
+        crate::moderation::require_not_blocked_in(&state.db, conversation_id, auth.user_id).await?;
+    }
     let arg = super::parse(&req.text).map(|(_, arg)| arg).unwrap_or_default();
     let now = OffsetDateTime::now_utc();
     let (delay, text) = remind_delay(&arg, now).map_err(|_| AppError::bad_request(USAGE))?;

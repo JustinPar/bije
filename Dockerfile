@@ -5,10 +5,12 @@
 # --- The server (Rust) ---
 FROM rust:1.98.1-slim-bookworm AS server
 WORKDIR /src
-# The binary embeds the migrations, contract/fixtures (the examples of /openapi.json) and the release notes.
+# The binary embeds the migrations, contract/fixtures (the examples of /openapi.json), the release notes, the legal
+# pages (server/legal/) and the logo they show.
 COPY server server
 COPY contract contract
 COPY docs/notes-de-version.md docs/notes-de-version.md
+COPY docs/brand/bije-logo.svg docs/brand/bije-logo.svg
 # Railway passes the commit as a build argument: it becomes the version shown by /health.
 ARG RAILWAY_GIT_COMMIT_SHA=""
 RUN cd server \

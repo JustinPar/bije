@@ -34,8 +34,11 @@ object OnboardingValidation {
 sealed class OnboardingError(message: String) : Exception(message) {
     data object InvalidInvite : OnboardingError("invalid invite")
 
-    /** The « Serveur » override is not an `http(s)://host[:port]` address. */
+    /** The « Adresse du serveur » is not an `http(s)://host[:port]` address. */
     data object InvalidServerUrl : OnboardingError("invalid server url")
+
+    /** No server: a login, or a bare invite code without « Adresse du serveur » (#5). */
+    data object MissingServerUrl : OnboardingError("missing server url")
 }
 
 /** The server is older than the feature (mixed versions during a rollout). */
@@ -56,6 +59,7 @@ sealed class FeatureUnavailable(message: String) : Exception(message) {
     data object Nickname : FeatureUnavailable("nickname")
     data object MessageSearch : FeatureUnavailable("message search")
     data object AskAi : FeatureUnavailable("ask ai")
+    data object Blocks : FeatureUnavailable("blocks")
 }
 
 class ImagePreparationException(val unreadable: Boolean) : Exception(if (unreadable) "unreadable" else "encoding failed")
@@ -70,11 +74,13 @@ object UserFacingError {
             FeatureUnavailable.Nickname -> "Ton serveur ne propose pas encore les surnoms."
             FeatureUnavailable.MessageSearch -> com.riento.bije.kit.presentation.MessageSearch.UNAVAILABLE
             FeatureUnavailable.AskAi -> com.riento.bije.kit.presentation.AskAi.Failure.NOT_ON_SERVER.text
+            FeatureUnavailable.Blocks -> com.riento.bije.kit.presentation.Blocking.UNAVAILABLE
             else -> "Le serveur ne gère pas encore ce réglage. Réessaie après sa mise à jour."
         }
         is OnboardingError -> when (error) {
             OnboardingError.InvalidInvite -> "Colle le lien d'invitation complet ou le code de 16 caractères."
             OnboardingError.InvalidServerUrl -> "Adresse du serveur invalide."
+            OnboardingError.MissingServerUrl -> "Indique l'adresse du serveur."
         }
         is SavedPhotoError -> when (error) {
             SavedPhotoError.Download -> "Impossible de récupérer la photo. Vérifie ta connexion."
@@ -97,6 +103,7 @@ object UserFacingError {
             "invalid_credentials" -> "Nom ou mot de passe incorrect."
             "rate_limited" -> "Trop de tentatives. Réessaie dans une minute."
             "not_member" -> "Tu ne fais plus partie de cette conversation."
+            "blocked" -> com.riento.bije.kit.presentation.Blocking.CANNOT_WRITE
             "not_admin" -> "Seul un administrateur du groupe peut faire ça."
             "forbidden" -> "Tu n'as pas le droit de faire ça."
             "not_author" -> "Tu ne peux modifier que tes propres messages."

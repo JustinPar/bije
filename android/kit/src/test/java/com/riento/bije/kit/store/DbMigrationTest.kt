@@ -37,7 +37,7 @@ class DbMigrationTest {
         }
         v1.writableDatabase.apply {
             execSQL("INSERT INTO users (id, displayName, kind) VALUES ('tom', 'Tom', 'human')")
-            execSQL("INSERT INTO meta (key, value) VALUES ('cursor', '42'), ('meUserId', 'me'), ('serverURL', 'https://bije.pariente.org')")
+            execSQL("INSERT INTO meta (key, value) VALUES ('cursor', '42'), ('meUserId', 'me'), ('serverURL', 'https://bije.example.org')")
         }
         v1.close()
     }
@@ -49,7 +49,7 @@ class DbMigrationTest {
         assertFalse(store.user("tom")!!.deleted)
         assertEquals("the next sync asks for a snapshot", 0L, store.cursor())
         assertEquals("me", store.meta(MetaKey.ME_USER_ID))
-        assertEquals("https://bije.pariente.org", store.meta(MetaKey.SERVER_URL))
+        assertEquals("https://bije.example.org", store.meta(MetaKey.SERVER_URL))
         store.saveUsers(listOf(Make.user("tom", "Compte supprimé").copy(deleted = true)))
         assertTrue(store.user("tom")!!.deleted)
     }

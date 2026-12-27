@@ -80,6 +80,13 @@ struct SettingsView: View {
                         Label("Mes rappels", systemImage: "alarm")
                     }
                     .accessibilityIdentifier("settings.reminders")
+                    // #3: the people I blocked, each with « Débloquer ».
+                    NavigationLink {
+                        BlockedPeopleView()
+                    } label: {
+                        Label(Blocking.blockedPeopleTitle, systemImage: "hand.raised")
+                    }
+                    .accessibilityIdentifier("settings.blockedPeople")
                 }
 
                 #if os(iOS)
@@ -171,6 +178,11 @@ struct SettingsView: View {
                     }
                     .linkCursor()
                     .accessibilityIdentifier("settings.privacy")
+                    Link(destination: AppConfig.termsURL(for: live.serverURL)) {
+                        Label(Blocking.termsTitle, systemImage: "doc.text")
+                    }
+                    .linkCursor()
+                    .accessibilityIdentifier("settings.terms")
                     Link(destination: AppConfig.supportURL(for: live.serverURL)) {
                         Label("Assistance", systemImage: "questionmark.circle")
                     }

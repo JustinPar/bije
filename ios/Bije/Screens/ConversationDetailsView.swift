@@ -33,6 +33,10 @@ struct ConversationDetailsView: View {
     /// older server), then no row; without `conversations` (a server older than the choice), no row either.
     @State private var settings: SettingsDTO?
     @State private var directory: [UserRecord] = []
+    /// The people I blocked (#3): « Bloquer » or « Débloquer » on the person of a direct conversation and on members.
+    @State private var blockedIds: Set<String> = []
+    /// « Bloquer <nom> » asks first.
+    @State private var blockRequest: BlockRequest?
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var addingMember = false
@@ -151,6 +155,7 @@ struct ConversationDetailsView: View {
                 if details.isGroup {
                     membersSection(details)
                 }
+                blockSection(details)
                 if details.canLeave {
                     Section {
                         #if os(macOS)
@@ -292,6 +297,13 @@ struct ConversationDetailsView: View {
             setGroupPhoto { try await item.loadTransferable(type: Data.self) }
         }
         .errorAlert($error)
+        .blockConfirmation($blockRequest) { setBlocked(true, userId: $0.userId) }
+        .task {
+            let observation = ValueObservation.tracking { db in try Queries.blockedUserIds(db) }.removeDuplicates()
+            do {
+                for try await value in observation.values(in: live.store.reader) { blockedIds = value }
+            } catch {}
+        }
         .coverOrSheet(item: Binding(get: { viewerMediaId.map(AvatarPhoto.init) }, set: { viewerMediaId = $0?.id })) {
             PhotoViewer(mediaId: $0.id)
         }
@@ -887,7 +899,14 @@ struct ConversationDetailsView: View {
             List(directory.filter { !memberIds.contains($0.id) }, id: \.id) { user in
                 Button {
                     addingMember = false
-                    run(reportingTo: $error) { try await live.addMember(conversationId: conversationId, userId: user.id) }
+                    Task { @MainActor in
+                        do {
+                            try await live.addMember(conversationId: conversationId, userId: user.id)
+                        } catch let failure {
+                            // 403 `blocked`: that person blocked me (#3), said without telling it.
+                            error = UserFacingError.addMemberMessage(for: failure)
+                        }
+                    }
                 } label: {
                     HStack(spacing: Theme.Spacing.m) {
                         AvatarView(user: user, size: 36)
@@ -960,12 +979,53 @@ struct ConversationDetailsView: View {
         .onTapGesture { if isMyGroupRow(member, in: details) { editingNickname = true } }
         .accessibilityAddTraits(isMyGroupRow(member, in: details) ? .isButton : [])
         .accessibilityIdentifier(isMyGroupRow(member, in: details) ? "details.me" : "details.member")
-        .modifier(MemberActionsMenu(actions: actions) { perform($0, on: member) })
+        .modifier(MemberActionsMenu(actions: actions, block: blockItem(for: member)) { perform($0, on: member) })
         .swipeActions {
             if actions.contains(.remove) {
                 Button("Retirer", role: .destructive) { perform(.remove, on: member) }
             }
         }
+    }
+
+    /// « Bloquer <nom> » or « Débloquer <nom> » in a member's menu (#3): a person's account other than mine.
+    private func blockItem(for member: MemberRow) -> MemberBlockItem? {
+        guard Blocking.canBlock(member.user, me: live.me) else { return nil }
+        let name = member.displayName
+        if blockedIds.contains(member.id) {
+            return MemberBlockItem(title: Blocking.unblockTitle(name), blocks: false) { setBlocked(false, userId: member.id) }
+        }
+        return MemberBlockItem(title: Blocking.blockTitle(name), blocks: true) {
+            blockRequest = BlockRequest(userId: member.id, name: name)
+        }
+    }
+
+    /// The person of a direct conversation (#3): « Bloquer <nom> » (with a confirmation) or « Débloquer <nom> ».
+    @ViewBuilder private func blockSection(_ details: ConversationDetails) -> some View {
+        if !details.isGroup, !details.isSelf, let person = details.directPerson, Blocking.canBlock(person, me: live.me) {
+            Section {
+                if blockedIds.contains(person.id) {
+                    Button(Blocking.unblockTitle(person.displayName)) { setBlocked(false, userId: person.id) }
+                        .accessibilityIdentifier("details.unblock")
+                } else {
+                    Button(Blocking.blockTitle(person.displayName), role: .destructive) {
+                        blockRequest = BlockRequest(userId: person.id, name: person.displayName)
+                    }
+                    .accessibilityIdentifier("details.block")
+                }
+            } footer: {
+                if blockedIds.contains(person.id) {
+                    Text("Ni toi ni \(person.displayName) ne pouvez écrire dans cette conversation.")
+                        .foregroundStyle(Theme.Palette.secondaryText)
+                }
+            }
+            #if os(macOS)
+            .buttonStyle(.borderless)
+            #endif
+        }
+    }
+
+    private func setBlocked(_ blocked: Bool, userId: String) {
+        run(reportingTo: $error) { try await live.setBlocked(blocked, userId: userId) }
     }
 
     private func isMyGroupRow(_ member: MemberRow, in details: ConversationDetails) -> Bool {
@@ -1226,13 +1286,22 @@ private struct AvatarPhoto: Identifiable {
     let id: String
 }
 
+/// « Bloquer <nom> » or « Débloquer <nom> » at the end of a member's menu (#3).
+private struct MemberBlockItem {
+    let title: String
+    /// Blocks (destructive, asks first) rather than unblocks.
+    let blocks: Bool
+    let perform: () -> Void
+}
+
 /// A member's menu: long press on the iPhone, right click on the Mac; none without any action.
 private struct MemberActionsMenu: ViewModifier {
     let actions: [MemberAction]
+    var block: MemberBlockItem? = nil
     let perform: (MemberAction) -> Void
 
     @ViewBuilder func body(content: Content) -> some View {
-        if actions.isEmpty {
+        if actions.isEmpty && block == nil {
             content
         } else {
             content.contextMenu {
@@ -1241,6 +1310,13 @@ private struct MemberActionsMenu: ViewModifier {
                         Label(action.title, systemImage: action.systemImage)
                     }
                     .accessibilityIdentifier("groupInfo.memberActions.\(action)")
+                }
+                if let block {
+                    if !actions.isEmpty { Divider() }
+                    Button(role: block.blocks ? .destructive : nil, action: block.perform) {
+                        Label(block.title, systemImage: block.blocks ? "hand.raised" : "hand.raised.slash")
+                    }
+                    .accessibilityIdentifier("groupInfo.memberActions.block")
                 }
             }
         }

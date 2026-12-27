@@ -665,10 +665,21 @@ public struct ReadResponse: Codable, Equatable, Sendable {
 public struct ConversationWithMembers: Codable, Equatable, Sendable {
     public var conversation: ConversationDTO
     public var members: [MemberDTO]
+    /// Creating a group (#3): the people asked for but not added because they blocked me. Empty otherwise, and from
+    /// servers older than the feature, which omit the key.
+    public var skippedMemberIds: [String]
 
-    public init(conversation: ConversationDTO, members: [MemberDTO]) {
+    public init(conversation: ConversationDTO, members: [MemberDTO], skippedMemberIds: [String] = []) {
         self.conversation = conversation
         self.members = members
+        self.skippedMemberIds = skippedMemberIds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        conversation = try c.decode(ConversationDTO.self, forKey: .conversation)
+        members = try c.decode([MemberDTO].self, forKey: .members)
+        skippedMemberIds = try c.decodeIfPresent([String].self, forKey: .skippedMemberIds) ?? []
     }
 }
 
@@ -753,15 +764,24 @@ public struct SettingsDTO: Codable, Equatable, Sendable {
     /// themselves save too, on a network not charged by use. False from servers older than the feature, which omit
     /// the key.
     public var autoSaveVideos: Bool
+    /// The account accepted the terms of use (#3), at sign-up or with `PUT /users/me/terms`; false: the blocking
+    /// « Conditions d'utilisation » sheet shows first. True from servers older than the feature, which omit the key
+    /// (they ask nothing), and before the first answer.
+    public var termsAccepted: Bool
+    /// The people I blocked (#3, `PUT /users/{id}/block`), oldest first. Empty from servers older than the feature,
+    /// which omit the key.
+    public var blockedUserIds: [String]
 
     public init(showOthersStyles: Bool = false, conversations: [ConversationSettingsDTO]? = [],
                 autoSavePhotos: Bool = false, autoSavePhotosOverrides: [AutoSaveOverrideDTO] = [],
-                autoSaveVideos: Bool = false) {
+                autoSaveVideos: Bool = false, termsAccepted: Bool = true, blockedUserIds: [String] = []) {
         self.showOthersStyles = showOthersStyles
         self.conversations = conversations
         self.autoSavePhotos = autoSavePhotos
         self.autoSavePhotosOverrides = autoSavePhotosOverrides
         self.autoSaveVideos = autoSaveVideos
+        self.termsAccepted = termsAccepted
+        self.blockedUserIds = blockedUserIds
     }
 
     public init(from decoder: Decoder) throws {
@@ -771,6 +791,16 @@ public struct SettingsDTO: Codable, Equatable, Sendable {
         autoSavePhotos = try c.decodeIfPresent(Bool.self, forKey: .autoSavePhotos) ?? false
         autoSavePhotosOverrides = try c.decodeIfPresent([AutoSaveOverrideDTO].self, forKey: .autoSavePhotosOverrides) ?? []
         autoSaveVideos = try c.decodeIfPresent(Bool.self, forKey: .autoSaveVideos) ?? false
+        termsAccepted = try c.decodeIfPresent(Bool.self, forKey: .termsAccepted) ?? true
+        blockedUserIds = try c.decodeIfPresent([String].self, forKey: .blockedUserIds) ?? []
+    }
+
+    /// These settings with `userId` blocked (added last, as the server orders them) or unblocked.
+    public func settingBlocked(_ userId: String, _ blocked: Bool) -> SettingsDTO {
+        var settings = self
+        settings.blockedUserIds.removeAll { $0 == userId }
+        if blocked { settings.blockedUserIds.append(userId) }
+        return settings
     }
 
     /// Whether the server knows a choice of others' styles per conversation: false for one older than 2026-10-20.
