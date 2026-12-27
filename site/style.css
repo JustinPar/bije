@@ -60,3 +60,5 @@ footer.site nav { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 8px;
 .deploy img { display: block; height: 40px; width: auto; }
 .deploy .disabled { opacity: 0.45; filter: grayscale(1); cursor: not-allowed; }
 .steps li { margin-bottom: 0.6em; }
+.steps ul { margin: 0.4em 0 0.4em; padding-left: 1.2em; }
+.steps ul li { margin-bottom: 0.3em; }
