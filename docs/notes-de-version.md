@@ -16,6 +16,10 @@ Règles :
 
 ## Prochaine version
 
+- Invite tes proches depuis l'app : Réglages → « Inviter quelqu'un », puis partage le lien. Tu retrouves tes invitations
+  en cours et peux les retirer.
+- Pas encore de serveur ? L'écran d'accueil mène à « Héberger le tien » : un serveur Bije pour ta famille ou ton
+  association en quelques clics.
 - Signale un message qui te pose problème : appui long, puis « Signaler ». L'exploitant du serveur est prévenu et
   l'examine sous 24 h.
 - Bloque une personne : elle ne peut plus t'écrire en privé ni t'ajouter à un groupe, et dans les groupes ses
