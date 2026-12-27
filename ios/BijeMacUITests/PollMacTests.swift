@@ -13,6 +13,9 @@ final class PollMacTests: XCTestCase {
         app.activate()
         let famille = app.outlines.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Famille'")).firstMatch
         XCTAssertTrue(famille.waitForExistence(timeout: 10), "conversation list shown")
+        // No server here: « Hors ligne » comes after 5 s, and on macOS 26 the open conversation starts over when it
+        // does (scroll position lost, sheet closed). Opened after it, the conversation stays put.
+        XCTAssertTrue(app.descendants(matching: .any)["offline-banner"].firstMatch.waitForExistence(timeout: 20))
         famille.click()
     }
 
@@ -27,9 +30,17 @@ final class PollMacTests: XCTestCase {
         let voted = NSPredicate { _, _ in (sushis.value as? String)?.hasPrefix("2 votes") == true }
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: voted, object: nil)], timeout: 5), .completed)
         attach("mac-poll-cards")
-        app.buttons["poll.votes"].firstMatch.click()
-        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 5), "« Votes »")
+        // Down to the newest message: a footer in the middle of the window, not one under the composer's bar.
+        sushis.scroll(byDeltaX: 0, deltaY: -1000)
+        let window = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 150)
+        let footers = app.buttons.matching(identifier: "poll.votes")
+        let shown = NSPredicate { _, _ in footers.allElementsBoundByIndex.contains { window.contains($0.frame) } }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 5), .completed)
+        footers.allElementsBoundByIndex.first { window.contains($0.frame) }?.click()
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "« Votes »")
         attach("mac-poll-votes")
+        XCTAssertTrue(sheet.descendants(matching: .any).matching(identifier: "poll.voter").firstMatch.exists, "who chose what")
     }
 
     func testReturnGoesFromFieldToFieldAndNeverSends() {
