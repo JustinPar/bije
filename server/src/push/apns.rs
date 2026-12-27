@@ -42,6 +42,8 @@ struct Aps<'a> {
     thread_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     content_available: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mutable_content: Option<u8>,
 }
 
 /// Our own payload: a2's default builder cannot set `thread-id`.
@@ -71,6 +73,11 @@ fn payload(n: &PushNotification) -> serde_json::Value {
             // Every push wakes the app in the background: it syncs, so a notification touched offline
             // opens on its message (#274).
             content_available: Some(1),
+            // On every alert: an app with the notification extension (#4, #13) computes the badge over its accounts
+            // and finds the account of a notification in clear; an older app has no extension, and Apple ignores the
+            // key. Not decided per device (`computes_badge`): an app is updated before it says so, and the key costs
+            // nothing.
+            mutable_content: n.alert.as_ref().map(|_| 1),
         },
         conversation_id: n.conversation_id.map(|c| c.to_string()),
         seq: n.seq,
@@ -100,10 +107,37 @@ impl PushSender for ApnsSender {
 mod tests {
     use super::*;
 
+    fn notification(silent: bool) -> PushNotification {
+        PushNotification {
+            provider: super::super::PushProvider::Apns,
+            device_token: "t".into(),
+            alert: (!silent).then(|| super::super::Alert { title: "Alice".into(), body: "hi".into() }),
+            badge: None,
+            server: "https://bije.example.org".into(),
+            thread_id: None,
+            conversation_id: None,
+            seq: None,
+            message_id: None,
+            bijou_id: None,
+            bijou_event: None,
+            silent,
+        }
+    }
+
+    #[test]
+    fn an_alert_is_mutable_for_the_app_s_extension_a_silent_push_is_not() {
+        let v = payload(&notification(false));
+        assert_eq!(v["aps"]["mutable-content"], 1);
+        assert_eq!(v["aps"]["alert"]["body"], "hi");
+        let v = payload(&notification(true));
+        assert!(v["aps"].get("mutable-content").is_none(), "{v}");
+        assert_eq!(v["aps"]["content-available"], 1);
+    }
+
     #[test]
     fn payload_json_shape() {
         let p = Payload {
-            aps: Aps { alert: Some(ApsAlert { title: "Alice", body: "hi" }), badge: Some(3), sound: Some("default"), thread_id: Some("c1"), content_available: Some(1) },
+            aps: Aps { alert: Some(ApsAlert { title: "Alice", body: "hi" }), badge: Some(3), sound: Some("default"), thread_id: Some("c1"), content_available: Some(1), mutable_content: None },
             conversation_id: Some("c1".into()),
             seq: Some(7),
             message_id: Some("m1".into()),
@@ -125,7 +159,7 @@ mod tests {
     #[test]
     fn an_app_that_computes_its_badge_gets_none() {
         let p = Payload {
-            aps: Aps { alert: Some(ApsAlert { title: "Alice", body: "hi" }), badge: None, sound: Some("default"), thread_id: None, content_available: Some(1) },
+            aps: Aps { alert: Some(ApsAlert { title: "Alice", body: "hi" }), badge: None, sound: Some("default"), thread_id: None, content_available: Some(1), mutable_content: None },
             conversation_id: None,
             seq: None,
             message_id: None,
@@ -140,7 +174,7 @@ mod tests {
     #[test]
     fn silent_payload_has_no_seq() {
         let p = Payload {
-            aps: Aps { alert: None, badge: Some(2), sound: None, thread_id: None, content_available: Some(1) },
+            aps: Aps { alert: None, badge: Some(2), sound: None, thread_id: None, content_available: Some(1), mutable_content: None },
             conversation_id: None,
             seq: None,
             message_id: None,
@@ -157,7 +191,7 @@ mod tests {
     #[test]
     fn bijou_id_is_a_custom_key() {
         let p = Payload {
-            aps: Aps { alert: Some(ApsAlert { title: "💎 T", body: "B" }), badge: Some(1), sound: Some("default"), thread_id: Some("bijou-b1"), content_available: Some(1) },
+            aps: Aps { alert: Some(ApsAlert { title: "💎 T", body: "B" }), badge: Some(1), sound: Some("default"), thread_id: Some("bijou-b1"), content_available: Some(1), mutable_content: None },
             conversation_id: None,
             seq: None,
             message_id: None,

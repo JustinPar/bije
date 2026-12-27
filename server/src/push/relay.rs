@@ -27,6 +27,9 @@ pub const PLAINTEXT_MAX_BYTES: usize = 3072 / 4 * 3 - seal::SEAL_OVERHEAD;
 const CHALLENGE_TTL: Duration = Duration::from_secs(120);
 /// Title and body are cut to this many characters when the whole would not fit.
 const SHORT_TEXT_CHARS: usize = 60;
+/// After a failed registration, sends fail at once (and go directly if the server can) for this long: a relay that
+/// refuses or does not answer is not asked again for every notification.
+pub const REGISTER_RETRY_AFTER: Duration = Duration::from_secs(60);
 
 /// The device's key for the relay: `devices.push_key`, `push_key_id`, `apns_sandbox`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,12 +137,24 @@ pub fn push_request(key: &RelayKey, n: &PushNotification, sealed: &[u8]) -> Opti
     Some(body)
 }
 
+/// The server token as this process knows it.
+#[derive(Default)]
+struct TokenState {
+    token: Option<String>,
+    /// `push_relay` was read (once: afterwards the memory is newer).
+    loaded: bool,
+    /// When the last registration failed.
+    failed_at: Option<Instant>,
+}
+
 pub struct RelayClient {
     url: String,
     server: String,
     http: reqwest::Client,
     db: PgPool,
-    token: tokio::sync::Mutex<Option<String>>,
+    state: Mutex<TokenState>,
+    /// Held by the one task registering.
+    registering: tokio::sync::Mutex<()>,
     pending: Mutex<HashMap<String, Instant>>,
 }
 
@@ -147,17 +162,27 @@ impl RelayClient {
     /// The relay of `PUSH_RELAY_URL` (or the default one); None when there is none.
     pub fn from_config(config: &Config, db: PgPool) -> Option<Arc<Self>> {
         let url = config.push_relay_url.clone()?;
-        let http = reqwest::Client::builder()
+        if url.starts_with("http://") {
+            tracing::warn!(relay = %url, "PUSH_RELAY_URL is http://: the server token travels in clear (local trials only)");
+        }
+        let http = match reqwest::Client::builder()
             .timeout(Duration::from_secs(15))
             .user_agent(concat!("bije-server/", env!("CARGO_PKG_VERSION")))
             .build()
-            .ok()?;
+        {
+            Ok(http) => http,
+            Err(error) => {
+                tracing::error!(relay = %url, %error, "push relay client not built: no notification through the relay");
+                return None;
+            }
+        };
         Some(Arc::new(Self {
             url,
             server: crate::server_info::server_url(config),
             http,
             db,
-            token: tokio::sync::Mutex::new(None),
+            state: Mutex::new(TokenState::default()),
+            registering: tokio::sync::Mutex::new(()),
             pending: Mutex::new(HashMap::new()),
         }))
     }
@@ -173,8 +198,8 @@ impl RelayClient {
         pending.contains_key(nonce)
     }
 
-    /// Registers with the relay; the new token is kept in memory and in `push_relay`.
-    async fn register_locked(&self, slot: &mut Option<String>) -> Result<String, String> {
+    /// Registers with the relay (the lock `registering` held); the new token is saved in `push_relay`.
+    async fn register(&self) -> Result<String, String> {
         let mut bytes = [0u8; 24];
         rand::thread_rng().fill_bytes(&mut bytes);
         let nonce = hex::encode(bytes);
@@ -203,36 +228,74 @@ impl RelayClient {
         .await
         .map_err(|e| format!("saving the relay token: {e}"))?;
         tracing::info!(relay = %self.url, "registered with the push relay");
-        *slot = Some(token.clone());
         Ok(token)
     }
 
-    /// The token: in memory, else saved, else a new registration.
-    async fn token(&self) -> Result<String, String> {
-        let mut slot = self.token.lock().await;
-        if let Some(t) = slot.as_ref() {
-            return Ok(t.clone());
-        }
-        let saved: Option<String> = sqlx::query_scalar("SELECT token FROM push_relay WHERE relay_url = $1")
-            .bind(&self.url)
-            .fetch_optional(&self.db)
-            .await
-            .map_err(|e| format!("reading the relay token: {e}"))?;
-        if let Some(t) = saved {
-            *slot = Some(t.clone());
-            return Ok(t);
-        }
-        self.register_locked(&mut slot).await
+    /// The token in memory, unless it is `refused`.
+    fn usable_token(&self, refused: Option<&str>) -> Option<String> {
+        self.state.lock().unwrap().token.clone().filter(|t| Some(t.as_str()) != refused)
     }
 
-    /// Registers again, unless another task already replaced the refused token.
-    async fn renew(&self, refused: &str) -> Result<String, String> {
-        let mut slot = self.token.lock().await;
-        if let Some(t) = slot.as_ref().filter(|t| t.as_str() != refused) {
-            return Ok(t.clone());
+    /// The token: in memory, else saved, else a new registration. `refused`: the relay refused that one, register
+    /// again (unless another task already did). One registration at a time: the tasks that wait for it then take its
+    /// token, or its failure, without registering again; after a failure, fails at once for `REGISTER_RETRY_AFTER`
+    /// (the caller then sends directly if it can).
+    async fn obtain(&self, refused: Option<&str>) -> Result<String, String> {
+        if let Some(t) = self.usable_token(refused) {
+            return Ok(t);
         }
-        *slot = None;
-        self.register_locked(&mut slot).await
+        if self.cooling_down() {
+            return Err("relay registration failed less than a minute ago".into());
+        }
+        let _registering = self.registering.lock().await;
+        let load_saved = {
+            let state = self.state.lock().unwrap();
+            if let Some(t) = state.token.clone().filter(|t| Some(t.as_str()) != refused) {
+                return Ok(t);
+            }
+            if state.failed_at.is_some_and(|at| at.elapsed() < REGISTER_RETRY_AFTER) {
+                return Err("relay registration failed less than a minute ago".into());
+            }
+            !state.loaded
+        };
+        if load_saved {
+            let saved: Option<String> = sqlx::query_scalar("SELECT token FROM push_relay WHERE relay_url = $1")
+                .bind(&self.url)
+                .fetch_optional(&self.db)
+                .await
+                .map_err(|e| format!("reading the relay token: {e}"))?;
+            let mut state = self.state.lock().unwrap();
+            state.loaded = true;
+            if let Some(t) = saved.filter(|t| Some(t.as_str()) != refused) {
+                state.token = Some(t.clone());
+                return Ok(t);
+            }
+        }
+        let result = self.register().await;
+        let mut state = self.state.lock().unwrap();
+        state.loaded = true;
+        match &result {
+            Ok(t) => {
+                state.token = Some(t.clone());
+                state.failed_at = None;
+            }
+            Err(_) => {
+                // A refused token is not used again.
+                if refused.is_some() {
+                    state.token = None;
+                }
+                state.failed_at = Some(Instant::now());
+            }
+        }
+        result
+    }
+
+    fn cooling_down(&self) -> bool {
+        self.state.lock().unwrap().failed_at.is_some_and(|at| at.elapsed() < REGISTER_RETRY_AFTER)
+    }
+
+    async fn token(&self) -> Result<String, String> {
+        self.obtain(None).await
     }
 
     /// Makes sure the server has a token (startup).
@@ -243,7 +306,8 @@ impl RelayClient {
     /// At startup, once the server listens (the relay calls it back): tries until it has a token.
     pub fn spawn_registration(self: Arc<Self>) {
         crate::tasks::spawn_background("push_relay_registration", async move {
-            let mut wait = Duration::from_secs(10);
+            // Not sooner: a failed registration is not tried again for a minute.
+            let mut wait = REGISTER_RETRY_AFTER;
             loop {
                 match self.ensure_registered().await {
                     Ok(()) => return,
@@ -277,7 +341,7 @@ impl RelayClient {
         let token = self.token().await.map_err(PushError::Other)?;
         let (mut status, mut answer) = self.post_push(&token, &body).await?;
         if status == 401 && answer["error"] == "invalid_server_token" {
-            let token = self.renew(&token).await.map_err(PushError::Other)?;
+            let token = self.obtain(Some(&token)).await.map_err(PushError::Other)?;
             (status, answer) = self.post_push(&token, &body).await?;
         }
         match status {

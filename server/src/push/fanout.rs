@@ -109,13 +109,34 @@ pub async fn badge_for(state: &AppState, user_id: Uuid) -> AppResult<u32> {
 /// every 30 s; a suspended iOS app keeps its socket open without sending anything.
 pub const ONLINE_FRESHNESS: std::time::Duration = std::time::Duration::from_secs(40);
 
+/// The server can send this device's notification itself, in clear, when the relay fails: it has its own keys for
+/// the provider (and, for Apple, for the device's environment: a sandbox token is refused by production).
+pub fn can_send_directly(state: &AppState, key: &RelayKey, provider: PushProvider) -> bool {
+    match provider {
+        PushProvider::Apns => state.config.apns.as_ref().is_some_and(|apns| apns.sandbox == key.apns_sandbox),
+        PushProvider::Fcm => state.config.fcm_service_account.is_some(),
+        PushProvider::WebPush => false,
+    }
+}
+
 /// Sends `n`: through the relay, sealed, to a device with a key (`key`) when the server has a relay; directly
-/// otherwise (a no-op without the server's own keys for that provider).
+/// otherwise (a no-op without the server's own keys for that provider). When the relay fails for another reason
+/// than an invalid device token, the server sends directly if it can (the content in clear, as for an older app).
 async fn deliver(state: &AppState, device_id: Uuid, key: Option<&RelayKey>, n: PushNotification) {
     let token = n.device_token.clone();
     let column = n.provider.token_column();
     let result = match (key, &state.relay, n.provider) {
-        (Some(key), Some(relay), PushProvider::Apns | PushProvider::Fcm) => relay.send(key, &n).await,
+        (Some(key), Some(relay), PushProvider::Apns | PushProvider::Fcm) => match relay.send(key, &n).await {
+            Err(PushError::Other(reason)) if can_send_directly(state, key, n.provider) => {
+                tracing::warn!(device = %device_id, %reason, "push relay failed: sending directly, in clear");
+                match state.push.send(n).await {
+                    // The relay knows the token: not a reason to forget it.
+                    Err(PushError::InvalidToken(reason)) => Err(PushError::Other(format!("direct fallback: {reason}"))),
+                    other => other,
+                }
+            }
+            other => other,
+        },
         _ => state.push.send(n).await,
     };
     match result {

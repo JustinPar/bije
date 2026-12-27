@@ -19,6 +19,12 @@ struct Fake {
     valid_tokens: Vec<String>,
     pushes: Vec<Value>,
     invalid_devices: Vec<String>,
+    /// Every `POST /v1/servers`, answered or not.
+    registration_attempts: usize,
+    /// Registrations answer 403 `challenge_failed`.
+    refuse_registrations: bool,
+    /// Pushes answer 502 `push_failed` (Apple or Google refused, or is down).
+    failing: bool,
 }
 
 #[derive(Clone, Default)]
@@ -52,7 +58,14 @@ fn error(status: StatusCode, code: &str) -> (StatusCode, Json<Value>) {
 }
 
 async fn register(State(relay): State<FakeRelay>, Json(body): Json<Value>) -> (StatusCode, Json<Value>) {
-    let base = relay.0.lock().unwrap().server_base.clone().unwrap();
+    let base = {
+        let mut fake = relay.0.lock().unwrap();
+        fake.registration_attempts += 1;
+        if fake.refuse_registrations {
+            return error(StatusCode::FORBIDDEN, "challenge_failed");
+        }
+        fake.server_base.clone().unwrap()
+    };
     let nonce = body["nonce"].as_str().unwrap().to_string();
     let resp = reqwest::get(format!("{base}/.well-known/bije-relay/{nonce}")).await.unwrap();
     if resp.status() != 200 || resp.text().await.unwrap() != nonce {
@@ -75,11 +88,30 @@ async fn push(State(relay): State<FakeRelay>, headers: HeaderMap, Json(body): Js
     if fake.invalid_devices.iter().any(|t| body["token"] == t.as_str()) {
         return error(StatusCode::GONE, "invalid_device_token");
     }
+    if fake.failing {
+        return error(StatusCode::BAD_GATEWAY, "push_failed");
+    }
     (StatusCode::NO_CONTENT, Json(Value::Null))
 }
 
 /// A test server whose `PUSH_RELAY_URL` is a fake relay.
 async fn app_with_relay() -> (TestApp, FakeRelay) {
+    app_with_relay_and(|_| {}).await
+}
+
+/// The server's own APNs keys (production) and FCM account: it can still send directly.
+fn with_direct_keys(c: &mut bijsender::config::Config) {
+    c.apns = Some(bijsender::config::ApnsConfig {
+        key_path: "/nonexistent/AuthKey.p8".into(),
+        key_id: "K".into(),
+        team_id: "T".into(),
+        bundle_id: "org.example.bije".into(),
+        sandbox: false,
+    });
+    c.fcm_service_account = Some("/nonexistent/fcm.json".into());
+}
+
+async fn app_with_relay_and(customize: impl FnOnce(&mut bijsender::config::Config)) -> (TestApp, FakeRelay) {
     let relay = FakeRelay::default();
     let router = Router::new().route("/v1/servers", post(register)).route("/v1/push", post(push)).with_state(relay.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -88,6 +120,7 @@ async fn app_with_relay() -> (TestApp, FakeRelay) {
     let app = TestApp::spawn_with(|c| {
         c.public_url = "https://bije.example.org/".into();
         c.push_relay_url = Some(url);
+        customize(c);
     })
     .await;
     relay.0.lock().unwrap().server_base = Some(app.base.clone());
@@ -324,4 +357,79 @@ async fn health_says_how_notifications_go() {
     let (app, _relay) = app_with_relay().await;
     let body: Value = app.get("/health").send().await.unwrap().json().await.unwrap();
     assert_eq!(body["push"], "relay");
+}
+
+#[tokio::test]
+async fn when_the_relay_fails_a_server_with_its_own_keys_sends_directly_in_clear() {
+    let (app, relay) = app_with_relay_and(with_direct_keys).await;
+    let alice = app.register("Alice").await;
+    let bob = app.register("Bob").await;
+    let key = device_key();
+    set_push_token(&app, &bob, json!({ "apns_token": "tok-bob", "push_key": key.public_b64, "key_id": "k", "computes_badge": true })).await;
+    relay.0.lock().unwrap().failing = true;
+    let conv = app.create_direct(&alice, bob.user_id).await;
+    app.send_text(&alice, conv, "salut").await;
+    let sent = app.push.wait_for(1, 2000).await;
+    assert_eq!(sent[0].device_token, "tok-bob");
+    assert_eq!(sent[0].alert.as_ref().unwrap().body, "salut", "in clear, as for an older app");
+    assert_eq!(sent[0].badge, None, "the app still computes its badge");
+    assert_eq!(relay.pushes().len(), 1, "the relay was tried first");
+    let token: Option<String> = sqlx::query_scalar("SELECT apns_token FROM devices WHERE id = $1").bind(bob.device_id).fetch_one(&app.db).await.unwrap();
+    assert_eq!(token.as_deref(), Some("tok-bob"));
+}
+
+#[tokio::test]
+async fn no_direct_fallback_without_keys_for_an_invalid_token_or_for_a_sandbox_token() {
+    // No keys of its own: nothing else to do.
+    let (app, relay) = app_with_relay().await;
+    let alice = app.register("Alice").await;
+    let bob = app.register("Bob").await;
+    set_push_token(&app, &bob, json!({ "fcm_token": "fcm-bob", "push_key": device_key().public_b64, "key_id": "k" })).await;
+    relay.0.lock().unwrap().failing = true;
+    let conv = app.create_direct(&alice, bob.user_id).await;
+    app.send_text(&alice, conv, "1").await;
+    relay.wait_pushes(1).await;
+
+    // Keys, but the device token is invalid: forgotten, not sent directly.
+    let (app2, relay2) = app_with_relay_and(with_direct_keys).await;
+    let alice2 = app2.register("Alice").await;
+    let bob2 = app2.register("Bob").await;
+    set_push_token(&app2, &bob2, json!({ "fcm_token": "fcm-gone", "push_key": device_key().public_b64, "key_id": "k" })).await;
+    relay2.0.lock().unwrap().invalid_devices.push("fcm-gone".into());
+    let conv2 = app2.create_direct(&alice2, bob2.user_id).await;
+    app2.send_text(&alice2, conv2, "2").await;
+    relay2.wait_pushes(1).await;
+
+    // Keys for Apple's production only: a development build's token stays with the relay.
+    let carol = app2.register("Carol").await;
+    set_push_token(&app2, &carol, json!({ "apns_token": "dev-carol", "push_key": device_key().public_b64, "key_id": "c", "apns_sandbox": true })).await;
+    relay2.0.lock().unwrap().failing = true;
+    let conv3 = app2.create_direct(&alice2, carol.user_id).await;
+    app2.send_text(&alice2, conv3, "3").await;
+    relay2.wait_pushes(2).await;
+
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(app.push.sent().is_empty());
+    assert!(app2.push.sent().is_empty(), "{:?}", app2.push.sent());
+}
+
+#[tokio::test]
+async fn a_failed_registration_is_not_tried_again_for_a_minute_and_sends_go_directly() {
+    let (app, relay) = app_with_relay_and(with_direct_keys).await;
+    relay.0.lock().unwrap().refuse_registrations = true;
+    let alice = app.register("Alice").await;
+    let bob = app.register("Bob").await;
+    set_push_token(&app, &bob, json!({ "apns_token": "tok-bob", "push_key": device_key().public_b64, "key_id": "k" })).await;
+    let conv = app.create_direct(&alice, bob.user_id).await;
+    app.send_text(&alice, conv, "1").await;
+    app.push.wait_for(1, 2000).await;
+    app.send_text(&alice, conv, "2").await;
+    app.send_text(&alice, conv, "3").await;
+    let sent = app.push.wait_for(3, 2000).await;
+    assert_eq!(sent.iter().map(|n| n.alert.as_ref().unwrap().body.as_str()).collect::<Vec<_>>(), ["1", "2", "3"]);
+    assert_eq!(relay.0.lock().unwrap().registration_attempts, 1);
+    assert!(relay.pushes().is_empty());
+    let client = app.state.relay.clone().unwrap();
+    assert!(client.ensure_registered().await.is_err(), "still waiting");
+    assert_eq!(relay.0.lock().unwrap().registration_attempts, 1);
 }
