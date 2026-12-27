@@ -88,7 +88,7 @@ avec une base PostgreSQL et un dossier pour les médias ; il sert aussi l'app we
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/_aT9gZ?referralCode=t3ZYlw)
 
-- Sans terminal : le bouton ci-dessus, expliqué sur la page [Héberger ton serveur](https://justinpar.github.io/bije/heberger.html) (deux champs, puis le premier compte depuis le navigateur avec le code d'installation `SETUP_CODE`).
+- Sans terminal : le bouton ci-dessus, expliqué sur la page [Héberger ton serveur](https://bije.dev/heberger.html) (deux champs, puis le premier compte depuis le navigateur avec le code d'installation `SETUP_CODE`).
 - Railway à la main, Docker, publication du modèle Railway : [`deploy/railway.md`](deploy/railway.md).
 - Configuration : [`server/README.md`](server/README.md).
 

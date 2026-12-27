@@ -65,10 +65,10 @@ class SessionRulesTest {
         assertEquals("http://localhost:8080/confidentialite.html", AppConfig.privacyUrl(" http://localhost:8080/ "))
         assertEquals("https://bije.example.org/support.html", AppConfig.supportUrl("bije.example.org"))
         assertEquals("https://bije.example.org/conditions.html", AppConfig.termsUrl("bije.example.org"))
-        assertEquals("https://justinpar.github.io/bije/confidentialite.html", AppConfig.privacyUrl(null))
-        assertEquals("https://justinpar.github.io/bije/support.html", AppConfig.supportUrl(null))
-        assertEquals("https://justinpar.github.io/bije/conditions.html", AppConfig.termsUrl(null))
-        assertEquals("https://justinpar.github.io/bije/confidentialite.html", AppConfig.privacyUrl("ftp://x"))
+        assertEquals("https://bije.dev/confidentialite.html", AppConfig.privacyUrl(null))
+        assertEquals("https://bije.dev/support.html", AppConfig.supportUrl(null))
+        assertEquals("https://bije.dev/conditions.html", AppConfig.termsUrl(null))
+        assertEquals("https://bije.dev/confidentialite.html", AppConfig.privacyUrl("ftp://x"))
     }
 
     /** #5: the invite link names its server; a bare code leaves the server to the user. */

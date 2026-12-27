@@ -5,7 +5,7 @@ import Foundation
 public enum AppConfig {
     /// The project's showcase site (GitHub Pages, `site/`): the app's own privacy policy, support and terms, linked
     /// before a server is known.
-    public static let showcaseURL = URL(string: "https://justinpar.github.io/bije/")!
+    public static let showcaseURL = URL(string: "https://bije.dev/")!
 
     /// « Pas encore de serveur ? Héberger le tien » under the welcome screen's form (spec
     /// 2026-12-27-one-click-server-design.md): the showcase site's page on hosting one's own server, opened in the

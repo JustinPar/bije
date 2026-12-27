@@ -9,7 +9,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  */
 object AppConfig {
     /** The project's showcase site: its privacy, support and terms pages stand in until a server is known (#5). */
-    const val SHOWCASE_URL = "https://justinpar.github.io/bije/"
+    const val SHOWCASE_URL = "https://bije.dev/"
 
     /** « Héberger ton serveur », opened in the browser from the welcome screen (spec 2026-12-27-one-click-server-design.md). */
     const val HOSTING_URL = SHOWCASE_URL + "heberger.html"

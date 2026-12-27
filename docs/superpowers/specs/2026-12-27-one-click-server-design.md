@@ -56,7 +56,7 @@ les logs, puis ouvrir un terminal pour choisir le groupe de modération et pour 
   `site/`, et désactivé tant que l'adresse du modèle n'est pas connue (un commentaire HTML dit où la mettre).
 - Liens : depuis `site/index.html`, le README, `deploy/railway.md`.
 - **Apps** (iPhone et Mac, Android) : sur l'écran d'accueil, sous le formulaire, un lien discret « Pas encore de
-  serveur ? Héberger le tien » qui ouvre `https://justinpar.github.io/bije/heberger.html` dans le navigateur. Pas de
+  serveur ? Héberger le tien » qui ouvre `https://bije.dev/heberger.html` dans le navigateur. Pas de
   lien direct vers Railway dans l'app.
 - `deploy/railway.md` : `SETUP_CODE`, le premier compte depuis le navigateur, le groupe de modération créé tout seul, et
   comment publier le modèle Railway depuis un projet (pour l'exploitant du repo).

@@ -171,8 +171,8 @@ class OnboardingScreenTest {
             listOf(
                 "https://bije.example.org/conditions.html",
                 "https://bije.example.net/conditions.html",
-                "https://justinpar.github.io/bije/conditions.html",
-                "https://justinpar.github.io/bije/conditions.html",
+                "https://bije.dev/conditions.html",
+                "https://bije.dev/conditions.html",
             ),
             opened,
         )
