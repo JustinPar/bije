@@ -21,8 +21,10 @@ public enum OnboardingValidation {
 
 public enum OnboardingError: Error, Equatable {
     case invalidInvite
-    /// The « Serveur » override is not an `http(s)://host[:port]` address (see `AppConfig`).
+    /// The « Adresse du serveur » field is not an `http(s)://host[:port]` address (see `AppConfig`).
     case invalidServerURL
+    /// No server (#5): a login, or a bare invite code, with the « Adresse du serveur » field empty.
+    case missingServerURL
 }
 
 /// The server is older than the feature (mixed versions during a rollout).
@@ -78,6 +80,7 @@ public enum UserFacingError {
             switch error {
             case .invalidInvite: return "Colle le lien d'invitation complet ou le code de 16 caractères."
             case .invalidServerURL: return "Adresse du serveur invalide."
+            case .missingServerURL: return "Indique l'adresse de ton serveur Bije."
             }
         }
         if let error = error as? ShareRefusal {

@@ -28,14 +28,14 @@ class ContractCalendarTest {
     fun theEventIsWrittenWithEveryTrackedField() {
         val event = BijouRules.CalendarEvent(
             "💎 Les 30 ans de Rob", Instant.parse("2026-10-24T19:00:00Z"), Instant.parse("2026-10-24T23:00:00Z"), null,
-            "https://bije.pariente.org/b/1", "https://bije.pariente.org/b/1",
+            "https://bije.example.org/b/1", "https://bije.example.org/b/1",
         )
         val values = ContractCalendar.values(event, "Europe/Paris")
         assertEquals("💎 Les 30 ans de Rob", values.getAsString(Events.TITLE))
         assertEquals(event.start.toEpochMilli(), values.getAsLong(Events.DTSTART))
         assertEquals(event.end.toEpochMilli(), values.getAsLong(Events.DTEND))
         assertEquals("Europe/Paris", values.getAsString(Events.EVENT_TIMEZONE))
-        assertEquals("https://bije.pariente.org/b/1", values.getAsString(Events.DESCRIPTION))
+        assertEquals("https://bije.example.org/b/1", values.getAsString(Events.DESCRIPTION))
         assertTrue("a place removed is cleared", values.containsKey(Events.EVENT_LOCATION))
         assertNull(values.getAsString(Events.EVENT_LOCATION))
     }

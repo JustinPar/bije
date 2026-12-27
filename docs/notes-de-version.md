@@ -21,6 +21,8 @@ Règles :
 - Bloque une personne : elle ne peut plus t'écrire en privé ni t'ajouter à un groupe, et dans les groupes ses
   messages sont masqués et ne te notifient plus. La liste est dans les réglages, « Personnes bloquées ».
 - Conditions d'utilisation : à accepter une fois, à l'inscription ou au prochain lancement de l'app.
+- Rejoindre un serveur Bije : colle ton lien d'invitation, l'app trouve toute seule le serveur. Pour te connecter à un
+  compte existant, indique l'adresse de ton serveur (l'app retient la dernière). Rien ne change si tu es déjà connecté.
 
 ## 2026-12-06
 

@@ -45,19 +45,18 @@ final class SessionControllerTests: XCTestCase {
         store = try Store.inMemory()
         tokens = InMemoryTokenStore()
         deps = SessionDependencyRecorder()
-        controller = SessionController(store: store, tokens: tokens, defaultServerURL: URL(string: "http://localhost:8080")!,
-                                       dependencies: deps.dependencies)
+        controller = SessionController(store: store, tokens: tokens, dependencies: deps.dependencies)
         api.sessionResult = .success(SessionResponse(token: tokenA, user: Make.user(Make.me, "Moi"), deviceId: "dev1"))
     }
 
     private func registerDefault() async throws {
-        try await controller.register(serverURL: controller.serverURL, invite: "9f86d081884c7d65", displayName: "Moi",
-                                      password: "12345678", deviceName: nil)
+        try await controller.register(serverURL: URL(string: "http://localhost:8080")!, invite: "9f86d081884c7d65",
+                                      displayName: "Moi", password: "12345678", deviceName: nil)
     }
 
     func testRegisterWithAFullLinkStoresTokenAndMetaAndStartsTheSession() async throws {
-        try await controller.register(serverURL: URL(string: "https://bije.pariente.org")!,
-                                      invite: "https://bije.pariente.org/invite/9f86d081884c7d65",
+        try await controller.register(serverURL: URL(string: "https://bije.example.org")!,
+                                      invite: "https://bije.example.org/invite/9f86d081884c7d65",
                                       displayName: "  Moi ", password: "12345678", deviceName: "iPhone")
         XCTAssertEqual(api.registerRequests.first?.inviteCode, "9f86d081884c7d65")
         XCTAssertEqual(api.registerRequests.first?.displayName, "Moi")
@@ -65,24 +64,24 @@ final class SessionControllerTests: XCTestCase {
         XCTAssertEqual(tokens.token(), tokenA)
         XCTAssertEqual(try store.meta(.meUserId), Make.me)
         XCTAssertEqual(try store.meta(.deviceId), "dev1")
-        XCTAssertEqual(controller.serverURL.absoluteString, "https://bije.pariente.org")
+        XCTAssertEqual(controller.serverURL?.absoluteString, "https://bije.example.org")
         XCTAssertEqual(deps.socket?.log.first, "start")
         await waitUntil("initial sync") { self.api.syncSinces == [0] }
     }
 
-    func testServerOverrideIsNormalizedLikeTheBuildSetting() async throws {
-        try await controller.register(serverURL: URL(string: "https://bije.pariente.org//")!, invite: "9f86d081884c7d65",
+    func testTheServerFieldIsNormalized() async throws {
+        try await controller.register(serverURL: URL(string: "HTTPS://Bije.Example.ORG/")!, invite: "9f86d081884c7d65",
                                       displayName: "Moi", password: "12345678", deviceName: nil)
-        XCTAssertEqual(try store.meta(.serverURL), "https://bije.pariente.org")
-        XCTAssertEqual(controller.serverURL.absoluteString, "https://bije.pariente.org")
-        XCTAssertEqual(controller.live?.serverURL.absoluteString, "https://bije.pariente.org")
-        XCTAssertEqual(deps.apiURLs.map(\.absoluteString), ["https://bije.pariente.org", "https://bije.pariente.org"])
-        XCTAssertEqual(deps.socketURLs.map(\.absoluteString), ["wss://bije.pariente.org/ws"])
+        XCTAssertEqual(try store.meta(.serverURL), "https://bije.example.org")
+        XCTAssertEqual(controller.serverURL?.absoluteString, "https://bije.example.org")
+        XCTAssertEqual(controller.live?.serverURL.absoluteString, "https://bije.example.org")
+        XCTAssertEqual(deps.apiURLs.map(\.absoluteString), ["https://bije.example.org", "https://bije.example.org"])
+        XCTAssertEqual(deps.socketURLs.map(\.absoluteString), ["wss://bije.example.org/ws"])
     }
 
-    func testUnusableServerOverrideNeverReachesTheServer() async {
+    func testUnusableServerFieldNeverReachesTheServer() async {
         do {
-            try await controller.login(serverURL: URL(string: "ftp://bije.pariente.org")!, displayName: "Moi",
+            try await controller.login(serverURL: URL(string: "ftp://bije.example.org")!, displayName: "Moi",
                                        password: "12345678", deviceName: nil)
             XCTFail("expected invalidServerURL")
         } catch {
@@ -94,7 +93,8 @@ final class SessionControllerTests: XCTestCase {
 
     func testBadInviteNeverReachesTheServer() async {
         do {
-            try await controller.register(serverURL: controller.serverURL, invite: "pas un code", displayName: "Moi",
+            try await controller.register(serverURL: URL(string: "https://bije.example.org")!, invite: "pas un code",
+                                          displayName: "Moi",
                                           password: "12345678", deviceName: nil)
             XCTFail("expected invalidInvite")
         } catch {
@@ -107,16 +107,98 @@ final class SessionControllerTests: XCTestCase {
     func testRestoreResumesWithoutNetwork() throws {
         try tokens.save("tok")
         try store.setMeta(.meUserId, Make.me)
+        try store.setMeta(.serverURL, "https://bije.example.org")
         controller.restore()
         XCTAssertEqual(controller.phase, .active)
         XCTAssertEqual(controller.live?.me, Make.me)
+        XCTAssertEqual(controller.live?.serverURL.absoluteString, "https://bije.example.org")
         XCTAssertFalse(api.calls.contains { $0 == "login" || $0 == "register" })
+    }
+
+    /// No server is built in (#5): without a stored one there is nothing to resume, and the orphan token goes.
+    func testRestoreWithoutAStoredServerStaysOnOnboarding() throws {
+        try tokens.save("tok")
+        try store.setMeta(.meUserId, Make.me)
+        controller.restore()
+        XCTAssertEqual(controller.phase, .onboarding)
+        XCTAssertNil(controller.live)
+        XCTAssertNil(tokens.token())
+        XCTAssertTrue(api.calls.isEmpty)
+    }
+
+    func testAFreshInstallKnowsNoServer() {
+        XCTAssertNil(controller.serverURL)
+    }
+
+    /// An empty field falls back on the invite link's server.
+    func testRegisterWithAFullLinkAndAnEmptyFieldUsesTheLinksServer() async throws {
+        try await controller.register(serverURL: nil, invite: "Rejoins-moi : http://localhost:8080/invite/9f86d081884c7d65",
+                                      displayName: "Moi", password: "12345678", deviceName: nil)
+        XCTAssertEqual(controller.serverURL?.absoluteString, "http://localhost:8080")
+        XCTAssertEqual(deps.apiURLs.last?.absoluteString, "http://localhost:8080")
+    }
+
+    /// The field wins over the link (#5): the screen fills it from the link, and the person sees and may correct the
+    /// address that receives the name and password.
+    func testTheServerFieldWinsOverTheInviteLink() async throws {
+        try await controller.register(serverURL: URL(string: "https://corrige.example.org")!,
+                                      invite: "bije.example.org/invite/9f86d081884c7d65",
+                                      displayName: "Moi", password: "12345678", deviceName: nil)
+        XCTAssertEqual(controller.serverURL?.absoluteString, "https://corrige.example.org")
+        XCTAssertEqual(deps.apiURLs.first?.absoluteString, "https://corrige.example.org")
+        XCTAssertFalse(deps.apiURLs.contains { $0.host == "bije.example.org" })
+    }
+
+    /// A field that is filled but unusable is refused, never replaced by the link's server.
+    func testAnUnusableFieldIsRefusedEvenWithAFullLink() async {
+        do {
+            try await controller.register(serverURL: URL(string: "https://a.b@evil.example")!,
+                                          invite: "https://bije.example.org/invite/9f86d081884c7d65",
+                                          displayName: "Moi", password: "12345678", deviceName: nil)
+            XCTFail("expected invalidServerURL")
+        } catch {
+            XCTAssertEqual(error as? OnboardingError, .invalidServerURL)
+        }
+        XCTAssertTrue(api.calls.isEmpty)
+    }
+
+    func testBareCodeWithoutAServerNeverReachesTheServer() async {
+        do {
+            try await controller.register(serverURL: nil, invite: "9f86d081884c7d65", displayName: "Moi",
+                                          password: "12345678", deviceName: nil)
+            XCTFail("expected missingServerURL")
+        } catch {
+            XCTAssertEqual(error as? OnboardingError, .missingServerURL)
+        }
+        XCTAssertTrue(api.calls.isEmpty)
+        XCTAssertEqual(controller.phase, .onboarding)
+    }
+
+    func testLoginWithoutAServerNeverReachesTheServer() async {
+        do {
+            try await controller.login(serverURL: nil, displayName: "Moi", password: "12345678", deviceName: nil)
+            XCTFail("expected missingServerURL")
+        } catch {
+            XCTAssertEqual(error as? OnboardingError, .missingServerURL)
+        }
+        XCTAssertTrue(api.calls.isEmpty)
+    }
+
+    /// After a logout the app offers the last server used; the account's data is gone.
+    func testTheLastServerOutlivesTheSession() async throws {
+        try await controller.login(serverURL: URL(string: "bije.example.org")!, displayName: "Moi",
+                                   password: "12345678", deviceName: nil)
+        await controller.logout()
+        XCTAssertEqual(controller.phase, .onboarding)
+        XCTAssertNil(try store.meta(.meUserId))
+        XCTAssertEqual(controller.serverURL?.absoluteString, "https://bije.example.org")
     }
 
     /// Ruling R3: a launch into the background by a silent push syncs but never opens the socket.
     func testBackgroundLaunchKeepsTheSocketClosedUntilTheAppIsActive() async throws {
         try tokens.save("tok")
         try store.setMeta(.meUserId, Make.me)
+        try store.setMeta(.serverURL, "https://bije.example.org")
         controller.appIsActive = false
         controller.restore()
         let socket = try XCTUnwrap(deps.socket)
@@ -191,7 +273,7 @@ final class SessionControllerTests: XCTestCase {
 
     /// A 401 to login or register is a wrong password or name, not a dead session: nothing is wiped.
     func testLoginRejectedWith401NeverWipes() async throws {
-        try store.setMeta(.serverURL, "https://bije.pariente.org")
+        try store.setMeta(.serverURL, "https://bije.example.org")
         try store.save(users: [Make.user("tom", "Tom")])
         var ended = false
         controller.onSessionEnded = { ended = true }
@@ -208,7 +290,7 @@ final class SessionControllerTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(controller.phase, .onboarding)
         XCTAssertFalse(ended)
-        XCTAssertEqual(try store.meta(.serverURL), "https://bije.pariente.org")
+        XCTAssertEqual(try store.meta(.serverURL), "https://bije.example.org")
         let users = try await store.reader.read { db in try UserRecord.fetchCount(db) }
         XCTAssertEqual(users, 1)
     }

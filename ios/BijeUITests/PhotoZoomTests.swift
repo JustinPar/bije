@@ -22,6 +22,7 @@ final class PhotoZoomTests: XCTestCase {
         app.launch()
 
         require(app.buttons["onboarding.switch"], "onboarding shown").tap()
+        type(UITestServer.address, into: app.textFields["onboarding.server"])
         type(user, into: app.textFields["onboarding.name"])
         type(password, into: app.secureTextFields["onboarding.password"])
         app.buttons["onboarding.submit"].tap()

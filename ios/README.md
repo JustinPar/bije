@@ -42,10 +42,19 @@ de l'équipe. Sans compte de l'équipe, l'app Mac se signe en local, sans push
 
 ## URL du serveur
 
-Le réglage de build `BIJE_SERVER_URL` (dans `project.yml`) fixe l'URL par défaut : Debug vise
-`http://localhost:8080`, Release `https://bije.pariente.org`.
-Sur l'écran d'accueil, la section repliable « Serveur » permet de la remplacer pour cette installation
-(l'URL saisie est normalisée, sans `/` final). Les réglages permettent aussi de changer de serveur.
+Aucune adresse de serveur n'est intégrée à l'app (#5, spec `docs/superpowers/specs/2026-12-26-app-store-prep-design.md`),
+ni en Debug ni en Release. Sur l'écran d'accueil :
+
+- le champ « Adresse du serveur », toujours visible, est la seule source du serveur : coller un lien d'invitation
+  `https://<serveur>/invite/<code>` le remplit avec le serveur du lien, qu'on voit et qu'on peut corriger ; champ vide
+  à l'inscription : serveur du lien ; un code seul ou une connexion sans adresse : erreur avant toute requête ;
+- adresse canonique (`AppConfig.normalizedServerURL`) : `scheme://hôte[:port]` (`https://` par défaut, `http://` à
+  écrire en entier pour un serveur local) ; refusée avec un identifiant (`user@`), un chemin autre que `/`, une
+  requête ou un fragment, donc un lien piégé ne remplit pas le champ.
+
+L'adresse est gardée après une déconnexion (méta `serverURL`, que `Store.wipeAll` épargne) : l'accueil propose la
+dernière utilisée, et une installation existante garde la sienne. Avant la connexion, les liens « Confidentialité »,
+« Assistance » et « Conditions » vont au site vitrine (`AppConfig.showcaseURL`) ; ensuite, aux pages du serveur.
 
 ### Tester sur un iPhone contre le serveur du Mac
 
@@ -55,7 +64,8 @@ permission « réseau local » au premier lancement, accepte-la.
 1. Dans `server/.env` : `BIND_ADDR=0.0.0.0:8080` et `PUBLIC_URL=http://<IP du Mac>:8080`
    (`ipconfig getifaddr en0`), puis `cargo run`.
 2. Branche l'iPhone, choisis-le comme destination dans Xcode, ▶.
-3. À l'accueil, déplie « Serveur » et saisis `http://<IP du Mac>:8080`.
+3. À l'accueil, saisis `http://<IP du Mac>:8080` dans « Adresse du serveur » (ou colle un lien d'invitation
+   qui la contient).
 4. Pour les push : renseigne les variables `APNS_*` du serveur avec `APNS_SANDBOX=true` (build Xcode).
 
 ## Tests unitaires (BijeKit)
@@ -73,7 +83,7 @@ Il n'y a pas d'inscription ouverte : une invitation se crée avec le CLI du serv
     cd server && cargo run -- invite <utilisations> <jours>    # ex. invite 1 1
     # affiche http://localhost:8080/invite/<code>
 
-Le lien (ou le code seul) se colle dans l'écran d'accueil.
+Le lien se colle dans l'écran d'accueil et donne aussi le serveur ; le code seul demande l'adresse du serveur.
 
 ## Liens d'un Bijou (liens universels)
 
@@ -126,6 +136,8 @@ Il utilise une base dédiée `bijsender_smoke`, jamais la base de dev `bijsender
       -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -only-testing:BijeUITests
 
 Le préfixe `TEST_RUNNER_` transmet la variable au processus de test. Sans elle, le test est ignoré.
+Les tests qui passent par l'accueil saisissent l'adresse du serveur : `http://localhost:8080`, ou
+`TEST_RUNNER_BIJE_UITEST_SERVER=<adresse>` (un lien d'invitation complet donne la sienne).
 Chaque exécution consomme une invitation et crée un utilisateur `Smoke<n>` et un groupe « Smoke <n> »
 dans `bijsender_smoke` (`dropdb bijsender_smoke` pour repartir de zéro).
 
@@ -280,8 +292,8 @@ Le script refuse de tourner si `ios/` a des modifications non commitées.
 Le numéro de build vient de `CURRENT_PROJECT_VERSION` (par défaut l'heure UTC `aammjjHHMM`), la
 version de `MARKETING_VERSION` dans `project.yml`. Le script vérifie l'app exportée :
 `aps-environment=production` (l'export TestFlight réécrit le `development` des builds Xcode ; le
-serveur tourne avec `APNS_SANDBOX=false`), `BijeServerURL=https://bije.pariente.org`,
-`ITSAppUsesNonExemptEncryption=false`. Depuis Xcode Organizer, le build Release garde la même URL.
+serveur tourne avec `APNS_SANDBOX=false`), l'absence de `BijeServerURL` (plus de serveur intégré, #5),
+`ITSAppUsesNonExemptEncryption=false`.
 
 **Bascule APNs.** Le serveur de production tourne pour l'instant avec `APNS_SANDBOX=true`. Quand le
 premier build TestFlight est installé, passe-le à `false` (sinon les push ne partent pas) :

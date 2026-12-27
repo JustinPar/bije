@@ -26,7 +26,12 @@ puis `$ANDROID_HOME/emulator/emulator -avd Bije_API_36`. Android Studio ouvre au
 ./gradlew :app:installDebug          # sur l'émulateur ou le téléphone branché
 ```
 
-Serveur local : dans l'écran de connexion, champ « Serveur », `http://10.0.2.2:8080` (l'adresse du Mac vue depuis
+L'app n'a pas de serveur intégré (#5) : un lien d'invitation `https://<serveur>/invite/<code>` donne le serveur et
+le code ; un code seul ou une connexion demandent le champ « Adresse du serveur », prérempli avec la dernière adresse
+utilisée (gardée à la déconnexion). Avant la connexion, les liens Confidentialité, Assistance et Conditions vont au
+site vitrine (`AppConfig.SHOWCASE_URL`), ensuite aux pages du serveur.
+
+Serveur local : champ « Adresse du serveur », `http://10.0.2.2:8080` (l'adresse de l'ordinateur vue depuis
 l'émulateur). Le trafic en clair n'est permis que vers `10.0.2.2` et `localhost`, en debug seulement.
 
 ## Notifications

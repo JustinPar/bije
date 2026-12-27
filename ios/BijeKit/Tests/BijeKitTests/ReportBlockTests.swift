@@ -314,9 +314,9 @@ final class ReportBlockTests: XCTestCase {
         deps.api.sessionResult = .success(SessionResponse(token: String(repeating: "a", count: 64),
                                                           user: Make.user(Make.me, "Moi"), deviceId: "dev1"))
         let controller = SessionController(store: try Store.inMemory(), tokens: InMemoryTokenStore(),
-                                           defaultServerURL: URL(string: "http://localhost:8080")!,
                                            dependencies: deps.dependencies)
-        try await controller.register(serverURL: controller.serverURL, invite: "9f86d081884c7d65", displayName: "Moi",
+        try await controller.register(serverURL: URL(string: "http://localhost:8080")!, invite: "9f86d081884c7d65",
+                                      displayName: "Moi",
                                       password: "12345678", deviceName: nil, acceptedTerms: true)
         XCTAssertEqual(deps.api.registerRequests.first?.acceptedTerms, true)
         controller.endSession()

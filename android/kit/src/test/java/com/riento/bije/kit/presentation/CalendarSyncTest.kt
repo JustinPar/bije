@@ -38,7 +38,7 @@ class CalendarSyncTest {
 
     private val event = BijouRules.CalendarEvent(
         title = "💎 Les 30 ans de Rob", start = Instant.parse("2026-10-24T19:00:00Z"), end = Instant.parse("2026-10-24T23:00:00Z"),
-        location = "Le Perchoir", notes = "Venez !\n\nhttps://bije.pariente.org/b/1", url = "https://bije.pariente.org/b/1",
+        location = "Le Perchoir", notes = "Venez !\n\nhttps://bije.example.org/b/1", url = "https://bije.example.org/b/1",
     )
 
     @Test
@@ -47,8 +47,8 @@ class CalendarSyncTest {
         assertEquals(base, CalendarSync.fingerprint(event.copy()))
         for (changed in listOf(
             event.copy(title = "💎 Les 31 ans de Rob"), event.copy(start = event.start.plusSeconds(60)), event.copy(end = event.end.plusSeconds(60)),
-            event.copy(location = null), event.copy(location = "Le Perchoi"), event.copy(notes = "https://bije.pariente.org/b/1"),
-            event.copy(url = "https://bije.pariente.org/b/2"),
+            event.copy(location = null), event.copy(location = "Le Perchoi"), event.copy(notes = "https://bije.example.org/b/1"),
+            event.copy(url = "https://bije.example.org/b/2"),
         )) assertNotEquals(changed.toString(), base, CalendarSync.fingerprint(changed))
     }
 

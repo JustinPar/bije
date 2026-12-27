@@ -13,8 +13,8 @@ final class UITestBijouxAPI: APIClient, @unchecked Sendable {
     private let now: Date
     private let lock = NSLock()
     private var bijoux: [String: BijouDTO]
-    private var feed = CalendarFeedDTO(url: "webcal://bije.pariente.org/agenda/uitest.ics",
-                                       httpsUrl: "https://bije.pariente.org/agenda/uitest.ics", offered: false)
+    private var feed = CalendarFeedDTO(url: "webcal://bije.example.org/agenda/uitest.ics",
+                                       httpsUrl: "https://bije.example.org/agenda/uitest.ics", offered: false)
     private let gone = UserDefaults.standard.string(forKey: "BijeUITestBijouGone")
     private let store: Store?
     private var suggestions: [BijouSuggestionDTO]
@@ -101,8 +101,8 @@ final class UITestBijouxAPI: APIClient, @unchecked Sendable {
 
     func resetCalendarFeed() async throws -> CalendarFeedDTO {
         lock.withLock {
-            feed.url = "webcal://bije.pariente.org/agenda/uitest-2.ics"
-            feed.httpsUrl = "https://bije.pariente.org/agenda/uitest-2.ics"
+            feed.url = "webcal://bije.example.org/agenda/uitest-2.ics"
+            feed.httpsUrl = "https://bije.example.org/agenda/uitest-2.ics"
             return feed
         }
     }

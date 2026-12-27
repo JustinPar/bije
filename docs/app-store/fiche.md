@@ -56,13 +56,14 @@ messagerie,chat,famille,amis,groupe,ia,résumé,privé,photos,invitation,discuss
 ```
 Bije is a private, invite-only messenger for a family and friends group. New accounts can only be created from an invitation link, so please use this demo account:
 
-Name: {{DEMO_NAME}}
+Server: {{DEMO_SERVER}}
+Name: Apple Review
 Password: {{DEMO_PASSWORD}}
 
-On the sign-in screen, choose "J'ai déjà un compte" and enter these credentials.
+On the sign-in screen, choose "J'ai déjà un compte", enter the server address and these credentials. Bije is open source and each community runs its own server; the app connects to the server you choose. This demo server only holds fictitious accounts.
 
 What to try:
-- Open the group "{{DEMO_GROUP}}": it opens on the first unread message.
+- Open the group "Les copains": it opens on the first unread message.
 - Type "@ia" followed by a question: the AI member answers in the conversation after a few seconds.
 - Tap the summary button to get a private summary of unread messages.
 - Settings > Supprimer mon compte deletes the account.
@@ -71,7 +72,7 @@ What to try:
 
 Moderation: each report is posted at once to the server operator's private moderation group (push notification). The operator reviews it within 24 hours, removes the content and, if needed, removes the offending account. Objectionable content is also limited by design: accounts are invitation-only, and blocking hides a user's content.
 
-Bije's built-in AI runs on the developer's own server (self-hosted open-weight model): it sends no message to a third-party AI provider. Separately, a user may choose to connect their own AI assistant (Claude, ChatGPT...) to their account through the Model Context Protocol. This is opt-in, done outside the app (the assistant opens a web page of the server that asks for the user's password and shows what the assistant will be able to read and do), disclosed in the privacy policy, and the assistant then appears in Settings > Connected devices, where it can be disconnected. The app itself never sends data to a third-party AI.
+Bije's built-in AI runs on the server operator's own machine (self-hosted open-weight model): it sends no message to a third-party AI provider. Separately, a user may choose to connect their own AI assistant (Claude, ChatGPT...) to their account through the Model Context Protocol. This is opt-in, done outside the app (the assistant opens a web page of the server that asks for the user's password and shows what the assistant will be able to read and do), disclosed in the privacy policy, and the assistant then appears in Settings > Connected devices, where it can be disconnected. The app itself never sends data to a third-party AI.
 
 Contact: bije@pariente.org
 ```

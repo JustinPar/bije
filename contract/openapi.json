@@ -5473,6 +5473,106 @@
         ]
       }
     },
+    "/confidentialite.html": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "summary": "Privacy policy",
+        "description": "The privacy policy of this server, for a browser, naming its operator (`OPERATOR_NAME`, `OPERATOR_CONTACT`). The apps link to it.",
+        "operationId": "privacyPage",
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/support.html": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "summary": "Help",
+        "description": "The help page of this server, for a browser, with its operator's contact. The apps link to it.",
+        "operationId": "supportPage",
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/conditions.html": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "summary": "Terms of use",
+        "description": "The terms of use of this server, for a browser, accepted at sign-up (`accepted_terms`). The apps link to it.",
+        "operationId": "termsPage",
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/bije-logo.svg": {
+      "get": {
+        "tags": [
+          "Pages"
+        ],
+        "summary": "Logo",
+        "description": "The Bije logo (SVG), shown by the privacy, help and terms pages and used as their icon, with or without the web site.",
+        "operationId": "logo",
+        "responses": {
+          "200": {
+            "description": "The logo.",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/.well-known/oauth-protected-resource": {
       "get": {
         "tags": [
@@ -11240,6 +11340,10 @@
     {
       "name": "Realtime",
       "description": "The WebSocket: a change signal, presence, typing."
+    },
+    {
+      "name": "Pages",
+      "description": "The operator's pages for a browser: privacy policy, help, terms of use."
     },
     {
       "name": "App links",

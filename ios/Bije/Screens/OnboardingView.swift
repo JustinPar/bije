@@ -2,7 +2,9 @@ import BijeKit
 import SwiftUI
 
 /// Invite link (or code) + name + password; "J'ai déjà un compte" switches to login.
-/// The server field is collapsed under "Serveur".
+/// No server is built in (#5). « Adresse du serveur » is always visible and is the only source of the server: pasting a
+/// full invite link fills it with the link's server, so the person sees (and may correct) the address that receives the
+/// name and password; it starts with the last server used. Before a session, the footer links go to the showcase site.
 struct OnboardingView: View {
     enum Mode { case register, login }
 
@@ -12,7 +14,6 @@ struct OnboardingView: View {
     @State private var name = ""
     @State private var password = ""
     @State private var server = ""
-    @State private var showServer = false
     /// « J'accepte les conditions d'utilisation » (#3): « Créer mon compte » waits for it.
     @State private var acceptedTerms = false
     @State private var busy = false
@@ -69,19 +70,28 @@ struct OnboardingView: View {
             }
 
             Section {
-                DisclosureGroup("Serveur", isExpanded: $showServer) {
-                    TextField("https://bije.pariente.org", text: $server)
-                        .noAutocapitalization()
-                        .autocorrectionDisabled()
-                        .urlKeyboard()
-                }
+                // A neutral example, never a real server (#5).
+                TextField("bije.exemple.fr", text: $server)
+                    .noAutocapitalization()
+                    .autocorrectionDisabled()
+                    .urlKeyboard()
+                    .accessibilityIdentifier("onboarding.server")
+            } header: {
+                Text("Adresse du serveur")
+            } footer: {
+                // Only when the field still holds the link's server: once edited, it is the person's own address.
+                Text(fieldMatchesInviteLink
+                     ? "Remplie d'après ton lien d'invitation."
+                     : "L'adresse du serveur Bije de tes proches, par exemple bije.exemple.fr.")
+                    .foregroundStyle(Theme.Palette.secondaryText)
             }
 
             if mode == .register {
                 Section {
                     Toggle(Blocking.termsCheckbox, isOn: $acceptedTerms)
                         .accessibilityIdentifier("onboarding.terms")
-                    Link("Lire les conditions d'utilisation", destination: AppConfig.termsURL(for: typedServerURL))
+                    // The terms of the server in the field when it is valid, else the showcase site's (#5).
+                    Link("Lire les conditions d'utilisation", destination: AppConfig.termsURL(for: fieldServerURL))
                         .font(.footnote)
                         .linkCursor()
                         .accessibilityIdentifier("onboarding.termsLink")
@@ -128,19 +138,42 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
                 .listRowBackground(Color.clear)   // a link under the form, not a field
                 .accessibilityIdentifier("onboarding.switch")
-                Link("Confidentialité", destination: AppConfig.privacyURL(for: typedServerURL))
-                    .font(.footnote)
-                    .linkCursor()
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                    .accessibilityIdentifier("onboarding.privacy")
+                // No server yet: the app's own pages, on the showcase site (#5).
+                HStack(spacing: Theme.Spacing.l) {
+                    Link("Confidentialité", destination: AppConfig.privacyURL(for: nil))
+                        .accessibilityIdentifier("onboarding.privacy")
+                    Link("Assistance", destination: AppConfig.supportURL(for: nil))
+                        .accessibilityIdentifier("onboarding.support")
+                    Link("Conditions", destination: AppConfig.termsURL(for: nil))
+                        .accessibilityIdentifier("onboarding.conditions")
+                }
+                .font(.footnote)
+                .linkCursor()
+                .buttonStyle(.borderless)   // each link its own tap target inside the row
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
             }
         }
-        .onAppear { if server.isEmpty { server = session.serverURL.absoluteString } }
+        // The last server used (kept after a logout, and by an existing installation).
+        .onAppear { if server.isEmpty, let last = session.serverURL { server = last.absoluteString } }
+        // A full invite link names its server: it replaces the field, which the session then uses. A crafted link
+        // (refused by `AppConfig.normalizedServerURL`) gives no server and leaves the field alone.
+        .onChange(of: invite) { _, newValue in
+            if let linked = InviteCode.serverURL(newValue) { server = linked.absoluteString }
+        }
     }
 
-    /// The « Serveur » field once normalized, else the default: where the legal pages are read.
-    private var typedServerURL: URL { AppConfig.normalizedServerURL(server) ?? session.serverURL }
+    /// The server named by a full invite link, nil for a bare code or in login mode.
+    private var inviteServerURL: URL? { mode == .register ? InviteCode.serverURL(invite) : nil }
+
+    /// The field's address once canonical, nil when empty or unusable.
+    private var fieldServerURL: URL? { AppConfig.normalizedServerURL(server) }
+
+    /// The field holds exactly the invite link's server.
+    private var fieldMatchesInviteLink: Bool {
+        guard let linked = inviteServerURL else { return false }
+        return fieldServerURL == linked
+    }
 
     private func submit() async {
         error = nil
@@ -151,10 +184,13 @@ struct OnboardingView: View {
         busy = true
         defer { busy = false }
         do {
-            // The session normalizes the address (AppConfig) and rejects an unusable one.
+            // The field is the server; the session normalizes it (AppConfig), rejects an unusable one, and falls back
+            // on the invite link's server only when the field is empty (nil).
             let raw = server.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let url = raw.isEmpty ? session.serverURL : URL(string: raw) else {
-                throw OnboardingError.invalidServerURL
+            var url: URL?
+            if !raw.isEmpty {
+                guard let typed = URL(string: raw) else { throw OnboardingError.invalidServerURL }
+                url = typed
             }
             switch mode {
             case .register:
@@ -165,7 +201,6 @@ struct OnboardingView: View {
                                         deviceName: DeviceInfo.name)
             }
         } catch {
-            if error as? OnboardingError == .invalidServerURL { showServer = true }
             self.error = mode == .register ? UserFacingError.registrationMessage(for: error)
                                            : UserFacingError.message(for: error)
         }

@@ -43,7 +43,6 @@ public final class SessionController {
 
     public private(set) var phase: Phase = .onboarding
     public private(set) var live: LiveSession?
-    public let defaultServerURL: URL
 
     /// Whether the app is in the foreground (ruling R3). The app sets it from
     /// `UIApplication.applicationState` before `restore()` and then on every scene phase change
@@ -72,30 +71,40 @@ public final class SessionController {
     @ObservationIgnored public var onSessionStarted: @MainActor (LiveSession) -> Void = { _ in }
     @ObservationIgnored public var onSessionEnded: @MainActor () -> Void = {}
 
-    public init(store: Store, tokens: TokenStore, defaultServerURL: URL, dependencies: SessionDependencies) {
+    public init(store: Store, tokens: TokenStore, dependencies: SessionDependencies) {
         self.store = store
         self.tokens = tokens
-        self.defaultServerURL = defaultServerURL
         self.dependencies = dependencies
     }
 
-    /// The server chosen at the last login (or on the onboarding screen), else the build default.
-    public var serverURL: URL {
-        (try? store.meta(.serverURL)).flatMap(AppConfig.normalizedServerURL) ?? defaultServerURL
+    /// The session's server, chosen at its login or registration. No server is built in (#5): nil on a fresh install.
+    /// It outlives the session (`Store.wipeAll` keeps it), so after a logout it is the last server used, which the
+    /// onboarding screen offers; an existing installation keeps the server it was using.
+    public var serverURL: URL? {
+        (try? store.meta(.serverURL)).flatMap(AppConfig.normalizedServerURL)
     }
 
     /// App launch: resume the stored session, if any, without any network round trip.
     public func restore() {
         guard live == nil, tokens.token() != nil, let me = try? store.meta(.meUserId) else { return }
+        // Every session stores its server (`begin`); without one there is nothing to resume, and the orphan token goes.
+        guard let serverURL else {
+            Log.store.fault("a stored session without a server: token cleared, back to onboarding")
+            tokens.clear()
+            return
+        }
         activate(me: me, serverURL: serverURL)
     }
 
-    /// `serverURL` is the « Serveur » field (or the default); it is normalized like the build setting.
+    /// `serverURL` is the « Adresse du serveur » field, nil when empty; it is normalized (`AppConfig`, an unusable one
+    /// throws `invalidServerURL`). The field is the only source of the server once filled: the screen fills it from a
+    /// full invite link, and the person sees and may correct the address that receives the name and password (#5).
+    /// An empty field falls back on the link's server; a bare code with an empty field throws `missingServerURL`.
     /// `acceptedTerms`: « J'accepte les conditions d'utilisation » was ticked (#3).
-    public func register(serverURL: URL, invite: String, displayName: String, password: String,
+    public func register(serverURL: URL?, invite: String, displayName: String, password: String,
                          deviceName: String?, acceptedTerms: Bool = false) async throws {
         guard let code = InviteCode.parse(invite) else { throw OnboardingError.invalidInvite }
-        let server = try Self.normalized(serverURL)
+        let server = try Self.normalized(serverURL ?? InviteCode.serverURL(invite))
         // No hooks: a 401 here is a wrong answer to this form, never a dead session.
         let api = dependencies.makeAPI(server, tokens, APIHooks())
         let session = try await api.register(RegisterRequest(
@@ -104,7 +113,8 @@ public final class SessionController {
         try begin(session, serverURL: server)
     }
 
-    public func login(serverURL: URL, displayName: String, password: String, deviceName: String?) async throws {
+    /// `serverURL` is the « Adresse du serveur » field, required (`missingServerURL` when nil).
+    public func login(serverURL: URL?, displayName: String, password: String, deviceName: String?) async throws {
         let server = try Self.normalized(serverURL)
         let api = dependencies.makeAPI(server, tokens, APIHooks())
         let session = try await api.login(LoginRequest(
@@ -153,7 +163,8 @@ public final class SessionController {
         endSession()
     }
 
-    private static func normalized(_ serverURL: URL) throws -> URL {
+    private static func normalized(_ serverURL: URL?) throws -> URL {
+        guard let serverURL else { throw OnboardingError.missingServerURL }
         guard let url = AppConfig.normalizedServerURL(serverURL.absoluteString) else {
             throw OnboardingError.invalidServerURL
         }

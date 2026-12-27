@@ -49,12 +49,12 @@ unzip -q "$IPA" -d "$CHECK"
 APP="$(ls -d "$CHECK"/Payload/*.app | head -1)"
 codesign -d --entitlements - --xml "$APP" > "$CHECK/entitlements.plist" 2>/dev/null
 aps="$(plutil -extract aps-environment raw -o - "$CHECK/entitlements.plist")"
-url="$(plutil -extract BijeServerURL raw -o - "$APP/Info.plist")"
+# No server is built in (#5): the key must be gone, never point at a server.
+if plutil -extract BijeServerURL raw -o - "$APP/Info.plist" >/dev/null 2>&1; then die "BijeServerURL présent (#5 : plus de serveur intégré)"; fi
 enc="$(plutil -extract ITSAppUsesNonExemptEncryption raw -o - "$APP/Info.plist")"
 ver="$(plutil -extract CFBundleVersion raw -o - "$APP/Info.plist")"
-echo "aps-environment=$aps BijeServerURL=$url ITSAppUsesNonExemptEncryption=$enc CFBundleVersion=$ver"
+echo "aps-environment=$aps ITSAppUsesNonExemptEncryption=$enc CFBundleVersion=$ver"
 [ "$aps" = production ] || die "aps-environment=$aps (attendu production : le serveur tourne avec APNS_SANDBOX=false)"
-[ "$url" = https://bije.pariente.org ] || die "BijeServerURL=$url"
 [ "$enc" = false ] || die "ITSAppUsesNonExemptEncryption=$enc"
 [ "$ver" = "$BUILD_NUMBER" ] || die "CFBundleVersion=$ver, attendu $BUILD_NUMBER"
 

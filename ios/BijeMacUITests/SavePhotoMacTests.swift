@@ -24,6 +24,9 @@ final class SavePhotoMacTests: XCTestCase {
         app.activate()
 
         require(app.buttons["onboarding.switch"], "onboarding shown").click()
+        // No server is built in (#5): the server on this Mac unless TEST_RUNNER_BIJE_UITEST_SERVER names another.
+        app.textFields["onboarding.server"].click()
+        app.typeText(env["BIJE_UITEST_SERVER"] ?? "http://localhost:8080")
         app.textFields["onboarding.name"].click()
         app.typeText(user)
         app.secureTextFields["onboarding.password"].click()
