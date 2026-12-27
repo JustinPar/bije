@@ -4,78 +4,95 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="Bije, la messagerie privée sur invitation pour la famille et les amis, avec une IA qui participe et un résumé des non-lus. Chaque communauté héberge son serveur.">
+<meta name="description" content="Bije, la messagerie privée sur invitation pour ta famille, tes amis ou ton association. Sans publicité ni pistage, sur votre propre serveur.">
 <meta name="referrer" content="no-referrer">
-<link rel="icon" type="image/svg+xml" href="bije-logo.svg">
+<link rel="icon" type="image/png" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
 <link rel="stylesheet" href="style.css">
-<title>Bije · Messagerie privée, avec une IA qui participe</title>
+<title>Bije · La messagerie privée de ton groupe</title>
 </head>
 <body>
-<header class="site">
-  <a class="brand" href="./"><img src="bije-logo.svg" alt="Bije"></a>
-  <nav aria-label="Pages">
-    <a href="./" aria-current="page">Accueil</a>
-    <a href="heberger.html">Héberger</a>
-    <a href="support.html">Assistance</a>
-    <a href="confidentialite.html">Confidentialité</a>
-    <a href="conditions.html">Conditions</a>
-  </nav>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="img/icon.png" alt="">Bije</a>
+    <nav aria-label="Pages">
+      <a href="heberger.html">Héberger</a>
+      <a href="support.html">Aide</a>
+    </nav>
+  </div>
 </header>
 <main>
 <section class="hero">
-  <img src="bije-logo.svg" alt="">
-  <h1>La messagerie de ton cercle</h1>
-  <p class="lead">Privée, sur invitation, avec une IA qui participe aux conversations et un résumé de ce que tu as manqué.</p>
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">Messagerie privée, sur invitation</span>
+      <h1>Tes conversations restent entre vous.</h1>
+      <p class="lead">Bije, c'est la messagerie de ta famille, de tes amis ou de ton association. Sans publicité, sans pistage, sur un serveur qui vous appartient.</p>
+      <div class="actions">
+        <a class="btn" href="#rejoindre">Rejoindre un groupe</a>
+        <a class="btn ghost" href="heberger.html">Créer ton serveur</a>
+      </div>
+      <p class="small">iPhone, Mac, Android et navigateur.</p>
+    </div>
+    <div class="phones" aria-hidden="true">
+      <div class="phone back"><img src="img/02-famille.jpg" alt="" width="640" height="1391" loading="lazy"></div>
+      <div class="phone front"><img src="img/01-conversations.jpg" alt="" width="640" height="1391"></div>
+    </div>
+  </div>
 </section>
 
-<h2>Ce qu'est Bije</h2>
-<ul class="cards">
-  <li><h3>Privée, sur invitation</h3><p>On n'entre dans Bije que par un lien d'invitation. Pas de publicité, pas de pistage, pas d'outil d'analyse.</p></li>
-  <li><h3>Une IA dans le groupe</h3><p>Écris <code>@ia</code> dans un groupe : l'IA lit les derniers messages et répond dans la conversation.</p></li>
-  <li><h3>Le résumé des non-lus</h3><p>De retour après une journée chargée ? L'IA résume pour toi seul ce que tu as manqué, par sujet.</p></li>
-  <li><h3>Tout ce qu'on attend</h3><p>Groupes, photos, vidéos, messages vocaux, réactions, sondages, événements, notifications, hors ligne.</p></li>
-</ul>
+<section class="block soft">
+  <div class="wrap">
+    <div class="head">
+      <h2>Tout ce qu'il faut, rien de trop</h2>
+      <p>Les gestes d'une messagerie que tu connais déjà, et quelques petits plus.</p>
+    </div>
+    <div class="features">
+      <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>Privée par principe</h3><p>On n'entre que sur invitation. Pas de pub, pas de pistage, pas de revente de données : tes messages restent sur le serveur de ton groupe.</p></div>
+      <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div><h3>Groupes, photos, vocaux</h3><p>Réactions, réponses, sondages, vidéos, messages vocaux transcrits, événements à organiser ensemble.</p></div>
+      <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></div><h3>Un résumé quand tu reviens</h3><p>Absent une journée ? Bije te résume ce que tu as manqué, pour toi seul. Et une IA peut répondre dans le groupe, si ton serveur en a une.</p></div>
+    </div>
+  </div>
+</section>
 
-<h2>Sur quels appareils</h2>
-<ul>
-  <li><strong>iPhone et Mac</strong> : l'app Bije.</li>
-  <li><strong>Android</strong> : l'app Bije.</li>
-  <li><strong>Ordinateur</strong> : chaque serveur Bije sert aussi l'app web, dans le navigateur.</li>
-</ul>
+<section class="block" id="rejoindre">
+  <div class="wrap">
+    <div class="head">
+      <h2>Rejoindre un groupe</h2>
+      <p>Trois minutes, et tu retrouves les tiens.</p>
+    </div>
+    <div class="steps-grid">
+      <div class="step"><h3>Reçois une invitation</h3><p>Quelqu'un de ton groupe t'envoie un lien depuis l'app : Réglages › « Inviter quelqu'un ».</p></div>
+      <div class="step"><h3>Installe Bije</h3><p>Sur iPhone, Mac ou Android. Sur ordinateur, ouvre simplement le lien dans ton navigateur.</p></div>
+      <div class="step"><h3>Colle le lien</h3><p>L'app trouve toute seule le serveur de ton groupe. Choisis un nom et un mot de passe : c'est prêt.</p></div>
+    </div>
+    <div class="platforms"><span>iPhone</span><span>Mac</span><span>Android</span><span>Navigateur</span></div>
+  </div>
+</section>
 
-<h2>Comment ça marche</h2>
-<p>Bije n'est pas un service centralisé : chaque famille, groupe d'amis ou association fait tourner <strong>son propre
-serveur</strong>, et l'app se connecte au serveur que tu choisis.</p>
-<ol>
-  <li>Quelqu'un qui utilise déjà un serveur Bije t'envoie un lien d'invitation (<code>https://&lt;serveur&gt;/invite/…</code>),
-    créé dans l'app (Réglages › « Inviter quelqu'un »).</li>
-  <li>Tu installes l'app et tu colles le lien : l'app y trouve l'adresse du serveur et le code.</li>
-  <li>Tu choisis un nom et un mot de passe. Tes messages restent sur ce serveur.</li>
-</ol>
-<p class="note">Celui qui exploite le serveur est responsable de tes données et publie ses propres règles :
-<code>&lt;serveur&gt;/confidentialite.html</code> et <code>&lt;serveur&gt;/conditions.html</code>.
-Ce que fait l'app elle-même est expliqué dans la <a href="confidentialite.html">politique de confidentialité de l'app</a>.</p>
-
-<h2>Héberger ton serveur</h2>
-<p>Pour ta famille, ton association ou ton groupe d'amis : un bouton « Deploy on Railway », deux champs à remplir,
-puis le premier compte se crée depuis le navigateur et les invitations s'envoient depuis l'app. L'IA est facultative :
-un modèle ouvert servi par Ollama, sur la machine de ton choix.
-<a href="heberger.html">Héberger ton serveur</a>, ou, pour l'installer à la main (Docker), le
-<a href="https://github.com/JustinPar/bije#héberger-son-serveur">README du projet</a>.</p>
-
-<h2>Code ouvert</h2>
-<p>Serveur, apps et site sont publics sur <a href="https://github.com/JustinPar/bije">GitHub</a>, sous licence MIT. Une idée, un bug ?
-Ouvre une <a href="https://github.com/JustinPar/bije/issues">issue</a>.</p>
+<section class="block">
+  <div class="wrap">
+    <div class="cta">
+      <div>
+        <h2>Un serveur pour ton groupe</h2>
+        <p>Pour ta famille ou ton association : quelques clics, sans rien installer.</p>
+      </div>
+      <a class="btn" href="heberger.html">Créer ton serveur</a>
+    </div>
+  </div>
+</section>
 </main>
 <footer class="site">
-  <nav aria-label="Liens">
-    <a href="heberger.html">Héberger ton serveur</a>
-    <a href="support.html">Assistance</a>
-    <a href="confidentialite.html">Confidentialité</a>
-    <a href="conditions.html">Conditions d'utilisation</a>
-    <a href="https://github.com/JustinPar/bije">Code source</a>
-  </nav>
-  <p>Bije est un logiciel libre (licence MIT), développé par les contributeurs du projet.</p>
+  <div class="wrap">
+    <nav aria-label="Liens">
+      <a href="heberger.html">Héberger un serveur</a>
+      <a href="support.html">Aide</a>
+      <a href="confidentialite.html">Confidentialité</a>
+      <a href="conditions.html">Conditions d'utilisation</a>
+      <a href="https://github.com/JustinPar/bije">Code source</a>
+    </nav>
+    <p>Bije, logiciel libre · <a href="mailto:bije@pariente.org">bije@pariente.org</a></p>
+  </div>
 </footer>
 </body>
 </html>
