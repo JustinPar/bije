@@ -101,7 +101,10 @@ pub fn message_body(n: &PushNotification) -> Value {
     let mut data = serde_json::Map::new();
     let kind = if n.silent { "read" } else if n.bijou_id.is_some() { "bijou" } else { "message" };
     data.insert("type".into(), json!(kind));
-    data.insert("badge".into(), json!(n.badge.to_string()));
+    if let Some(badge) = n.badge {
+        data.insert("badge".into(), json!(badge.to_string()));
+    }
+    data.insert("server".into(), json!(n.server));
     if let Some(alert) = &n.alert {
         data.insert("title".into(), json!(alert.title));
         data.insert("body".into(), json!(alert.body));
@@ -183,7 +186,8 @@ mod tests {
             provider: PushProvider::Fcm,
             device_token: "t".into(),
             alert: (!silent).then(|| Alert { title: "Alice".into(), body: "salut".into() }),
-            badge: 3,
+            badge: Some(3),
+            server: "https://bije.example.org".into(),
             thread_id: None,
             conversation_id: (!silent).then(uuid::Uuid::nil),
             seq: (!silent).then_some(7),
@@ -200,7 +204,7 @@ mod tests {
         assert_eq!(v["message"]["token"], "t");
         assert_eq!(v["message"]["android"]["priority"], "high");
         assert_eq!(v["message"]["data"], json!({
-            "type": "message", "badge": "3", "title": "Alice", "body": "salut",
+            "type": "message", "badge": "3", "server": "https://bije.example.org", "title": "Alice", "body": "salut",
             "conversation_id": "00000000-0000-0000-0000-000000000000", "seq": "7",
             "message_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"
         }));
@@ -216,16 +220,16 @@ mod tests {
         n.bijou_id = Some(uuid::Uuid::max());
         let v = message_body(&n);
         assert_eq!(v["message"]["data"], json!({
-            "type": "bijou", "badge": "3", "title": "Alice", "body": "salut",
+            "type": "bijou", "badge": "3", "server": "https://bije.example.org", "title": "Alice", "body": "salut",
             "bijou_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"
         }));
     }
 
     #[test]
-    fn a_read_update_carries_only_the_badge() {
+    fn a_read_update_carries_only_the_badge_and_the_server() {
         let v = message_body(&notification(true));
         assert_eq!(v["message"]["android"]["priority"], "normal");
-        assert_eq!(v["message"]["data"], json!({ "type": "read", "badge": "3" }));
+        assert_eq!(v["message"]["data"], json!({ "type": "read", "badge": "3", "server": "https://bije.example.org" }));
     }
 
     #[test]

@@ -68,7 +68,7 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(crate::commands::remind::schedule))
         .routes(routes!(crate::commands::remind::mine))
         .routes(routes!(crate::commands::remind::cancel))
-        .routes(routes!(auth_routes::update_me, auth_routes::delete_me))
+        .routes(routes!(auth_routes::get_me, auth_routes::update_me, auth_routes::delete_me))
         .routes(routes!(crate::moderation::accept_terms))
         .routes(routes!(crate::moderation::block, crate::moderation::unblock))
         .routes(routes!(stats::my_stats_route))
@@ -133,7 +133,10 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(crate::legal::privacy))
         .routes(routes!(crate::legal::support))
         .routes(routes!(crate::legal::terms))
-        .routes(routes!(crate::legal::logo));
+        .routes(routes!(crate::legal::logo))
+        // The server's badge in the apps (multi-server): public reads, the administrator's changes.
+        .routes(routes!(crate::server_info::get_info, crate::server_info::update_info))
+        .routes(routes!(crate::server_info::get_icon, crate::server_info::set_icon, crate::server_info::delete_icon));
     if mcp_enabled {
         // AI agents (docs/superpowers/specs/2026-10-14-mcp-agents-design.md).
         let (schemas, paths, mcp_route) = routes!(mcp::handle);

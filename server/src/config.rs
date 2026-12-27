@@ -103,6 +103,13 @@ pub struct Config {
     /// The setup code (`SETUP_CODE`): an invitation as long as the server has no human account, so that the first one
     /// is made from a browser. None: not set, or shorter than `MIN_SETUP_CODE_CHARS` (ignored, with a warning).
     pub setup_code: Option<Secret>,
+    /// The server's name before its administrator chooses one (`SERVER_NAME`, `server_info.rs`). None: `OPERATOR_NAME`,
+    /// else the host of `PUBLIC_URL`.
+    pub server_name: Option<String>,
+    /// Its short name (`SERVER_SHORT_NAME`), 12 characters at most. None: the first word of the name.
+    pub server_short_name: Option<String>,
+    /// Its colour (`SERVER_COLOR`), one of `server_info::PALETTE`. None: no colour (an unknown one is ignored).
+    pub server_color: Option<String>,
     /// The first human account gets a « Modération » group, chosen as the moderation group when none is. On outside
     /// the tests (no variable): most tests do not expect that group.
     pub auto_moderation_group: bool,
@@ -259,6 +266,15 @@ impl Config {
             operator_name: env_nonempty("OPERATOR_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             operator_contact: env_nonempty("OPERATOR_CONTACT").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             setup_code,
+            server_name: env_nonempty("SERVER_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            server_short_name: env_nonempty("SERVER_SHORT_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            server_color: env_nonempty("SERVER_COLOR").and_then(|v| {
+                let color = crate::server_info::palette_color(&v);
+                if color.is_none() {
+                    tracing::warn!("SERVER_COLOR {v} is not one of the palette's colours: ignored");
+                }
+                color
+            }),
             auto_moderation_group: true,
         };
         config.check_test_only_switches()?;
@@ -333,6 +349,9 @@ impl Config {
             operator_name: None,
             operator_contact: None,
             setup_code: None,
+            server_name: None,
+            server_short_name: None,
+            server_color: None,
             auto_moderation_group: false,
         }
     }

@@ -71,6 +71,7 @@ struct Recipient {
     apns_token: Option<String>,
     fcm_token: Option<String>,
     web_push: Option<String>,
+    computes_badge: bool,
     muted: bool,
 }
 
@@ -80,6 +81,11 @@ fn targets(apns: Option<String>, fcm: Option<String>, web: Option<String>) -> im
         .into_iter()
         .chain(fcm.map(|t| (PushProvider::Fcm, t)))
         .chain(web.map(|t| (PushProvider::WebPush, t)))
+}
+
+/// The badge sent to a device: none for an app that computes its own (`devices.computes_badge`), on APNs only.
+fn badge_of(provider: PushProvider, computes_badge: bool, badge: u32) -> Option<u32> {
+    (provider != PushProvider::Apns || !computes_badge).then_some(badge)
 }
 
 /// Unread messages over all my conversations, plus 1 for each one marked unread with nothing to read.
@@ -146,7 +152,7 @@ pub async fn new_message_except(state: &AppState, message: &MessageDto, skip: &[
     // Only members at send time: the fan-out runs after the commit, and someone added meanwhile
     // must not be notified about a message from before they joined.
     let recipients = sqlx::query_as::<_, Recipient>(
-        "SELECT d.id AS device_id, d.user_id, d.apns_token, d.fcm_token, d.web_push,
+        "SELECT d.id AS device_id, d.user_id, d.apns_token, d.fcm_token, d.web_push, d.computes_badge,
                 (m.muted_until IS NOT NULL AND m.muted_until > now()) AS muted
          FROM members m
          JOIN users u ON u.id = m.user_id AND u.kind = 'human'
@@ -196,6 +202,7 @@ pub async fn new_message_except(state: &AppState, message: &MessageDto, skip: &[
     let (title, body) =
         build_alert(&author_name, &conv_kind, conv_title.as_deref(), message.kind.as_str(), text, voice_ms, file_name, animated);
     let mention_title = build_mention_title(&author_name, &conv_kind, conv_title.as_deref());
+    let server = crate::server_info::server_url(&state.config);
     for r in recipients {
         if skip.contains(&r.user_id) {
             continue;
@@ -214,7 +221,8 @@ pub async fn new_message_except(state: &AppState, message: &MessageDto, skip: &[
                 provider,
                 device_token: token,
                 alert: Some(Alert { title: if is_mention { mention_title.clone() } else { title.clone() }, body: body.clone() }),
-                badge,
+                badge: badge_of(provider, r.computes_badge, badge),
+                server: server.clone(),
                 thread_id: Some(message.conversation_id.to_string()),
                 conversation_id: Some(message.conversation_id),
                 seq: Some(message.seq),
@@ -230,8 +238,8 @@ pub async fn new_message_except(state: &AppState, message: &MessageDto, skip: &[
 }
 
 async fn read_update(state: &AppState, user_id: Uuid, reading_device: Uuid) -> AppResult<()> {
-    let devices: Vec<(Uuid, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT id, apns_token, fcm_token FROM devices
+    let devices: Vec<(Uuid, Option<String>, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, apns_token, fcm_token, computes_badge FROM devices
          WHERE user_id = $1 AND id <> $2 AND (apns_token IS NOT NULL OR fcm_token IS NOT NULL)",
     )
     .bind(user_id)
@@ -242,13 +250,28 @@ async fn read_update(state: &AppState, user_id: Uuid, reading_device: Uuid) -> A
         return Ok(());
     }
     let badge = badge_for(state, user_id).await?;
-    for (device_id, apns, fcm) in devices {
+    let server = crate::server_info::server_url(&state.config);
+    // Still sent to an app that computes its own badge: it wakes the app, which syncs and counts again.
+    for (device_id, apns, fcm, computes_badge) in devices {
         if state.presence.is_device_active(device_id, ONLINE_FRESHNESS) {
             continue;
         }
         // No Web Push here: browsers show a notification for every push, so there are no silent ones.
         for (provider, token) in targets(apns, fcm, None) {
-            let n = PushNotification { provider, device_token: token, alert: None, badge, thread_id: None, conversation_id: None, seq: None, message_id: None, bijou_id: None, bijou_event: None, silent: true };
+            let n = PushNotification {
+                provider,
+                device_token: token,
+                alert: None,
+                badge: badge_of(provider, computes_badge, badge),
+                server: server.clone(),
+                thread_id: None,
+                conversation_id: None,
+                seq: None,
+                message_id: None,
+                bijou_id: None,
+                bijou_event: None,
+                silent: true,
+            };
             deliver(state, device_id, n).await;
         }
     }
@@ -274,6 +297,7 @@ struct NoticeDevice {
     apns_token: Option<String>,
     fcm_token: Option<String>,
     web_push: Option<String>,
+    computes_badge: bool,
 }
 
 /// Notifies these humans on every device with a token that is not live on the WebSocket. Not a
@@ -283,7 +307,7 @@ pub async fn notify_users(state: &AppState, user_ids: &[Uuid], notice: &Notice) 
         return Ok(());
     }
     let devices = sqlx::query_as::<_, NoticeDevice>(
-        "SELECT d.id, d.user_id, d.apns_token, d.fcm_token, d.web_push
+        "SELECT d.id, d.user_id, d.apns_token, d.fcm_token, d.web_push, d.computes_badge
          FROM devices d JOIN users u ON u.id = d.user_id AND u.kind = 'human'
          WHERE d.user_id = ANY($1)
            AND (d.apns_token IS NOT NULL OR d.fcm_token IS NOT NULL OR d.web_push IS NOT NULL)",
@@ -292,6 +316,7 @@ pub async fn notify_users(state: &AppState, user_ids: &[Uuid], notice: &Notice) 
     .fetch_all(&state.db)
     .await?;
     let thread_id = notice.bijou_id.map(|b| format!("bijou-{b}")).or_else(|| notice.conversation_id.map(|c| c.to_string()));
+    let server = crate::server_info::server_url(&state.config);
     for d in devices {
         if state.presence.is_device_active(d.id, ONLINE_FRESHNESS) {
             continue;
@@ -309,7 +334,8 @@ pub async fn notify_users(state: &AppState, user_ids: &[Uuid], notice: &Notice) 
                 provider,
                 device_token: token,
                 alert: Some(Alert { title: notice.title.clone(), body: notice.body.clone() }),
-                badge,
+                badge: badge_of(provider, d.computes_badge, badge),
+                server: server.clone(),
                 thread_id: thread_id.clone(),
                 conversation_id: notice.conversation_id,
                 seq: None,
@@ -389,6 +415,14 @@ mod tests {
         assert_eq!(GIF_BODY, "GIF");
         // Only an image message can be a GIF.
         assert_eq!(build_alert("Alice", "direct", None, "text", "salut", None, None, true).1, "salut");
+    }
+
+    #[test]
+    fn only_apns_drops_the_badge_of_an_app_that_computes_it() {
+        assert_eq!(badge_of(PushProvider::Apns, false, 3), Some(3));
+        assert_eq!(badge_of(PushProvider::Apns, true, 3), None);
+        assert_eq!(badge_of(PushProvider::Fcm, true, 3), Some(3));
+        assert_eq!(badge_of(PushProvider::WebPush, true, 3), Some(3));
     }
 
     #[test]

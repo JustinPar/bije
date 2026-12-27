@@ -94,6 +94,12 @@ async fn main() -> anyhow::Result<()> {
         println!("{}", bijsender::moderation::moderation_group_command(&pool, name.as_deref()).await?);
         return Ok(());
     }
+    // `server admin <name or id> [on|off]`: shows, gives or removes the server's administration (its appearance in
+    // the apps, « Mon serveur »).
+    if args.get(1).map(String::as_str) == Some("admin") {
+        println!("{}", bijsender::server_info::admin_command(&pool, &args[2..].join(" ")).await?);
+        return Ok(());
+    }
     // `server reports`: the reports not handled yet.
     if args.get(1).map(String::as_str) == Some("reports") {
         println!("{}", bijsender::moderation::reports_command(&pool).await?);

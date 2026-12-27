@@ -84,6 +84,24 @@ envoient les notifications push, mais ne réveillent pas les WebSocket du serveu
 le changement à leur prochaine synchronisation (la notification de la confirmation en déclenche une chez les
 modérateurs).
 
+## Administrateur et apparence du serveur
+
+Spec : `docs/superpowers/specs/2026-12-27-multi-server-design.md` (plusieurs serveurs dans une app). Chaque serveur a
+une pastille dans les apps : son logo, sinon l'initiale de son nom court sur sa couleur. Son administrateur
+(`users.server_admin`, `server_admin` de `GET /users/me`) les choisit dans l'app, section « Mon serveur »
+(`PATCH /server/info`, `PUT` et `DELETE /server/icon`) ; `GET /server/info` et `GET /server/icon` sont publics, et
+chaque changement émet `server.updated` pour tout le monde. Le premier compte humain d'un serveur en est
+l'administrateur ; la migration a donné le rôle au plus ancien compte humain d'une instance existante.
+
+    cargo run -- admin "Léa"        # l'état ; « admin "Léa" on » le donne, « off » le retire (plusieurs possibles)
+
+Variables facultatives, valeurs de départ tant que l'administrateur n'a rien choisi : `SERVER_NAME` (défaut :
+`OPERATOR_NAME`, sinon l'hôte de `PUBLIC_URL`), `SERVER_SHORT_NAME` (défaut : le premier mot du nom, 12 caractères au
+plus), `SERVER_COLOR` (une des 8 couleurs `#2450ff #0f9f6e #e8710a #7c3aed #db2777 #0891b2 #ca8a04 #475569` ; une
+autre est ignorée, avec un avertissement). Chaque notification (APNs, FCM, Web Push) porte `server` = `PUBLIC_URL`
+sans `/` final ; une app qui calcule son badge (`computes_badge: true` à `POST /devices/push-token`) ne reçoit plus
+`badge` par APNs.
+
 ## Pages de l'exploitant (confidentialité, assistance, conditions)
 
 `/confidentialite.html`, `/support.html` et `/conditions.html` sont des modèles (`server/legal/`), inclus dans le

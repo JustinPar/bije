@@ -40,7 +40,12 @@ pub struct PushNotification {
     pub provider: PushProvider,
     pub device_token: String,
     pub alert: Option<Alert>,
-    pub badge: u32,
+    /// The app's icon badge: my unread messages. `None` for an iPhone or Mac app that computes it itself, over all
+    /// its accounts (`computes_badge` of `POST /devices/push-token`): APNs then gets no `badge`.
+    pub badge: Option<u32>,
+    /// The server's address (`PUBLIC_URL` without its final `/`): with several accounts, the app finds the one the
+    /// notification is for.
+    pub server: String,
     pub thread_id: Option<String>,
     pub conversation_id: Option<Uuid>,
     /// The message's `seq`: the device removes the notification once its read position reaches it.

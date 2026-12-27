@@ -34,7 +34,8 @@ struct ApsAlert<'a> {
 struct Aps<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     alert: Option<ApsAlert<'a>>,
-    badge: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    badge: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sound: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,6 +56,8 @@ struct Payload<'a> {
     message_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     bijou_id: Option<String>,
+    /// The server's address: the app's account for this notification.
+    server: &'a str,
     #[serde(skip_serializing)]
     options: NotificationOptions<'a>,
     #[serde(skip_serializing)]
@@ -94,6 +97,7 @@ impl PushSender for ApnsSender {
             seq: n.seq,
             message_id: n.message_id.map(|m| m.to_string()),
             bijou_id: n.bijou_id.map(|b| b.to_string()),
+            server: &n.server,
             options,
             device_token: &n.device_token,
         };
@@ -115,11 +119,12 @@ mod tests {
     #[test]
     fn payload_json_shape() {
         let p = Payload {
-            aps: Aps { alert: Some(ApsAlert { title: "Alice", body: "hi" }), badge: 3, sound: Some("default"), thread_id: Some("c1"), content_available: Some(1) },
+            aps: Aps { alert: Some(ApsAlert { title: "Alice", body: "hi" }), badge: Some(3), sound: Some("default"), thread_id: Some("c1"), content_available: Some(1) },
             conversation_id: Some("c1".into()),
             seq: Some(7),
             message_id: Some("m1".into()),
             bijou_id: None,
+            server: "https://bije.example.org",
             options: NotificationOptions::default(),
             device_token: "t",
         };
@@ -131,17 +136,36 @@ mod tests {
         assert_eq!(v["conversation_id"], "c1");
         assert_eq!(v["seq"], 7);
         assert_eq!(v["message_id"], "m1");
+        assert_eq!(v["server"], "https://bije.example.org");
         assert!(v.get("device_token").is_none());
+    }
+
+    #[test]
+    fn an_app_that_computes_its_badge_gets_none() {
+        let p = Payload {
+            aps: Aps { alert: Some(ApsAlert { title: "Alice", body: "hi" }), badge: None, sound: Some("default"), thread_id: None, content_available: Some(1) },
+            conversation_id: None,
+            seq: None,
+            message_id: None,
+            bijou_id: None,
+            server: "https://bije.example.org",
+            options: NotificationOptions::default(),
+            device_token: "t",
+        };
+        let v = serde_json::to_value(&p).unwrap();
+        assert!(v["aps"].get("badge").is_none(), "{v}");
+        assert_eq!(v["server"], "https://bije.example.org");
     }
 
     #[test]
     fn silent_payload_has_no_seq() {
         let p = Payload {
-            aps: Aps { alert: None, badge: 2, sound: None, thread_id: None, content_available: Some(1) },
+            aps: Aps { alert: None, badge: Some(2), sound: None, thread_id: None, content_available: Some(1) },
             conversation_id: None,
             seq: None,
             message_id: None,
             bijou_id: None,
+            server: "https://bije.example.org",
             options: NotificationOptions::default(),
             device_token: "t",
         };
@@ -155,11 +179,12 @@ mod tests {
     #[test]
     fn bijou_id_is_a_custom_key() {
         let p = Payload {
-            aps: Aps { alert: Some(ApsAlert { title: "💎 T", body: "B" }), badge: 1, sound: Some("default"), thread_id: Some("bijou-b1"), content_available: Some(1) },
+            aps: Aps { alert: Some(ApsAlert { title: "💎 T", body: "B" }), badge: Some(1), sound: Some("default"), thread_id: Some("bijou-b1"), content_available: Some(1) },
             conversation_id: None,
             seq: None,
             message_id: None,
             bijou_id: Some("b1".into()),
+            server: "https://bije.example.org",
             options: NotificationOptions::default(),
             device_token: "t",
         };

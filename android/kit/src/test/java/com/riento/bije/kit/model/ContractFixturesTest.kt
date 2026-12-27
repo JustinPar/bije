@@ -182,7 +182,7 @@ class ContractFixturesTest {
                 "message.new", "message.updated", "reaction.set", "reaction.unset", "read.updated",
                 "conversation.updated", "member.added", "conversation.updated", "member.updated",
                 "member.removed", "user.updated", "ai_memory.changed", "quick_reactions.changed", "settings.changed",
-                "poll.voted", "bijou.changed", "bijou_suggestion.changed", "public_groups.changed",
+                "poll.voted", "bijou.changed", "bijou_suggestion.changed", "public_groups.changed", "server.updated",
             ),
             response.events.map { it.type },
         )

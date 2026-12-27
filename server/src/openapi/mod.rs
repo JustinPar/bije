@@ -53,6 +53,7 @@ const PAGE_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 
         (name = "AI", description = "Summary of the unread messages and the AI's memory. To make the AI answer in a group: `@ia` in a message."),
         (name = "Commands", description = "Slash commands and scheduled reminders."),
         (name = "Settings", description = "My settings, the same on all my devices."),
+        (name = "Server", description = "The server's name, colour and icon, its badge in the apps, chosen by its administrator."),
         (name = "Bijoux", description = "Events: invitations, answers, discussion, calendar."),
         (name = "Sync", description = "The apps' state: a snapshot, then events."),
         (name = "Realtime", description = "The WebSocket: a change signal, presence, typing."),
