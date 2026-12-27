@@ -12,6 +12,7 @@ import com.riento.bije.kit.model.ConversationWithMembers
 import com.riento.bije.kit.model.DeviceDto
 import com.riento.bije.kit.model.FileDto
 import com.riento.bije.kit.model.GifPage
+import com.riento.bije.kit.model.InviteDto
 import com.riento.bije.kit.model.LeaderboardResponse
 import com.riento.bije.kit.model.MessageDto
 import com.riento.bije.kit.model.MessagesPage
@@ -214,6 +215,15 @@ interface ApiClient {
     suspend fun myReminders(): List<ReminderDto>
     /** `DELETE /reminders/{id}`: 404 once fired or not mine. */
     suspend fun deleteReminder(id: String)
+
+    // Invitations from the app (spec 2026-12-27-one-click-server-design.md). 404 on an older server.
+
+    /** `POST /invites` (201): 400 `bad_request` out of bounds or past 20 active invitations. */
+    suspend fun createInvite(uses: Int, days: Int? = null): InviteDto
+    /** `GET /invites`: my active invitations, newest first. */
+    suspend fun invites(): List<InviteDto>
+    /** `DELETE /invites/{code}` (204); 404 `not_found` when it is not mine or no longer exists. */
+    suspend fun revokeInvite(code: String)
 }
 
 sealed class ApiError(message: String) : Exception(message) {

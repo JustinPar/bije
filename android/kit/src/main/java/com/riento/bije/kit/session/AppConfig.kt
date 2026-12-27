@@ -11,6 +11,12 @@ object AppConfig {
     /** The project's showcase site: its privacy, support and terms pages stand in until a server is known (#5). */
     const val SHOWCASE_URL = "https://justinpar.github.io/bije/"
 
+    /** « Héberger ton serveur », opened in the browser from the welcome screen (spec 2026-12-27-one-click-server-design.md). */
+    const val HOSTING_URL = SHOWCASE_URL + "heberger.html"
+
+    /** The discreet link under the welcome form. */
+    const val HOSTING_PROMPT = "Pas encore de serveur ? Héberger le tien"
+
     /**
      * Accepts `host`, `host:port`, `https://host/`; returns the canonical `scheme://host[:port]` (lowercase, no
      * trailing slash, no default port), or null when unusable: empty, other scheme, no host, or anything that could

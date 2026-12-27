@@ -211,6 +211,10 @@ fun OnboardingScreen(actions: OnboardingActions, initialInvite: String? = null) 
             ) {
                 Text(if (register) "J'ai déjà un compte" else "J'ai une invitation", color = palette.accent)
             }
+            // « Héberger ton serveur » on the showcase site, discreet (spec 2026-12-27-one-click-server-design.md).
+            TextButton({ runCatching { uriHandler.openUri(AppConfig.HOSTING_URL) } }, Modifier.testTag("onboarding.hosting")) {
+                Text(AppConfig.HOSTING_PROMPT, style = MaterialTheme.typography.bodySmall, color = palette.secondaryText)
+            }
             // Before a login no server is known: the showcase site's pages (#5, #88), in the browser.
             FlowRow(horizontalArrangement = Arrangement.Center) {
                 for ((text, tag, url) in listOf(

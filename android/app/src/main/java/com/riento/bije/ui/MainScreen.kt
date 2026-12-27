@@ -71,6 +71,7 @@ import com.riento.bije.ui.settings.QuickReactionsScreen
 import com.riento.bije.ui.settings.SettingsScreen
 import com.riento.bije.ui.settings.CalendarFeedScreen
 import com.riento.bije.ui.settings.RemindersScreen
+import com.riento.bije.ui.settings.InvitesScreen
 import com.riento.bije.ui.bijoux.BijouComposer
 import com.riento.bije.ui.bijoux.BijouComposerMode
 import com.riento.bije.ui.bijoux.BijouInviteSheet
@@ -309,6 +310,7 @@ fun MainScreen(
                 }
                 composable("settings/calendar") { CalendarFeedScreen(live) { nav.popBackStack() } }
                 composable("settings/reminders") { RemindersScreen(live) { nav.popBackStack() } }
+                composable("settings/invite") { InvitesScreen(live) { nav.popBackStack() } }
                 composable("settings") {
                     SettingsScreen(
                         live, onBack = null,
@@ -320,6 +322,7 @@ fun MainScreen(
                         onLogout = { services.session.logout() },
                         onDeleteAccount = { nav.navigate("settings/delete") },
                         onBlockedPeople = { nav.navigate("settings/blocked") },
+                        onInvite = { nav.navigate("settings/invite") },
                     )
                 }
                 composable("settings/blocked") { BlockedPeopleScreen(live) { nav.popBackStack() } }

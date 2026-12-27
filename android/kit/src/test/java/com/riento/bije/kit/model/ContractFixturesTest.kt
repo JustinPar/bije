@@ -86,6 +86,10 @@ class ContractFixturesTest {
         "bijou_draft" to { BijeJson.decodeFromString<BijouDraftDto>(it) },
         "reminder" to { BijeJson.decodeFromString<ReminderDto>(it) },
         "reminders" to { BijeJson.decodeFromString<List<ReminderDto>>(it) },
+        "invite" to { BijeJson.decodeFromString<InviteDto>(it) },
+        "invite_list" to { BijeJson.decodeFromString<InvitesResponse>(it) },
+        // A new server's state, read by the web only: the apps send the setup code as an invite code.
+        "auth_setup" to { _: String -> null },
     )
 
     @Test
@@ -220,6 +224,19 @@ class ContractFixturesTest {
     }
 
     /** Reminders (#285) and the `/bijou` draft (#319). */
+    @Test
+    fun invites() {
+        val invite = decode<InviteDto>("invite")
+        assertEquals("9f86d081884c7d65", invite.code)
+        assertEquals("https://bije.example.org/invite/9f86d081884c7d65", invite.link)
+        assertEquals(10, invite.usesLeft)
+        assertEquals(Instant.parse("2027-01-03T09:15:00.123456Z"), invite.expiresAt)
+        assertEquals(Instant.parse("2026-12-27T09:15:00.123456Z"), invite.createdAt)
+        val list = decode<InvitesResponse>("invite_list").invites
+        assertEquals(listOf(invite, invite.copy(code = "2c26b46b68ffc68f", link = "https://bije.example.org/invite/2c26b46b68ffc68f", usesLeft = 1,
+            expiresAt = Instant.parse("2027-01-02T18:40:12Z"), createdAt = Instant.parse("2026-12-26T18:40:12Z"))), list)
+    }
+
     @Test
     fun remindersAndBijouDraft() {
         val reminder = decode<ReminderDto>("reminder")

@@ -532,6 +532,23 @@ data class ReminderDto(
     }
 }
 
+/**
+ * An invitation I made from the app (spec 2026-12-27-one-click-server-design.md): `POST /invites` and `GET /invites`.
+ * [link] is `<PUBLIC_URL>/invite/<code>`, the one to share.
+ */
+@Serializable
+data class InviteDto(
+    val code: String,
+    val link: String,
+    val usesLeft: Int,
+    val expiresAt: Instant,
+    val createdAt: Instant,
+)
+
+/** `GET /invites`: my active invitations, newest first. */
+@Serializable
+data class InvitesResponse(val invites: List<InviteDto>)
+
 /** `POST /commands/bijou-draft` (#319): the title and the moment the server read in a `/bijou` text. */
 @Serializable
 data class BijouDraftDto(val title: String = "", val startsAt: Instant? = null)

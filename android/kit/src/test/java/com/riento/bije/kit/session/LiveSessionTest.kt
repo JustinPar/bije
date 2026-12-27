@@ -974,4 +974,16 @@ class LiveSessionSettingsTest {
         live.deleteReminder(list[2].id)
         assertTrue(api.calls.contains("deleteReminder:${list[2].id}"))
     }
+
+    @Test
+    fun invitesAreCreatedListedAndRevoked() = runBlocking<Unit> {
+        val list = Fixture.decode<com.riento.bije.kit.model.InvitesResponse>("invite_list").invites
+        api.createInviteHandler = { uses -> list[0].copy(usesLeft = uses) }
+        assertEquals(10, live.createInvite(com.riento.bije.kit.presentation.Invites.Choice.SEVERAL).usesLeft)
+        assertEquals(1, live.createInvite(com.riento.bije.kit.presentation.Invites.Choice.ONE).usesLeft)
+        api.invitesResult = Result.success(list)
+        assertEquals(list, live.invites())
+        live.revokeInvite(list[1].code)
+        assertTrue(api.calls.containsAll(listOf("createInvite:10:default", "createInvite:1:default", "invites", "revokeInvite:${list[1].code}")))
+    }
 }
