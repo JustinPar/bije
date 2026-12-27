@@ -99,8 +99,8 @@ dans la politique de confidentialité du site vitrine et des serveurs.
   Android utilise Bouncy Castle (pur JVM, testable en tests unitaires). Les deux ouvrent les vecteurs partagés.
 - Le jeton de serveur délivré par le relais est gardé dans la base du serveur (`push_relay`, migration
   `0046_push_relay.sql`) et renouvelé s'il est refusé ; nouvel essai pas plus d'une fois par minute après un échec.
-- `PUSH_RELAY_URL` n'a pas encore d'adresse par défaut (`DEFAULT_PUSH_RELAY_URL = None`) : à renseigner quand le domaine
-  du relais sera choisi. D'ici là, aucun serveur n'utilise le relais.
+- Adresse par défaut du relais : `https://push.bije.dev` (`DEFAULT_PUSH_RELAY_URL`), domaine du projet. Tant qu'il ne
+  répond pas, un serveur qui a ses propres clés envoie en direct.
 - Si le relais échoue (autre chose qu'un jeton d'appareil invalide) et que le serveur a ses propres clés, il envoie en
   direct, en clair.
 - Les apps déduisent le compte du `key_id` et ignorent un contenu dont le `server` ne correspond pas à ce compte ; une

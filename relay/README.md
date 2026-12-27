@@ -76,7 +76,7 @@ Image Docker à part, construite depuis la racine du dépôt :
 Sur **Railway** : dans un projet (celui des serveurs ou un autre), « + New » › « GitHub Repo » › ce dépôt, puis dans
 les « Settings » du service, « Dockerfile Path » = `Dockerfile.relay` (ou la variable `RAILWAY_DOCKERFILE_PATH=Dockerfile.relay`),
 et « Healthcheck Path » = `/health`. Ajouter les variables ci-dessus (avec `RELAY_TRUST_PROXY=1`), puis un domaine stable (« Networking » ›
-domaine personnalisé, par exemple `push.<domaine>`) : cette adresse sera écrite dans chaque serveur comme valeur par
+domaine personnalisé `push.bije.dev` pour le relais du projet) : cette adresse sera écrite dans chaque serveur comme valeur par
 défaut de `PUSH_RELAY_URL` (`DEFAULT_PUSH_RELAY_URL`, `server/src/config.rs`), la changer plus tard demande une mise à
 jour des serveurs. Un seul exemplaire suffit : la limite de débit est en mémoire, par instance.
 

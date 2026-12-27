@@ -137,9 +137,9 @@ pub fn is_app_invite_code(code: &str) -> bool {
     code.len() == 16 && code.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// The push relay every server uses unless `PUSH_RELAY_URL` says otherwise. À renseigner quand le domaine du relais
-/// sera choisi (spec du relais, « À décider ») : until then, a server without `PUSH_RELAY_URL` has no relay.
-pub const DEFAULT_PUSH_RELAY_URL: Option<&str> = None;
+/// The push relay every server uses unless `PUSH_RELAY_URL` says otherwise (`relay/`, run by the project). Until it
+/// answers, a server that holds its own APNs/FCM keys falls back to sending directly.
+pub const DEFAULT_PUSH_RELAY_URL: Option<&str> = Some("https://push.bije.dev");
 
 /// `PUSH_RELAY_URL`: unset or blank gives the default relay, `off` none, anything else that address (no final `/`).
 pub fn push_relay_url_from(raw: Option<&str>) -> Option<String> {

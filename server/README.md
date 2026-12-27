@@ -359,7 +359,7 @@ scelle le contenu de chaque notification pour cette clé (libsodium `crypto_box_
 `contract/cases/push_seal.json`) et le relais l'envoie à Apple ou Google sans pouvoir le lire.
 
 - `PUSH_RELAY_URL` : l'adresse du relais. Sans elle, la valeur par défaut `DEFAULT_PUSH_RELAY_URL` (`src/config.rs`),
-  **vide pour l'instant** : pas de relais tant que son domaine n'est pas choisi. `PUSH_RELAY_URL=off` coupe le relais.
+  `https://push.bije.dev`, le relais du projet. Tant qu'il ne répond pas, un serveur qui a ses propres clés envoie en direct. `PUSH_RELAY_URL=off` coupe le relais.
   Une adresse en `http://` est acceptée (essais en local) avec un avertissement au démarrage.
 - Au démarrage, une fois qu'il écoute, le serveur s'enregistre auprès du relais (`POST /v1/servers`) : le relais
   rappelle `<PUBLIC_URL>/.well-known/bije-relay/<nonce>` pour vérifier que la demande vient de lui. `PUBLIC_URL` doit
