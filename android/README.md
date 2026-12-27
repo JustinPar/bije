@@ -53,6 +53,16 @@ adb shell am start -a android.intent.action.SEND -t text/plain --es android.inte
   -n com.riento.bije/.share.ShareActivity
 ```
 
+Les conversations récentes sont aussi proposées directement dans la feuille d'Android 10 et plus (`ShareShortcuts`,
+`res/xml/shortcuts.xml`), publiées quand Bije quitte l'écran. Voir ce qui est publié, puis ouvrir la feuille comme si
+une conversation y était touchée :
+
+```sh
+adb shell dumpsys shortcut com.riento.bije | grep "ShortcutInfo {id="
+adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://exemple.fr" \
+  --es android.intent.extra.shortcut.ID <id de la conversation> -n com.riento.bije/.share.ShareActivity
+```
+
 ## Tests
 
 ```sh

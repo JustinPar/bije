@@ -24,7 +24,10 @@ class BijeApplication : Application() {
                 services.session.appIsActive = true
                 services.calendar.wake()
             }
-            override fun onStop(owner: LifecycleOwner) { services.session.appIsActive = false }
+            override fun onStop(owner: LifecycleOwner) {
+                services.session.appIsActive = false
+                services.offerConversations()
+            }
         })
         services.session.restore()
     }

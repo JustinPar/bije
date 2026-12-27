@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.riento.bije.kit.net.MediaAuth
+import com.riento.bije.kit.presentation.ShareSuggestions
 import com.riento.bije.kit.store.UserRecord
 import com.riento.bije.ui.theme.Bije
 import com.riento.bije.ui.theme.Sizes
@@ -53,7 +54,7 @@ fun Avatar(kind: AvatarKind, mediaId: String? = null, size: Dp = Sizes.listAvata
                 Box(Modifier.size(size).background(palette.primary.copy(alpha = 0.15f)))
                 when {
                     kind is AvatarKind.Person -> Text(
-                        initials(kind.name), fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.SemiBold,
+                        ShareSuggestions.initials(kind.name), fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     // A line as tall as the glyph keeps it centered in the circle; one line, since the server
@@ -73,11 +74,6 @@ fun Avatar(user: UserRecord?, size: Dp, modifier: Modifier = Modifier) = if (use
     Avatar(AvatarKind.Bot, size = size, modifier = modifier)
 } else {
     Avatar(AvatarKind.Person(user?.displayName ?: "?"), user?.avatarMediaId, size, modifier)
-}
-
-fun initials(name: String): String {
-    val letters = name.split(" ").filter { it.isNotEmpty() }.take(2).map { it.substring(0, Character.charCount(it.codePointAt(0))) }
-    return letters.joinToString("").uppercase().ifEmpty { "?" }
 }
 
 /** A photo from `GET /media/{id}` (or its thumbnail), with the Bearer header added by the app's image loader. */

@@ -24,6 +24,7 @@ import com.riento.bije.kit.store.observeReadPositions
 import com.riento.bije.kit.store.readPositions
 import com.riento.bije.push.FirebasePushTokens
 import com.riento.bije.push.MessageNotifications
+import com.riento.bije.share.ShareShortcuts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -78,13 +79,19 @@ class AppServices(context: Context) {
         ),
     )
 
+    /** The conversations offered straight in the system's share sheet. */
+    private val shortcuts = ShareShortcuts(appContext, session.live) { imageLoader }
+
     init {
         calendar.run(appScope, session.live)
+        shortcuts.run(appScope)
         // Previews of the wiped account must not stay in the notification shade (nor be tapped).
         // The FCM token goes too: the next account on this phone gets a new one, so a push still
         // addressed to this account's old device row can never reach it.
         session.onSessionEnded = {
             notifications.removeAll()
+            // Nor its conversations in the system's share sheet.
+            shortcuts.forgetAll()
             pushTokens.forget()
             FileOpener.clearCache(appContext)
         }
@@ -239,6 +246,12 @@ class AppServices(context: Context) {
         } finally {
             partial.delete()
         }
+    }
+
+    /** The app leaves the screen: the system's share sheet gets the conversations as they are now. */
+    fun offerConversations() {
+        val live = session.live.value ?: return
+        appScope.launch { shortcuts.publish(live) }
     }
 
     /** Shown in « Appareils connectés » on the user's other devices. */

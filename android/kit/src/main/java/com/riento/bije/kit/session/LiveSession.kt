@@ -165,7 +165,15 @@ class LiveSession(
     val outbox = Outbox(api, store, onProgress = { clientId, progress ->
         _uploads.update { if (progress == null) it - clientId else it + (clientId to progress) }
     }, onFailed = { item, error -> if (error.code == "blocked") refusedAsBlocked(item.conversationId) else commandFailed(item, error) },
-        onSent = { item -> _cannotWrite.update { it - item.conversationId } })
+        onSent = { item ->
+            _cannotWrite.update { it - item.conversationId }
+            _sentTo.tryEmit(item.conversationId)
+        })
+
+    private val _sentTo = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /** The conversation of each message the server accepted: Android then offers it in its share sheet. */
+    val sentTo: SharedFlow<String> = _sentTo
 
     private val _cannotWrite = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The conversations published by ShareShortcuts take the same shares as ShareActivity's intent filters: a tap on one
+     in the system's share sheet opens « Envoyer à… » on it. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="com.riento.bije.share.ShareActivity">
+        <data android:mimeType="*/*" />
+        <category android:name="com.riento.bije.category.SHARE_TARGET" />
+    </share-target>
+</shortcuts>

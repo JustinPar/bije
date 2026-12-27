@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riento.bije.BijeApplication
 import com.riento.bije.MainActivity
+import com.riento.bije.kit.presentation.ShareSuggestions
 import com.riento.bije.kit.session.SessionController
 import com.riento.bije.kit.store.observeConversationList
 import com.riento.bije.ui.components.LocalMediaBaseUrl
@@ -56,6 +57,8 @@ class ShareActivity : ComponentActivity() {
         val current = live?.takeIf { phase == SessionController.Phase.ACTIVE }
         val listFlow = remember(current) { current?.let { it.store.observeConversationList(it.me) } ?: flowOf(null) }
         val conversations by listFlow.collectAsStateWithLifecycle(initialValue = null)
+        LaunchedEffect(conversations != null) { conversations?.let(model::open) }
+        val ordered = remember(conversations, model.suggested) { conversations?.let { ShareSuggestions.opening(it, model.suggested).conversations } }
         val sentTo = model.sentTo
         LaunchedEffect(sentTo) {
             if (sentTo == null) return@LaunchedEffect
@@ -64,7 +67,7 @@ class ShareActivity : ComponentActivity() {
         }
         val signedIn = current != null
         val state = ShareScreenState(
-            signedIn = signedIn, content = model.content, conversations = conversations, text = model.text, query = model.query,
+            signedIn = signedIn, content = model.content, conversations = ordered, text = model.text, query = model.query,
             selected = model.selected, sending = model.sending, canSend = model.canSend(signedIn), message = model.error ?: model.refusal,
             preparing = model.preparing,
         )
