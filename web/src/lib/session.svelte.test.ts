@@ -893,16 +893,44 @@ describe('Session server info (multi-server spec 2026-12-27)', () => {
 
   it('loads it at start, and again after server.updated', async () => {
     const api = fakeApi(async (since) => (since === 0 ? snapshot : updated))
-    let calls = 0
-    api.serverInfo = async () => (++calls === 1 ? { ...INFO } : { ...INFO, name: 'Les voisins' })
+    let renamed = false
+    api.serverInfo = async () => (renamed ? { ...INFO, name: 'Les voisins' } : { ...INFO })
     const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket() })
     expect(session.serverInfo).toBeNull()
     session.start()
     await vi.advanceTimersByTimeAsync(0)
     expect(session.serverInfo?.name).toBe('Asso du quartier')
+    renamed = true
     await session.syncNow()
     await vi.advanceTimersByTimeAsync(0)
     expect(session.serverInfo?.name).toBe('Les voisins')
+  })
+
+  it('reads it again, and `server_admin`, after a snapshot (it skips `server.updated`)', async () => {
+    let since0 = 0
+    const api = fakeApi(async (since) => (since === 0 ? (since0++, snapshot) : { snapshot: null, has_more: false, cursor: 1, events: [] }))
+    let infoCalls = 0
+    api.serverInfo = async () => (++infoCalls === 1 ? { ...INFO } : { ...INFO, name: 'Les voisins' })
+    api.me = async () => ({ ...ME, server_admin: true })
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket() })
+    await session.syncNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(since0).toBe(1)
+    expect(session.serverInfo?.name).toBe('Asso du quartier')
+    expect(session.me.server_admin).toBe(true)
+    await session.syncNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(infoCalls).toBe(1)
+  })
+
+  it('an older server (405 on GET /users/me) keeps me as I was', async () => {
+    const api = fakeApi(async () => snapshot)
+    api.serverInfo = async () => ({ ...INFO })
+    api.me = async () => { throw new ApiError(405, 'method_not_allowed', 'x') }
+    const session = new Session(api, { ...ME, server_admin: true }, 'device', { createSocket: () => new FakeSocket() })
+    await session.syncNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(session.me.server_admin).toBe(true)
   })
 
   it('an older server (404): its host as name; another failure keeps what was known', async () => {
@@ -910,7 +938,7 @@ describe('Session server info (multi-server spec 2026-12-27)', () => {
     api.serverInfo = async () => { throw new ApiError(404, 'not_found', 'not found') }
     const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket() })
     await session.loadServerInfo()
-    expect(session.serverInfo).toMatchObject({ name: location.host, icon_url: null, color: null })
+    expect(session.serverInfo).toMatchObject({ name: location.hostname, icon_url: null, color: null })
     api.serverInfo = async () => ({ ...INFO })
     await session.loadServerInfo()
     api.serverInfo = async () => { throw new ApiError(0, 'network', 'offline') }

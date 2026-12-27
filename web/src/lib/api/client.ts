@@ -216,6 +216,8 @@ export class Api {
   authSetup(): Promise<AuthSetup> { return this.call('get', '/auth/setup', {}) }
   /** The server's name, short name, colour and icon (public); 404 from an older server. */
   serverInfo(): Promise<ServerInfo> { return this.call('get', '/server/info', {}) }
+  /** Me, with what only I see (`server_admin`). An older server answers 405. */
+  me(): Promise<Me> { return this.call('get', '/users/me', {}) }
   /** « Mon serveur » (the administrator; 403 `forbidden` otherwise, 400 out of the rules). Absent: unchanged. */
   updateServerInfo(changes: { name?: string; short_name?: string; color?: string | null }): Promise<ServerInfo> {
     return this.call('patch', '/server/info', { body: changes })

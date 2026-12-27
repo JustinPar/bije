@@ -29,6 +29,7 @@ export const MY_SERVER_TEXT = {
   shortName: 'Nom court',
   shortNameHint: 'Dans les filtres et les notifications des apps.',
   color: 'Couleur',
+  noColor: 'Aucune',
   preview: 'Chez les membres',
   visibleToAll: 'Ces réglages sont visibles par tous ses membres.',
   save: 'Enregistrer',
@@ -48,22 +49,46 @@ export function paletteColorName(hex: string | null): string | null {
   return SERVER_PALETTE.find((c) => c.hex === hex.toLowerCase())?.name ?? null
 }
 
-/** The address as the apps hash it: lower case, without a final `/`. */
-function normalizedAddress(address: string): string {
-  return address.toLowerCase().replace(/\/+$/, '')
+/**
+ * The server's canonical address (multi-server rule 6, `canonical` of contract/cases/server_color.json): scheme and
+ * host in lower case, no path nor final `/`, the port dropped when it is the default one (443 in https, 80 in http).
+ * Anything else than an http(s) address is only lower-cased, without its final `/`.
+ */
+export function canonicalServerAddress(address: string): string {
+  try {
+    const url = new URL(address.trim())
+    if (url.protocol === 'https:' || url.protocol === 'http:') return url.origin
+  } catch {
+    // Not an address: kept as it is, below.
+  }
+  return address.trim().toLowerCase().replace(/\/+$/, '')
 }
 
 /**
- * A server without a colour gets one from its address: FNV-1a 32-bit of the address's UTF-8 bytes (lower case, no
- * final `/`), modulo 8, like the authors' colours.
+ * A server without a colour gets one from its address: FNV-1a 32-bit of the UTF-8 bytes of its canonical address,
+ * modulo 8, in the palette's order (contract/cases/server_color.json).
  */
 export function derivedServerColor(address: string): string {
   let hash = 2166136261
-  for (const byte of new TextEncoder().encode(normalizedAddress(address))) {
+  for (const byte of new TextEncoder().encode(canonicalServerAddress(address))) {
     hash ^= byte
     hash = Math.imul(hash, 16777619) >>> 0
   }
   return SERVER_PALETTE[hash % SERVER_PALETTE.length].hex
+}
+
+/**
+ * The icon as the page shows it: the page allows only its own images (`img-src 'self'`), so an absolute address on
+ * another origin (the server knows itself under another name: a proxy, `PUBLIC_URL`) becomes its path on this one.
+ */
+export function displayedIconUrl(iconUrl: string, pageOrigin: string): string {
+  try {
+    const url = new URL(iconUrl, pageOrigin)
+    if (url.origin !== new URL(pageOrigin).origin) return url.pathname + url.search
+  } catch {
+    // Not an address: kept as it is.
+  }
+  return iconUrl
 }
 
 export type ServerBadge = { kind: 'image'; url: string } | { kind: 'letter'; letter: string; color: string }
@@ -78,22 +103,29 @@ function firstGrapheme(text: string): string {
   return [...trimmed][0] ?? ''
 }
 
-/** The badge: the server's icon, else its short name's first letter on its colour (else the address's). */
+/**
+ * The badge: the server's icon (by its path when on another origin than `address`, the page's own), else its short
+ * name's first letter on its colour (else the address's).
+ */
 export function serverBadge(info: ServerInfo, address: string): ServerBadge {
-  if (info.icon_url) return { kind: 'image', url: info.icon_url }
+  if (info.icon_url) return { kind: 'image', url: displayedIconUrl(info.icon_url, address) }
   const color = paletteColorName(info.color) ? info.color!.toLowerCase() : derivedServerColor(address)
   return { kind: 'letter', letter: firstGrapheme(info.short_name).toLocaleUpperCase('fr'), color }
 }
 
-/** A server older than `/server/info` (404): its host as name and short name, no icon, a derived colour. */
+/**
+ * A server older than `/server/info` (404, multi-server rule 7): its host without port as name, the host's first label
+ * (before the first `.`, 12 characters at most) as short name, no icon, a derived colour.
+ */
 export function fallbackServerInfo(address: string): ServerInfo {
   let host = address
   try {
-    host = new URL(address).host
+    host = new URL(address).hostname
   } catch {
     // Not an address: kept as it is.
   }
-  return { name: host, short_name: [...host].slice(0, SHORT_NAME_MAX).join(''), color: null, icon_url: null, updated_at: new Date(0).toISOString() }
+  const label = host.split('.')[0] || host
+  return { name: host, short_name: [...label].slice(0, SHORT_NAME_MAX).join(''), color: null, icon_url: null, updated_at: new Date(0).toISOString() }
 }
 
 function lengthError(text: string, max: number, empty: string, tooLong: string): string | null {

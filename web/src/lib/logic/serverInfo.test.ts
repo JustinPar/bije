@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/client'
 import type { ServerInfo } from '../api/types'
 import {
-  MY_SERVER_TEXT, SERVER_PALETTE, derivedServerColor, fallbackServerInfo, pageTitle, paletteColorName, readServerInfo, serverBadge,
+  MY_SERVER_TEXT, SERVER_PALETTE, canonicalServerAddress, derivedServerColor, displayedIconUrl, fallbackServerInfo, pageTitle, paletteColorName, readServerInfo, serverBadge,
   serverInfoChanges, serverNameError, serverSettingsError, serverShortNameError,
 } from './serverInfo'
 
@@ -19,6 +20,28 @@ describe('SERVER_PALETTE', () => {
     expect(paletteColorName('#7C3AED')).toBe('Violet')
     expect(paletteColorName('#123456')).toBeNull()
     expect(paletteColorName(null)).toBeNull()
+  })
+})
+
+// Shared with the server and the other clients: contract/cases/server_color.json.
+const colorCases: {
+  palette: string[]
+  names: string[]
+  cases: { address: string; color: string }[]
+  canonical: { input: string; canonical: string; color: string }[]
+} = JSON.parse(readFileSync(new URL('../../../../contract/cases/server_color.json', import.meta.url), 'utf8'))
+
+describe('server_color.json (shared cases)', () => {
+  it('the palette and its names', () => {
+    expect(SERVER_PALETTE.map((c) => c.hex)).toEqual(colorCases.palette)
+    expect(SERVER_PALETTE.map((c) => c.name)).toEqual(colorCases.names)
+  })
+  it.each(colorCases.cases)('$address → $color', ({ address, color }) => {
+    expect(derivedServerColor(address)).toBe(color)
+  })
+  it.each(colorCases.canonical)('$input → $canonical ($color)', ({ input, canonical, color }) => {
+    expect(canonicalServerAddress(input)).toBe(canonical)
+    expect(derivedServerColor(input)).toBe(color)
   })
 })
 
@@ -42,6 +65,9 @@ describe('serverBadge', () => {
   it('shows the icon when there is one', () => {
     expect(serverBadge(info({ icon_url: 'https://x/server/icon?v=1' }), 'https://x')).toEqual({ kind: 'image', url: 'https://x/server/icon?v=1' })
   })
+  it('an icon on another origin is shown by its path (img-src \'self\')', () => {
+    expect(serverBadge(info({ icon_url: 'https://other.example/server/icon?v=2' }), 'https://x.org')).toEqual({ kind: 'image', url: '/server/icon?v=2' })
+  })
   it('else the short name’s first letter, upper case, on its colour', () => {
     expect(serverBadge(info({ short_name: 'élan' }), 'https://x')).toEqual({ kind: 'letter', letter: 'É', color: '#7c3aed' })
   })
@@ -57,9 +83,21 @@ describe('serverBadge', () => {
 })
 
 describe('fallbackServerInfo (an older server: 404)', () => {
-  it('takes the host as name and short name (12 characters at most), no icon, no colour', () => {
-    expect(fallbackServerInfo('https://bije.pariente.org')).toMatchObject({ name: 'bije.pariente.org', short_name: 'bije.parient', color: null, icon_url: null })
-    expect(fallbackServerInfo('http://localhost:8080').name).toBe('localhost:8080')
+  it('takes the host without port as name, its first label (12 characters at most) as short name, no icon, no colour', () => {
+    expect(fallbackServerInfo('https://bije.pariente.org')).toMatchObject({ name: 'bije.pariente.org', short_name: 'bije', color: null, icon_url: null })
+    expect(fallbackServerInfo('http://localhost:8080')).toMatchObject({ name: 'localhost', short_name: 'localhost' })
+    expect(fallbackServerInfo('https://asso-du-quartier-nord.example.org:8443')).toMatchObject({ name: 'asso-du-quartier-nord.example.org', short_name: 'asso-du-quar' })
+  })
+})
+
+describe('displayedIconUrl (img-src \'self\')', () => {
+  it('keeps an icon of the page’s host as it is', () => {
+    expect(displayedIconUrl('https://bije.example.fr/server/icon?v=3', 'https://bije.example.fr')).toBe('https://bije.example.fr/server/icon?v=3')
+    expect(displayedIconUrl('/server/icon?v=3', 'https://bije.example.fr')).toBe('/server/icon?v=3')
+  })
+  it('an absolute address on another host becomes its path', () => {
+    expect(displayedIconUrl('https://bije-production.up.railway.app/server/icon?v=3', 'https://bije.example.fr')).toBe('/server/icon?v=3')
+    expect(displayedIconUrl('http://localhost:8080/server/icon?v=3', 'http://localhost:5173')).toBe('/server/icon?v=3')
   })
 })
 

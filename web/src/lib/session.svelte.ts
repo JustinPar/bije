@@ -160,6 +160,9 @@ export class Session {
       for (const id of reducedCardBijoux(event)) void this.bijouChanged(id)
     }, () => {
       this.publicGroupsDue = true
+      // A snapshot skips `server.updated` and says nothing of my `server_admin`.
+      void this.loadServerInfo()
+      void this.loadMe()
     })
     this.outboxQueue = new Outbox(api, (message) => this.deliver(message), (items) => {
       this.outbox = items
@@ -947,6 +950,16 @@ export class Session {
   }
 
   /** `GET /server/info`; an older server (404) gets its host as name. Another failure keeps what was known. */
+  /** `GET /users/me`: what only I see of myself (`server_admin`). An older server (405) or a failure keeps me as I was. */
+  async loadMe(): Promise<void> {
+    try {
+      const me = await this.api.me()
+      if (!this.closed) this.becomeMe(me)
+    } catch {
+      // Kept as it was.
+    }
+  }
+
   async loadServerInfo(): Promise<void> {
     this.serverInfo = (await readServerInfo(() => this.api.serverInfo(), location.origin)) ?? this.serverInfo
   }

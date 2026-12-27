@@ -4,7 +4,7 @@
   import { untrack } from 'svelte'
   import type { Session } from '../lib/session.svelte'
   import type { ServerInfo } from '../lib/api/types'
-  import { MY_SERVER_TEXT as T, NAME_MAX, SERVER_PALETTE, SHORT_NAME_MAX, serverInfoChanges, serverNameError, serverSettingsError, serverShortNameError } from '../lib/logic/serverInfo'
+  import { MY_SERVER_TEXT as T, SERVER_PALETTE, serverInfoChanges, serverNameError, serverSettingsError, serverShortNameError } from '../lib/logic/serverInfo'
   import { toSquareJpeg, UnreadableImage } from './image'
   import ServerBadge from './ServerBadge.svelte'
 
@@ -22,6 +22,22 @@
   const changed = $derived(Object.keys(changes).length > 0)
   /** What the members would see: the form's values on the current icon. */
   const preview = $derived({ ...info, name: name.trim() || info.name, short_name: shortName.trim() || info.short_name, color })
+
+  /** « Aucune » (`null`: the colour derived from the address applies), then the palette. */
+  const colorOptions: { hex: string | null; name: string }[] = [{ hex: null, name: T.noColor }, ...SERVER_PALETTE]
+  let palette: HTMLDivElement
+
+  /** A radio group (WAI-ARIA): one tab stop, the checked colour; the arrows check the next or previous one. */
+  function paletteKey(event: KeyboardEvent) {
+    const at = colorOptions.findIndex((o) => o.hex === color)
+    const last = colorOptions.length - 1
+    const to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: last }[event.key]
+    if (to === undefined) return
+    event.preventDefault()
+    const index = to > last ? 0 : to < 0 ? last : to
+    color = colorOptions[index].hex
+    palette.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus()
+  }
 
   async function run(action: () => Promise<void>) {
     busy = true
@@ -75,20 +91,21 @@
 
   <form onsubmit={save}>
     <label for="my-server-name">{T.name}</label>
-    <input id="my-server-name" class="field" bind:value={name} maxlength={NAME_MAX} autocomplete="off" data-testid="my-server-name" />
+    <input id="my-server-name" class="field" bind:value={name} autocomplete="off" data-testid="my-server-name" />
 
     <label for="my-server-short-name">{T.shortName}</label>
-    <input id="my-server-short-name" class="field" bind:value={shortName} maxlength={SHORT_NAME_MAX} autocomplete="off" aria-describedby="my-server-short-hint" data-testid="my-server-short-name" />
+    <input id="my-server-short-name" class="field" bind:value={shortName} autocomplete="off" aria-describedby="my-server-short-hint" data-testid="my-server-short-name" />
     <p class="hint" id="my-server-short-hint">{T.shortNameHint}</p>
 
     <span class="label" id="my-server-color-label">{T.color}</span>
-    <div class="palette" role="radiogroup" aria-labelledby="my-server-color-label">
-      {#each SERVER_PALETTE as swatch (swatch.hex)}
+    <div class="palette" role="radiogroup" aria-labelledby="my-server-color-label" bind:this={palette}>
+      {#each colorOptions as option (option.hex ?? 'none')}
         <button
-          type="button" class="swatch" role="radio" aria-checked={color === swatch.hex} aria-label={swatch.name}
-          title={swatch.name} style:background={swatch.hex} onclick={() => (color = swatch.hex)} data-testid="my-server-color"
+          type="button" class="swatch" class:none={option.hex === null} role="radio" aria-checked={color === option.hex} aria-label={option.name}
+          tabindex={color === option.hex ? 0 : -1} title={option.name} style:background={option.hex} onclick={() => (color = option.hex)} onkeydown={paletteKey}
+          data-testid="my-server-color"
         >
-          {#if color === swatch.hex}<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
+          {#if color === option.hex}<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke={option.hex ? '#fff' : 'currentColor'} stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
         </button>
       {/each}
     </div>
@@ -119,6 +136,7 @@
   .hint { margin: 0; color: var(--meta); font-size: 0.85em; }
   .palette { display: flex; flex-wrap: wrap; gap: 10px; }
   .swatch { width: 32px; height: 32px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; }
+  .swatch.none { background: transparent; color: var(--text); box-shadow: inset 0 0 0 2px var(--border); background-image: linear-gradient(135deg, transparent 46%, var(--meta) 46%, var(--meta) 54%, transparent 54%); }
   .swatch[aria-checked='true'] { outline: 2px solid var(--text); outline-offset: 2px; }
   .swatch:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
   .preview { display: flex; align-items: center; gap: 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }

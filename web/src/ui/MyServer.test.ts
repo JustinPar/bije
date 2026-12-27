@@ -15,10 +15,10 @@ function fakeSession(updateServerInfo = vi.fn(async function (this: { serverInfo
 }
 
 describe('« Mon serveur »', () => {
-  it('offers the 8 colours as named round buttons, the current one checked', () => {
+  it('offers « Aucune » and the 8 colours as named round buttons, the current one checked', () => {
     render(MyServer, { props: { session: fakeSession(), info: INFO } })
     const swatches = screen.getAllByRole('radio')
-    expect(swatches.map((s) => s.getAttribute('aria-label'))).toEqual(['Bleu', 'Vert', 'Orange', 'Violet', 'Rose', 'Turquoise', 'Moutarde', 'Ardoise'])
+    expect(swatches.map((s) => s.getAttribute('aria-label'))).toEqual(['Aucune', 'Bleu', 'Vert', 'Orange', 'Violet', 'Rose', 'Turquoise', 'Moutarde', 'Ardoise'])
     expect(screen.getByRole('radio', { name: 'Violet' }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByText('Ces réglages sont visibles par tous ses membres.')).toBeTruthy()
     expect((screen.getByTestId('my-server-save') as HTMLButtonElement).disabled).toBe(true)
@@ -33,6 +33,47 @@ describe('« Mon serveur »', () => {
     expect(screen.getAllByText('V').length).toBeGreaterThan(0)
     await fireEvent.click(screen.getByTestId('my-server-save'))
     await waitFor(() => expect(session.updateServerInfo).toHaveBeenCalledWith({ short_name: 'Voisins', color: '#2450ff' }))
+  })
+
+  it('« Aucune » sends color: null, and is checked without a colour', async () => {
+    const session = fakeSession()
+    render(MyServer, { props: { session, info: INFO } })
+    await fireEvent.click(screen.getByRole('radio', { name: 'Aucune' }))
+    expect(screen.getByRole('radio', { name: 'Aucune' }).getAttribute('aria-checked')).toBe('true')
+    await fireEvent.click(screen.getByTestId('my-server-save'))
+    await waitFor(() => expect(session.updateServerInfo).toHaveBeenCalledWith({ color: null }))
+  })
+
+  it('the colours are one tab stop (the checked one); the arrows move and check', async () => {
+    render(MyServer, { props: { session: fakeSession(), info: INFO } })
+    const radios = () => screen.getAllByRole('radio')
+    expect(radios().map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1', '-1', '0', '-1', '-1', '-1', '-1'])
+    const violet = screen.getByRole('radio', { name: 'Violet' })
+    violet.focus()
+    await fireEvent.keyDown(violet, { key: 'ArrowRight' })
+    expect(screen.getByRole('radio', { name: 'Rose' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Rose' }))
+    expect(screen.getByRole('radio', { name: 'Rose' }).getAttribute('tabindex')).toBe('0')
+    await fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    await fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Orange' }))
+    await fireEvent.keyDown(document.activeElement!, { key: 'Home' })
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Aucune' }))
+    await fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Ardoise' }))
+    expect(radios().filter((r) => r.getAttribute('aria-checked') === 'true')).toHaveLength(1)
+  })
+
+  it('counts characters, not UTF-16 units (no maxlength)', async () => {
+    const session = fakeSession()
+    render(MyServer, { props: { session, info: INFO } })
+    const short = screen.getByTestId('my-server-short-name') as HTMLInputElement
+    expect(short.hasAttribute('maxlength')).toBe(false)
+    expect(screen.getByTestId('my-server-name').hasAttribute('maxlength')).toBe(false)
+    await fireEvent.input(short, { target: { value: '😀'.repeat(12) } })
+    expect((screen.getByTestId('my-server-save') as HTMLButtonElement).disabled).toBe(false)
+    await fireEvent.input(short, { target: { value: '😀'.repeat(13) } })
+    expect((screen.getByTestId('my-server-save') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('keeps a wrong name from being sent', async () => {
