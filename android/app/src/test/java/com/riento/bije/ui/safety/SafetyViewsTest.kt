@@ -14,10 +14,27 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** #3: the report sheet, the line of a blocked person's message, the blocked composer. */
+/** #3: the terms sheet, the report sheet, the line of a blocked person's message, the blocked composer. */
 @RunWith(RobolectricTestRunner::class)
 class SafetyViewsTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun theTermsSheetShowsTheThreeRulesAndAccepts() {
+        var accepted = 0
+        compose.setContent { BijeTheme { TermsDialog("https://bije.exemple") { accepted++ } } }
+        compose.onNodeWithTag("terms.dialog").assertIsDisplayed()
+        listOf(
+            "Bienvenue sur Bije",
+            "Avant de commencer, trois règles pour que chacun s'y sente bien.",
+            "Respecte les autres", "Pas de haine, de harcèlement ni de menaces.",
+            "Rien d'illégal ni de choquant", "Aucun contenu sexuel non consenti, violent ou illégal.",
+            "Signale, bloque", "Un message signalé est examiné sous 24 h, et son auteur peut être exclu.",
+            "Lire les conditions d'utilisation",
+        ).forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertExists() }
+        compose.onNodeWithText("J'accepte et je continue").performClick()
+        compose.waitUntil { accepted == 1 }
+    }
 
     @Test
     fun theReportSheetSendsTheReasonAndTheBox() {

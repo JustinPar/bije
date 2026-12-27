@@ -128,13 +128,22 @@ object Blocking {
 /** The terms of use (#3): accepted once per account, on any device. */
 object Terms {
     const val TITLE = "Conditions d'utilisation"
-    const val ACCEPT = "J'accepte"
     const val CHECKBOX = "J'accepte les conditions d'utilisation"
     const val READ = "Lire les conditions d'utilisation"
-    const val SUMMARY =
-        "Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. " +
-            "Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. " +
-            "Tu peux à tout moment signaler un message ou bloquer une personne."
+
+    /** The blocking sheet: a welcome, three rules (title and one line each), the link and the button. */
+    const val WELCOME = "Bienvenue sur Bije"
+    const val INTRO = "Avant de commencer, trois règles pour que chacun s'y sente bien."
+    const val ACCEPT = "J'accepte et je continue"
+
+    data class Rule(val title: String, val detail: String)
+
+    /** In order: respect (people icon), nothing illegal (forbidden icon), report and block (flag icon). */
+    val RULES = listOf(
+        Rule("Respecte les autres", "Pas de haine, de harcèlement ni de menaces."),
+        Rule("Rien d'illégal ni de choquant", "Aucun contenu sexuel non consenti, violent ou illégal."),
+        Rule("Signale, bloque", "Un message signalé est examiné sous 24 h, et son auteur peut être exclu."),
+    )
 
     /** The blocking sheet: only once the server said so (an older server knows no terms, and they are then accepted). */
     fun mustAccept(settings: MySettings): Boolean = settings.supported && !settings.values.termsAccepted
