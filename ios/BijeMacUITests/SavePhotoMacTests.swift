@@ -29,6 +29,8 @@ final class SavePhotoMacTests: XCTestCase {
         app.secureTextFields["onboarding.password"].click()
         app.typeText(password)
         app.buttons["onboarding.submit"].click()
+        // An account made before #3 (or by an older app) is asked to accept the terms once.
+        if app.buttons["terms.accept"].waitForExistence(timeout: 8) { app.buttons["terms.accept"].click() }
         let conversation = app.staticTexts
             .matching(NSPredicate(format: "value BEGINSWITH 'Pixb'")).firstMatch
         require(conversation, "signed in, conversation listed", timeout: 15).click()

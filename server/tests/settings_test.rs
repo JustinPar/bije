@@ -22,6 +22,8 @@ fn defaults(show_others_styles: bool) -> Value {
         "auto_save_photos": false,
         "auto_save_photos_overrides": [],
         "auto_save_videos": false,
+        "terms_accepted": false,
+        "blocked_user_ids": [],
     })
 }
 

@@ -30,6 +30,9 @@ object AppConfig {
     /** The privacy page the server publishes (#88), from the « Serveur » field or the default. */
     fun privacyUrl(server: String): String = (normalizedServerUrl(server) ?: DEFAULT_SERVER_URL) + "/confidentialite.html"
 
+    /** The terms of use the server publishes (#3). */
+    fun termsUrl(server: String): String = (normalizedServerUrl(server) ?: DEFAULT_SERVER_URL) + "/conditions.html"
+
     /** The support page the server publishes (#88). */
     fun supportUrl(server: String): String = (normalizedServerUrl(server) ?: DEFAULT_SERVER_URL) + "/support.html"
 }

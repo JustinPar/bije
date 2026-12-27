@@ -1,13 +1,14 @@
 <script lang="ts">
   // The menu of a message (#23), opened by a right click, a long press or the « ⋯ » button:
   // the quick reactions and « + », then Répondre, Copier, Traduire (or Masquer la traduction), Qui a lu, Voir qui a réagi, Enregistrer la photo (or le fichier),
-  // Modifier, Supprimer.
+  // Modifier, Supprimer, then Signaler and Bloquer (or Débloquer) its author (#3).
   import { onMount } from 'svelte'
   import type { MenuActions } from '../lib/logic/menu'
   import { TRANSLATION_TEXT } from '../lib/logic/privateTranslation'
+  import { REPORT_TEXT } from '../lib/logic/report'
 
   let {
-    x, y, actions, quick, mine, gif = false, hasReactions = false, onReact, onMore, onReply, onCopy, onReadBy, onReactions, onSave, onSaveFile, onEdit, onDelete, onClosePoll, onTranslate, onTranslateTo, onHideTranslation, onClose,
+    x, y, actions, quick, mine, gif = false, hasReactions = false, onReact, onMore, onReply, onCopy, onReadBy, onReactions, onSave, onSaveFile, onEdit, onDelete, onClosePoll, onTranslate, onTranslateTo, onHideTranslation, block = null, onReport = () => {}, onBlock = () => {}, onClose,
   }: {
     x: number
     y: number
@@ -37,6 +38,10 @@
     /** « Masquer la traduction ». */
     onHideTranslation: () => void
     onDelete: () => void
+    /** « Bloquer Max » or « Débloquer Max »: the author is a person I may block; null otherwise. */
+    block?: string | null
+    onReport?: () => void
+    onBlock?: () => void
     onClose: () => void
   } = $props()
 
@@ -101,6 +106,8 @@
     {#if actions.closePoll}<button role="menuitem" onclick={() => run(onClosePoll)}>Terminer le sondage</button>{/if}
     {#if actions.edit}<button role="menuitem" onclick={() => run(onEdit)}>Modifier</button>{/if}
     {#if actions.delete}<button role="menuitem" class="danger" onclick={() => run(onDelete)}>Supprimer</button>{/if}
+    {#if actions.report}<button role="menuitem" class="danger" onclick={() => run(onReport)} data-testid="menu-report">{REPORT_TEXT.menu}</button>{/if}
+    {#if block}<button role="menuitem" class="danger" onclick={() => run(onBlock)} data-testid="menu-block">{block}</button>{/if}
   </div>
 </div>
 

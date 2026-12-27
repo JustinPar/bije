@@ -120,3 +120,11 @@ describe('alertContent', () => {
     expect(alertContent(input('@La Reine tu viens ?', ['Marie', 'Tom', 'La Reine']))).toBeNull()
   })
 })
+
+describe('alertContent and blocking (#3)', () => {
+  it('nothing for a message of a person I blocked, even one mentioning me', () => {
+    const input = { me: ME, myName: 'Marie', memberNames: ['Tom'], authorName: 'Tom', authorIsHuman: true, conversation: group, now }
+    expect(alertContent({ ...input, message: message({ body: '@Marie viens' }), authorBlocked: true })).toBeNull()
+    expect(alertContent({ ...input, message: message({ body: '@Marie viens' }), authorBlocked: false })).not.toBeNull()
+  })
+})

@@ -41,13 +41,20 @@ data class StyleBody(val bubbleColor: String, val textColor: String, val font: S
  * stay distinct: a null optional is left out unless the route reads `null` as "remove".
  */
 object Requests {
-    fun register(inviteCode: String, displayName: String, password: String, deviceName: String?): JsonObject =
+    /** [acceptedTerms]: « J'accepte les conditions d'utilisation » ticked (#3); left out otherwise. */
+    fun register(inviteCode: String, displayName: String, password: String, deviceName: String?, acceptedTerms: Boolean = false): JsonObject =
         buildJsonObject {
             put("invite_code", inviteCode)
             put("display_name", displayName)
             put("password", password)
             deviceName?.let { put("device_name", it) }
+            if (acceptedTerms) put("accepted_terms", true)
         }
+
+    /** `POST /messages/{id}/report` (#3): the reason trimmed, null when blank. */
+    fun report(reason: String?): JsonObject = buildJsonObject {
+        put("reason", reason?.trim()?.takeIf { it.isNotEmpty() })
+    }
 
     fun login(displayName: String, password: String, deviceName: String?): JsonObject = buildJsonObject {
         put("display_name", displayName)

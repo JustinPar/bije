@@ -29,6 +29,8 @@ public enum AppConfig {
     /// The server's privacy policy and help pages (#88), served with its web site.
     public static func privacyURL(for server: URL) -> URL { server.appendingPathComponent("confidentialite.html") }
     public static func supportURL(for server: URL) -> URL { server.appendingPathComponent("support.html") }
+    /// The terms of use (#3), served by each server like the privacy policy.
+    public static func termsURL(for server: URL) -> URL { server.appendingPathComponent("conditions.html") }
 
     /// `http(s)://host[:port]` becomes `ws(s)://host[:port]/ws`.
     public static func webSocketURL(for server: URL) -> URL {

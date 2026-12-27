@@ -17,6 +17,8 @@ struct RootView: View {
             }
                 .environment(live)
                 .environment(\.mediaBaseURL, live.serverURL)
+                // The terms of use, accepted once per account (#3).
+                .modifier(TermsGate(live: live))
         } else {
             OnboardingView()
         }

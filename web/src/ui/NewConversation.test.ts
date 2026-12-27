@@ -15,6 +15,7 @@ function setup(data: Record<string, unknown> = {}) {
   const startDirect = vi.fn(async () => 'direct')
   const onOpen = vi.fn()
   const session = {
+    blocked: new Set(),
     me: ME,
     data: { users: { me: ME, tom: TOM }, conversations: {}, members: {}, ...data },
     refreshDirectory: async () => {},

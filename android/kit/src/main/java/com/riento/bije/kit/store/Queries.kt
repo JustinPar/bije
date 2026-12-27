@@ -447,17 +447,26 @@ object Queries {
 
     /**
      * Everyone I can add to a group: « ia » first, then the other AI personas, then people, by name.
-     * Never me, a deleted account or the system account « bije_app » (#213).
+     * Never me, a deleted account or the system account « bije_app » (#213), nor a person I blocked (#3): this list
+     * feeds every picker of people (new conversation, add a member, a Bijou's guests, the people of the list's search).
      */
-    fun directory(db: SQLiteDatabase, me: String): List<UserRecord> =
-        db.all("SELECT * FROM users WHERE id <> ? AND deleted = 0 AND kind <> 'system'", me, map = UserRecord::from)
+    fun directory(db: SQLiteDatabase, me: String): List<UserRecord> {
+        val blocked = blockedUserIds(db)
+        return db.all("SELECT * FROM users WHERE id <> ? AND deleted = 0 AND kind <> 'system'", me, map = UserRecord::from)
+            .filter { it.id !in blocked }
             .sortedWith(compareBy<UserRecord>({ if (it.id == BotUser.ID) 0 else if (it.isBot) 1 else 2 }, { it.displayName.lowercase() }))
+    }
+
+    /** The people I blocked (#3), from my stored settings; empty before the server answered and from an older one. */
+    fun blockedUserIds(db: SQLiteDatabase): Set<String> = storedSettings(db)?.blocked.orEmpty()
 
     /**
      * For the search of the conversation list: the other human members of my conversations,
      * the people I have a direct conversation with, and the directory.
      */
     fun searchContext(db: SQLiteDatabase, me: String): SearchContext {
+        // A group is not found by the name of a person I blocked (#3).
+        val blocked = blockedUserIds(db)
         val memberNames = LinkedHashMap<String, MutableList<String>>()
         val directPartners = mutableSetOf<String>()
         db.all(
@@ -471,7 +480,7 @@ object Queries {
         ) { c ->
             val userId = c.str("userId")
             if (c.str("conversationKind") == "direct") directPartners += userId
-            if (c.str("userKind") !in setOf("bot", "system")) memberNames.getOrPut(c.str("conversationId")) { mutableListOf() } += c.str("displayName")
+            if (c.str("userKind") !in setOf("bot", "system") && userId !in blocked) memberNames.getOrPut(c.str("conversationId")) { mutableListOf() } += c.str("displayName")
         }
         return SearchContext(memberNames, directPartners, directory(db, me))
     }

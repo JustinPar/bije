@@ -216,6 +216,10 @@ final class UITestBijouxAPI: APIClient, @unchecked Sendable {
     func users() async throws -> [UserDTO] { try await base.users() }
     func updateProfile(_ request: UpdateProfileRequest) async throws -> UserDTO { try await base.updateProfile(request) }
     func deleteAccount(password: String) async throws { try await base.deleteAccount(password: password) }
+    func acceptTerms() async throws { try await base.acceptTerms() }
+    func blockUser(id: String) async throws { try await base.blockUser(id: id) }
+    func unblockUser(id: String) async throws { try await base.unblockUser(id: id) }
+    func reportMessage(id: String, reason: String?) async throws { try await base.reportMessage(id: id, reason: reason) }
     func sync(since: Int64) async throws -> SyncResponse { try await base.sync(since: since) }
     func createConversation(_ request: CreateConversationRequest) async throws -> ConversationWithMembers { try await base.createConversation(request) }
     func updateConversation(id: String, _ request: UpdateConversationRequest) async throws -> ConversationDTO { try await base.updateConversation(id: id, request) }

@@ -24,6 +24,8 @@ describe('eligibleMembers', () => {
 
   it('leaves out the people excluded (already answered, or invited with the origin)', () => {
     expect(eligibleMembers(['ana', 'bob', 'cyd'], users, 'me', ['bob'])).toEqual(['ana', 'cyd'])
+    // Nor a person I blocked (#3).
+    expect(eligibleMembers(['ana', 'bob', 'cyd'], users, 'me', [], new Set(['cyd']))).toEqual(['ana', 'bob'])
   })
 })
 
@@ -48,6 +50,7 @@ describe('inviteGroups', () => {
   it('leaves out the skipped ones (the Bijou’s discussion, the origin) and those left with no one to invite', () => {
     expect(inviteGroups(list, members, users, 'me', ['origin', null]).map((g) => g.id)).toEqual(['family', 'work'])
     expect(inviteGroups(list, members, users, 'me', [], ['ana', 'bob']).map((g) => g.id)).toEqual(['origin', 'work'])
+    expect(inviteGroups(list, members, users, 'me', [], [], new Set(['ana', 'bob'])).map((g) => g.id)).toEqual(['origin', 'work'])
   })
 })
 

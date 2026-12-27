@@ -139,6 +139,14 @@ class HttpApiClient(
 
     override suspend fun deleteMe(password: String) = noContent("DELETE", "/users/me", Requests.deleteAccount(password))
 
+    override suspend fun acceptTerms() = noContent("PUT", "/users/me/terms")
+
+    override suspend fun blockUser(id: String) = noContent("PUT", "/users/$id/block")
+
+    override suspend fun unblockUser(id: String) = noContent("DELETE", "/users/$id/block")
+
+    override suspend fun reportMessage(id: String, reason: String?) = noContent("POST", "/messages/$id/report", Requests.report(reason))
+
     override suspend fun sync(since: Long): SyncResponse = send("GET", "/sync?since=$since", null, SyncResponse.serializer())
 
     override suspend fun createConversation(body: JsonObject): ConversationWithMembers =

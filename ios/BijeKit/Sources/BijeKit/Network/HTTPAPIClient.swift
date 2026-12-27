@@ -66,6 +66,22 @@ public final class HTTPAPIClient: APIClient, @unchecked Sendable {
         try await sendNoContent("DELETE", "/users/me", body: DeleteAccountRequest(password: password))
     }
 
+    public func acceptTerms() async throws {
+        try await sendNoContent("PUT", "/users/me/terms")
+    }
+
+    public func blockUser(id: String) async throws {
+        try await sendNoContent("PUT", "/users/\(id)/block")
+    }
+
+    public func unblockUser(id: String) async throws {
+        try await sendNoContent("DELETE", "/users/\(id)/block")
+    }
+
+    public func reportMessage(id: String, reason: String?) async throws {
+        try await sendNoContent("POST", "/messages/\(id)/report", body: ReportRequest(reason: reason))
+    }
+
     public func sync(since: Int64) async throws -> SyncResponse {
         try await send("GET", "/sync?since=\(since)")
     }

@@ -274,7 +274,7 @@ pub struct VoteReq {
         (status = 200, description = r#"The poll, with `my_votes`."#, body = crate::dto::MessageDto),
         (status = 400, description = r#"`bad_request`: several answers to a single-answer poll."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`; `blocked`: a direct conversation where one of us blocked the other (taking my vote back stays possible)."#, body = crate::error::ErrorBody),
         (status = 404, description = r#"`not_found`: a deleted poll, an answer of another poll."#, body = crate::error::ErrorBody),
         (status = 409, description = r#"`poll_closed`."#, body = crate::error::ErrorBody),
     ),
@@ -285,6 +285,10 @@ pub async fn vote(State(state): State<AppState>, auth: AuthUser, Path(id): Path<
     chosen.dedup();
     let mut tx = events::begin(&state.db).await?;
     let poll = load_for_change(&mut tx, id, auth.user_id).await?;
+    // As a reaction: taking the vote back stays possible (#3).
+    if !chosen.is_empty() {
+        crate::moderation::require_not_blocked_in(&mut *tx, poll.conversation_id, auth.user_id).await?;
+    }
     if !poll.open {
         return Err(closed());
     }
@@ -342,7 +346,7 @@ pub struct AddOptionReq {
         (status = 200, description = r#"The poll."#, body = crate::dto::MessageDto),
         (status = 400, description = r#"`bad_request`."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`; `forbidden`: adding is not allowed."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`; `forbidden`: adding is not allowed; `blocked`: a direct conversation where one of us blocked the other."#, body = crate::error::ErrorBody),
         (status = 404, description = r#"`not_found`: an unknown or deleted message, or not a poll."#, body = crate::error::ErrorBody),
         (status = 409, description = r#"`poll_closed`."#, body = crate::error::ErrorBody),
     ),
@@ -355,6 +359,7 @@ pub async fn add_option(State(state): State<AppState>, auth: AuthUser, Path(id):
     check_option(&text).map_err(AppError::bad_request)?;
     let mut tx = events::begin(&state.db).await?;
     let poll = load_for_change(&mut tx, id, auth.user_id).await?;
+    crate::moderation::require_not_blocked_in(&mut *tx, poll.conversation_id, auth.user_id).await?;
     if !poll.allow_add {
         return Err(AppError::new(ErrorCode::Forbidden, "this poll does not take new answers"));
     }

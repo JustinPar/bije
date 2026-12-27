@@ -14,6 +14,8 @@ pub enum ErrorCode {
     NotAdmin,
     NotAuthor,
     Forbidden,
+    /// A blocked person, either way: writing or reacting in our direct conversation, adding the blocker to a group.
+    Blocked,
     MediaInvalid,
     MediaTooLarge,
     AiUnavailable,
@@ -41,10 +43,10 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in the order of `contract/openapi.json` (`ErrorCode` there, checked by `openapi::check`).
-    pub const ALL: [ErrorCode; 25] = {
+    pub const ALL: [ErrorCode; 26] = {
         use ErrorCode::*;
         [
-            InvalidInvite, InvalidCredentials, NotMember, NotAdmin, NotAuthor, Forbidden, MediaInvalid, MediaTooLarge, AiUnavailable,
+            InvalidInvite, InvalidCredentials, NotMember, NotAdmin, NotAuthor, Forbidden, Blocked, MediaInvalid, MediaTooLarge, AiUnavailable,
             AiTimeout, GifsUnavailable, WebPushUnavailable, SyncReset, RateLimited, InvalidAudio, AudioTooLong, VideoTooLong, NotEditable,
             PollClosed, BijouManaged, BijouClosed, Gone, NotFound, BadRequest, Internal,
         ]
@@ -84,7 +86,7 @@ impl AppError {
             InvalidInvite | BadRequest | MediaInvalid | InvalidAudio | AudioTooLong | VideoTooLong | NotEditable | BijouManaged => StatusCode::BAD_REQUEST,
             Gone => StatusCode::GONE,
             InvalidCredentials => StatusCode::UNAUTHORIZED,
-            NotMember | NotAdmin | NotAuthor | Forbidden => StatusCode::FORBIDDEN,
+            NotMember | NotAdmin | NotAuthor | Forbidden | Blocked => StatusCode::FORBIDDEN,
             NotFound => StatusCode::NOT_FOUND,
             SyncReset | PollClosed | BijouClosed => StatusCode::CONFLICT,
             MediaTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
@@ -155,10 +157,10 @@ mod tests {
             use ErrorCode::*;
             match code {
                 InvalidInvite => 0, InvalidCredentials => 1, NotMember => 2, NotAdmin => 3, NotAuthor => 4, Forbidden => 5,
-                MediaInvalid => 6, MediaTooLarge => 7, AiUnavailable => 8, AiTimeout => 9, GifsUnavailable => 10,
-                WebPushUnavailable => 11, SyncReset => 12, RateLimited => 13, InvalidAudio => 14, AudioTooLong => 15,
-                VideoTooLong => 16, NotEditable => 17, PollClosed => 18, BijouManaged => 19, BijouClosed => 20, Gone => 21,
-                NotFound => 22, BadRequest => 23, Internal => 24,
+                Blocked => 6, MediaInvalid => 7, MediaTooLarge => 8, AiUnavailable => 9, AiTimeout => 10, GifsUnavailable => 11,
+                WebPushUnavailable => 12, SyncReset => 13, RateLimited => 14, InvalidAudio => 15, AudioTooLong => 16,
+                VideoTooLong => 17, NotEditable => 18, PollClosed => 19, BijouManaged => 20, BijouClosed => 21, Gone => 22,
+                NotFound => 23, BadRequest => 24, Internal => 25,
             }
         }
         for (i, code) in ErrorCode::ALL.into_iter().enumerate() {
@@ -169,6 +171,8 @@ mod tests {
     #[test]
     fn status_mapping() {
         assert_eq!(AppError::new(ErrorCode::NotMember, "").status(), StatusCode::FORBIDDEN);
+        assert_eq!(AppError::new(ErrorCode::Blocked, "").status(), StatusCode::FORBIDDEN);
+        assert_eq!(serde_json::to_string(&ErrorCode::Blocked).unwrap(), "\"blocked\"");
         assert_eq!(AppError::new(ErrorCode::SyncReset, "").status(), StatusCode::CONFLICT);
         assert_eq!(AppError::new(ErrorCode::MediaTooLarge, "").status(), StatusCode::PAYLOAD_TOO_LARGE);
         assert_eq!(AppError::new(ErrorCode::RateLimited, "").status(), StatusCode::TOO_MANY_REQUESTS);

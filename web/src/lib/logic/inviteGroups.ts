@@ -25,13 +25,14 @@ export interface InviteGroup {
 
 /**
  * The members of a group a click checks: people only (never an AI, bije_app nor a deleted account), never me nor
- * someone `excluded` (the picker does not offer them: they already answered, or come with the origin's members).
+ * someone `excluded` (the picker does not offer them: they already answered, or come with the origin's members), never
+ * a person I `blocked` (#3).
  */
-export function eligibleMembers(memberIds: Iterable<Uuid>, users: Record<Uuid, User>, me: Uuid, excluded: Iterable<Uuid> = []): Uuid[] {
+export function eligibleMembers(memberIds: Iterable<Uuid>, users: Record<Uuid, User>, me: Uuid, excluded: Iterable<Uuid> = [], blocked: ReadonlySet<Uuid> = new Set()): Uuid[] {
   const left = new Set(excluded)
   return [...memberIds].filter((id) => {
     const u = users[id]
-    return id !== me && !left.has(id) && u?.kind === 'human' && !u.deleted
+    return id !== me && !left.has(id) && !blocked.has(id) && u?.kind === 'human' && !u.deleted
   })
 }
 
@@ -41,12 +42,12 @@ export function eligibleMembers(memberIds: Iterable<Uuid>, users: Record<Uuid, U
  */
 export function inviteGroups(
   conversations: GroupCandidate[], members: Record<Uuid, Record<Uuid, unknown>>, users: Record<Uuid, User>, me: Uuid,
-  skipped: (Uuid | null | undefined)[] = [], excluded: Uuid[] = [],
+  skipped: (Uuid | null | undefined)[] = [], excluded: Uuid[] = [], blocked: ReadonlySet<Uuid> = new Set(),
 ): InviteGroup[] {
   return conversations
     .filter((c) => c.kind === 'group' && !skipped.includes(c.id))
     .sort((a, b) => b.date.getTime() - a.date.getTime())
-    .map((c) => ({ id: c.id, title: c.title, avatarMediaId: c.avatarMediaId, avatarEmoji: c.avatarEmoji, memberIds: eligibleMembers(Object.keys(members[c.id] ?? {}), users, me, excluded) }))
+    .map((c) => ({ id: c.id, title: c.title, avatarMediaId: c.avatarMediaId, avatarEmoji: c.avatarEmoji, memberIds: eligibleMembers(Object.keys(members[c.id] ?? {}), users, me, excluded, blocked) }))
     .filter((g) => g.memberIds.length > 0)
 }
 

@@ -66,15 +66,18 @@ What to try:
 - Type "@ia" followed by a question: the AI member answers in the conversation after a few seconds.
 - Tap the summary button to get a private summary of unread messages.
 - Settings > Supprimer mon compte deletes the account.
-- Long-press a message > Signaler, and Conversation info > Bloquer, report content and block a user.
+- Long-press another person's message > "Signaler" reports it (optional reason, option to also block the author). Long-press > "Bloquer <name>", or the person in Conversation info, blocks a user: they can no longer write to you privately or add you to a group, and their group messages are hidden. Settings > "Personnes bloquées" lists and unblocks them.
+- Every user accepts the terms of use ("Conditions d'utilisation") when signing up, or once at next launch for older accounts: zero tolerance for objectionable content or abusive users.
+
+Moderation: each report is posted at once to the server operator's private moderation group (push notification). The operator reviews it within 24 hours, removes the content and, if needed, removes the offending account. Objectionable content is also limited by design: accounts are invitation-only, and blocking hides a user's content.
 
 Bije's built-in AI runs on the developer's own server (self-hosted open-weight model): it sends no message to a third-party AI provider. Separately, a user may choose to connect their own AI assistant (Claude, ChatGPT...) to their account through the Model Context Protocol. This is opt-in, done outside the app (the assistant opens a web page of the server that asks for the user's password and shows what the assistant will be able to read and do), disclosed in the privacy policy, and the assistant then appears in Settings > Connected devices, where it can be disconnected. The app itself never sends data to a third-party AI.
 
 Contact: bije@pariente.org
 ```
 
-« Settings > Supprimer mon compte » correspond à #86. La ligne « Signaler » / « Bloquer » décrit #87, encore à
-livrer : il faut l'ajuster à ses libellés réels avant de soumettre.
+« Settings > Supprimer mon compte » correspond à #86. Les lignes « Signaler » / « Bloquer » et la modération
+décrivent #3, avec ses libellés réels.
 
 À relire avant la prochaine soumission (agents IA, 2026-10-14) : la règle 5.1.2(i) d'Apple sur le partage de données
 avec une IA tierce, et les étiquettes de confidentialité de la fiche. L'app ne partage rien elle-même ; c'est

@@ -111,6 +111,15 @@ class ConversationSearchTest {
         assertEquals(emptyList<String>(), people)
     }
 
+    /** #3: a person I blocked is neither offered among the people nor finds a group by their name. */
+    @Test
+    fun aBlockedPersonIsNotSearchedFor() {
+        assertEquals(listOf("Travail") to listOf("Ève"), search("Ève"))
+        store.replaceSettings(com.riento.bije.kit.model.SettingsDto(blockedUserIds = listOf("eve", "tom")))
+        assertEquals(emptyList<String>() to emptyList<String>(), search("Ève"))
+        assertEquals("not among the people either", emptyList<String>(), store.db.read { Queries.directory(it, me = Make.ME) }.filter { it.id in setOf("eve", "tom") }.map { it.id })
+    }
+
     @Test
     fun blankQueryFindsNothing() {
         val (conversations, people) = search("   ")

@@ -14,6 +14,14 @@ Règles :
   sortie (`## 2026-10-17`) et relit la liste.
 - 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
 
+## Prochaine version
+
+- Signale un message qui te pose problème : appui long, puis « Signaler ». L'exploitant du serveur est prévenu et
+  l'examine sous 24 h.
+- Bloque une personne : elle ne peut plus t'écrire en privé ni t'ajouter à un groupe, et dans les groupes ses
+  messages sont masqués et ne te notifient plus. La liste est dans les réglages, « Personnes bloquées ».
+- Conditions d'utilisation : à accepter une fois, à l'inscription ou au prochain lancement de l'app.
+
 ## 2026-12-06
 
 - Envoie des vidéos : dans le « + », « Photos et vidéos » (« Photo ou vidéo… » sur le web) propose aussi tes vidéos.

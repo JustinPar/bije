@@ -35,6 +35,11 @@ pub struct SettingsDto {
     /// « Enregistrer aussi les vidéos (en Wi-Fi) », off by default: with the photos' rule saying yes, my phones also
     /// save the videos others send me, on an unmetered network only (#358).
     pub auto_save_videos: bool,
+    /// The account accepted the terms of use (at sign-up, or later with `PUT /users/me/terms`). False: the apps show
+    /// the terms and their « J'accepte » before anything else (#3).
+    pub terms_accepted: bool,
+    /// The people I blocked (`PUT /users/{id}/block`), oldest first. Private: never shown to them.
+    pub blocked_user_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow, PartialEq, utoipa::ToSchema)]
@@ -68,11 +73,12 @@ pub struct ConversationSettingsReq {
 }
 
 async fn read(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<SettingsDto> {
-    let (show_others_styles, auto_save_photos, auto_save_videos): (bool, bool, bool) =
-        sqlx::query_as("SELECT show_others_styles, auto_save_photos, auto_save_videos FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_one(&mut *conn)
-            .await?;
+    let (show_others_styles, auto_save_photos, auto_save_videos, terms_accepted): (bool, bool, bool, bool) = sqlx::query_as(
+        "SELECT show_others_styles, auto_save_photos, auto_save_videos, terms_accepted_at IS NOT NULL FROM users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(&mut *conn)
+    .await?;
     // Conversations left since are not listed.
     let conversations = sqlx::query_as::<_, ConversationSettings>(
         "SELECT s.conversation_id, s.show_others_styles FROM member_settings s
@@ -89,13 +95,27 @@ async fn read(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<Setting
     .bind(user_id)
     .fetch_all(&mut *conn)
     .await?;
-    Ok(SettingsDto { show_others_styles, conversations_by_folder: false, conversations, auto_save_photos, auto_save_photos_overrides, auto_save_videos })
+    let blocked_user_ids: Vec<Uuid> =
+        sqlx::query_scalar("SELECT blocked_id FROM blocks WHERE blocker_id = $1 ORDER BY created_at, blocked_id")
+            .bind(user_id)
+            .fetch_all(&mut *conn)
+            .await?;
+    Ok(SettingsDto {
+        show_others_styles,
+        conversations_by_folder: false,
+        conversations,
+        auto_save_photos,
+        auto_save_photos_overrides,
+        auto_save_videos,
+        terms_accepted,
+        blocked_user_ids,
+    })
 }
 
 /// Commits, with `settings.changed` for me only (empty payload, see `events::emit_private`) and a poke
 /// when `changed`: my other devices refetch `GET /settings`. A request that changes nothing emits
 /// nothing, so my devices do not refetch for it.
-async fn finish(state: &AppState, mut tx: events::EventTx, user_id: Uuid, changed: bool) -> AppResult<SettingsDto> {
+pub(crate) async fn finish(state: &AppState, mut tx: events::EventTx, user_id: Uuid, changed: bool) -> AppResult<SettingsDto> {
     if changed {
         events::emit_private(&mut tx, user_id, EventType::SettingsChanged, &json!({})).await?;
     }
