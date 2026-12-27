@@ -209,6 +209,15 @@ arrière-plan pour qu'elle écrive la liste) :
 - Fichiers → un PDF → Bije : un message fichier ; une vidéo de plus de 25 Mo est refusée avec son nom ;
 - après une déconnexion dans l'app : « Connecte-toi dans Bije pour partager. »
 
+Conversations proposées dans la feuille d'iOS (`ShareSuggestions`), sur un vrai iPhone (le simulateur ne les montre
+pas de façon fiable) :
+
+- envoyer quelques messages dans un groupe et dans un message direct, puis Photos → Partager : les deux finissent par
+  apparaître dans la rangée du haut, avec leur photo et la pastille de Bije ; un toucher ouvre « Envoyer à… » avec la
+  conversation déjà choisie ;
+- rien n'apparaît : vérifier que les suggestions lors du partage ne sont pas coupées dans les réglages Siri d'iOS ;
+- après une déconnexion, ou un groupe quitté : plus proposés.
+
 Pour déboguer : Product > Scheme > New Scheme… → cible `BijeShare`, « Run », puis choisir Safari ou Photos comme app
 hôte.
 

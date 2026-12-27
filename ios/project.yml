@@ -114,6 +114,8 @@ targets:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
           NSExtensionAttributes:
+            # iOS offers conversations straight in the share sheet and says which one was tapped (ShareSuggestions).
+            IntentsSupported: [INSendMessageIntent]
             # A dictionary, never TRUEPREDICATE (refused by the App Store).
             NSExtensionActivationRule:
               NSExtensionActivationSupportsText: true

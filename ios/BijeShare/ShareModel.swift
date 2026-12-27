@@ -27,6 +27,8 @@ final class ShareModel {
     /// A send stopped part way (or its last answer was lost): the conversation and the text are kept as
     /// they were, so « Envoyer » resumes the same share there, and the rest never leaves elsewhere.
     private(set) var resumesOnly = false
+    /// The conversations in the sheet's order: the one tapped in the system's share sheet first.
+    private var ordered: [ShareTargets.Conversation] = []
 
     let tokens: TokenStore
     private let context: () -> NSExtensionContext?
@@ -53,15 +55,29 @@ final class ShareModel {
             text = ShareText.initial(texts: read.texts, urls: read.urls)
             let targets = ShareTargets.defaultURL.flatMap(ShareTargets.read(from:))
             self.targets = targets
+            applySuggestion(targets)
             phase = targets != nil && tokens.token() != nil ? .ready : .signedOut
+            #if os(iOS)
+            // Logged out since: iOS must not offer that account's conversations any more.
+            if phase == .signedOut { await ShareSuggestions.forgetAll() }
+            #endif
         }
     }
 
-    /// Most recent first; filtered by name, case and accents ignored.
+    /// « Léa » tapped in the system's share sheet: the sheet opens with her conversation chosen, first in the list.
+    private func applySuggestion(_ targets: ShareTargets?) {
+        #if os(iOS)
+        let suggested = ShareSuggestions.conversationId(of: context())
+        #else
+        let suggested: String? = nil   // macOS offers no conversation in its share menu.
+        #endif
+        (selected, ordered) = ShareSuggestions.opening(targets?.conversations ?? [], on: suggested)
+    }
+
+    /// Most recent first, after the one tapped in the system's share sheet; filtered by name, case and accents ignored.
     var conversations: [ShareTargets.Conversation] {
-        let all = targets?.conversations ?? []
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? all : all.filter { ConversationSearch.matches($0.title, query: trimmed) }
+        return trimmed.isEmpty ? ordered : ordered.filter { ConversationSearch.matches($0.title, query: trimmed) }
     }
 
     var refusal: String? { SharePlan.refusal(text: text, attachments: content.items.map(\.attachment)) }
@@ -99,9 +115,18 @@ final class ShareModel {
         let items = content.items
         Task {
             do {
+                #if os(iOS)
+                // Fetched during the send: the sheet does not wait for it after.
+                let conversation = targets.conversations.first { $0.id == conversationId }
+                async let image = Self.image(for: conversation, targets: targets, tokens: tokens)
+                #endif
                 try await sender.send(text: text, items: items, to: conversationId) { fraction in
                     Task { @MainActor in self.progress = fraction < 1 ? fraction : nil }
                 }
+                #if os(iOS)
+                // Before the sheet closes: iOS may stop the extension right after.
+                if let conversation { await ShareSuggestions.donate(conversation, image: await image) }
+                #endif
                 finish()
             } catch {
                 self.error = UserFacingError.message(for: error)
@@ -111,6 +136,13 @@ final class ShareModel {
             }
         }
     }
+
+    #if os(iOS)
+    private static func image(for conversation: ShareTargets.Conversation?, targets: ShareTargets, tokens: TokenStore) async -> Data? {
+        guard let conversation else { return nil }
+        return await ShareSuggestions.image(for: conversation, serverURL: targets.serverURL, tokens: tokens)
+    }
+    #endif
 
     func cancel() {
         cleanUp()

@@ -106,6 +106,8 @@ public final class LiveSession {
     /// After every sync: my read position in each conversation, read here or on another device. The
     /// app removes the notifications of the messages read from Notification Center (#82).
     @ObservationIgnored public var onReadPositions: @MainActor ([String: ReadNotifications.Position]) -> Void = { _ in }
+    /// A message of mine reached the server, with its conversation: the iPhone offers it in the share sheet.
+    @ObservationIgnored public var onSent: @MainActor (_ conversationId: String) -> Void = { _ in }
     /// The Mac: notifications to show for others' messages that came over the open socket (the
     /// server pushes nothing to a device it sees online). The app shows them while it is not frontmost.
     @ObservationIgnored public var onLocalAlerts: (@MainActor ([LocalAlert.Content]) -> Void)?
@@ -197,7 +199,11 @@ public final class LiveSession {
         })
         if !inBackground { socket.start() }
         let syncEngine = syncEngine
+        let outbox = outbox
         Task { [weak self] in
+            await outbox.setOnSent { conversationId in
+                Task { @MainActor in self?.onSent(conversationId) }
+            }
             await syncEngine.setOnIncoming { messages in
                 Task { @MainActor in
                     self?.alert(for: messages)

@@ -98,6 +98,10 @@ final class AppServices {
             let tokens = live.tokens
             // Started here, so the path is known by the time the first sync brings something.
             let network = UnmeteredNetwork.shared
+            live.onSent = { [weak live] conversationId in
+                guard let live else { return }
+                Task { await Self.offerInShareSheet(conversationId, live) }
+            }
             live.isNetworkUnmetered = { network.isUnmetered }
             live.onAutoSavePhoto = { photo in
                 let end = await UIKitBackgroundActivity().begin("Enregistrement des photos reçues")
@@ -135,6 +139,9 @@ final class AppServices {
             Self.setBadge(0)
             // The share extension must not offer this account's conversations any more.
             Self.removeShareTargets()
+            #if os(iOS)
+            Task { await ShareSuggestions.forgetAll() }
+            #endif
         }
         // Ruling R3. Read in didFinishLaunching: a normal launch reads `.inactive` here, so the
         // restored session starts with its socket closed and the first `.active` scene phase
@@ -172,8 +179,36 @@ final class AppServices {
     func writeShareTargets(_ live: LiveSession?) {
         guard let live, let url = ShareTargets.defaultURL,
               let items = try? store.reader.read({ try Queries.conversationList($0, me: live.me) }) else { return }
-        try? ShareTargets(serverURL: live.serverURL, me: live.me, items: items).write(to: url)
+        let targets = ShareTargets(serverURL: live.serverURL, me: live.me, items: items)
+        #if os(iOS)
+        // Left or deleted since, or with someone I blocked: the share sheet must not offer them any more.
+        let blocked = (try? store.reader.read { try Queries.blockedDirectConversations($0, me: live.me) }) ?? []
+        let gone = ShareSuggestions.gone(from: ShareTargets.read(from: url), to: targets) + blocked
+        if !gone.isEmpty {
+            Task {
+                let end = await UIKitBackgroundActivity().begin("Conversations du partage")
+                await ShareSuggestions.forget(gone)
+                await end()
+            }
+        }
+        #endif
+        try? targets.write(to: url)
     }
+
+    #if os(iOS)
+    /// I sent a message there: iOS may offer that conversation straight in the share sheet. A background task covers a
+    /// message sent just before leaving the app.
+    private static func offerInShareSheet(_ conversationId: String, _ live: LiveSession) async {
+        guard let conversation = try? await live.store.reader.read({ db in
+            try Queries.shareTarget(db, conversationId: conversationId, me: live.me)
+        }) else { return }
+        let end = await UIKitBackgroundActivity().begin("Conversations du partage")
+        let image = await ShareSuggestions.image(for: conversation, serverURL: live.serverURL, tokens: live.tokens)
+        // Logged out meanwhile: nothing of the account may come back.
+        if !live.stopped { await ShareSuggestions.donate(conversation, image: image) }
+        await end()
+    }
+    #endif
 
     private static func removeShareTargets() {
         if let url = ShareTargets.defaultURL { ShareTargets.remove(at: url) }
