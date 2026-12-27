@@ -61,6 +61,23 @@ Le web n'est pas concerné : chaque serveur sert son propre site.
 - Le reste reste commun à l'app : apparence, sons, photothèque, réactions rapides, à propos.
 - Avec un seul compte, l'écran Réglages reste tel qu'aujourd'hui, avec la ligne « Ajouter un serveur » en plus.
 
+### La pastille d'un serveur
+
+Chaque serveur a une pastille : son **logo**, sinon **sa lettre sur sa couleur**. Elle apparaît sur les
+conversations, les filtres, les Bijoux, les comptes et les notifications.
+
+- **L'apparence officielle, choisie par l'administrateur du serveur** : dans ses Réglages, section **« Mon
+  serveur »** : nom (« Asso du quartier »), nom court (« Asso », 12 caractères au plus, celui des filtres et des
+  notifications), couleur (palette de 8 couleurs lisibles en clair et en sombre), logo (choisi dans ses photos,
+  recadré en carré). Les membres voient le changement à leur prochaine synchronisation.
+- **Ma pastille, sur mon appareil seulement** : dans les réglages d'un compte, section « Sur cet appareil », je peux
+  choisir un autre nom court, une couleur ou une image (photo) pour ce serveur. Rien n'est envoyé au serveur.
+  « Rétablir » revient à l'apparence officielle.
+- **Ordre** : mon image, sinon le logo du serveur, sinon la lettre (première lettre du nom court) sur la couleur
+  (mienne, sinon celle du serveur, sinon une couleur stable tirée de l'adresse).
+- **Pas de doublon** : si deux de mes serveurs ont la même couleur (ou la même lettre et la même couleur), l'app donne
+  au plus récemment ajouté la prochaine couleur libre de la palette, tant que je n'ai rien choisi moi-même.
+
 ### Notifications et pastille de l'icône
 
 - Avec plusieurs comptes, le titre de la notification commence par le nom court du serveur : « Asso · Léa ».
@@ -77,10 +94,20 @@ Le web n'est pas concerné : chaque serveur sert son propre site.
 
 ### Serveur (ajouts seulement)
 
-- `GET /server/info`, public : `{ "name": string, "short_name": string, "color": string | null, "icon_url": string | null }`.
-  Variables `SERVER_NAME` (défaut : `OPERATOR_NAME`, sinon le nom d'hôte de `PUBLIC_URL`), `SERVER_SHORT_NAME`
-  (défaut : le premier mot de `SERVER_NAME`, 12 caractères au plus), `SERVER_COLOR` (défaut : aucune, l'app en
-  dérive une de l'adresse) et `SERVER_ICON_URL`.
+- **Administrateur du serveur** : `users.server_admin`. Le premier compte humain l'est (code d'installation ou
+  première invitation) ; `server admin <nom> [on|off]` le donne ou le retire. `GET /users/me` ajoute
+  `server_admin: bool`.
+- `GET /server/info`, public : `{ "name": string, "short_name": string, "color": string | null,
+  "icon_url": string | null, "updated_at": string }`. Valeurs enregistrées en base par l'administrateur ; à défaut,
+  variables `SERVER_NAME` (défaut : `OPERATOR_NAME`, sinon le nom d'hôte de `PUBLIC_URL`), `SERVER_SHORT_NAME`
+  (défaut : le premier mot du nom, 12 caractères au plus) et `SERVER_COLOR` (une des 8 couleurs de la palette ;
+  défaut : aucune).
+- `PATCH /server/info` (administrateur) : `name`, `short_name`, `color` (une des 8 couleurs, ou `null`).
+- `PUT /server/icon` (administrateur, image envoyée comme un média : carrée, 512 px au plus côté serveur après
+  redimensionnement par l'app) et `DELETE /server/icon`. `GET /server/icon` la sert (public, cache avec
+  `updated_at`). `icon_url` pointe dessus.
+- Un changement d'apparence émet un événement `server.updated` dans la synchronisation : les apps rechargent
+  `/server/info`.
 - Chaque notification (APNs, FCM, Web Push) porte `server` = `PUBLIC_URL`, pour que l'app trouve le compte.
 - Le serveur n'envoie plus `badge` dans les notifications iOS dès que l'app annonce qu'elle le calcule (champ
   `computes_badge` à l'enregistrement du jeton de notification) : les anciennes apps gardent le comportement actuel.
@@ -102,8 +129,9 @@ Le web n'est pas concerné : chaque serveur sert son propre site.
   servira aussi au déchiffrement du relais #13) et localement sur Android.
 - **Liens** : un lien d'invitation est dirigé vers le compte de son serveur, ou vers « Rejoindre ». Les liens d'une
   conversation, d'un Bijou ou d'une notification portent leur serveur.
-- **Couleur du serveur** : celle de `/server/info`, sinon une couleur stable dérivée de l'adresse, parmi une palette
-  qui reste lisible en clair et en sombre.
+- **Pastille** : apparence officielle de `/server/info` (logo en cache local), personnalisation locale par compte
+  (nom court, couleur, image) dans les réglages de l'app, et règle anti-doublon (section « La pastille d'un
+  serveur »). La palette de 8 couleurs est la même côté serveur et côté apps.
 
 ### Hors sujet
 
@@ -114,7 +142,8 @@ Le web n'est pas concerné : chaque serveur sert son propre site.
 ## Ordre de livraison
 
 1. Cette spec et les maquettes des écrans clés, validées.
-2. Serveur : `/server/info`, `server` dans les notifications, `computes_badge`.
+2. Serveur : administrateur du serveur, `/server/info` et `/server/icon` (lecture et modification), `server.updated`,
+   `server` dans les notifications, `computes_badge`.
 3. Relais des notifications (#13), spec à part.
 4. Apps iPhone et Mac, puis Android : gestionnaire de comptes, base par compte, migration, vues agrégées, filtres,
    « Rejoindre », Réglages par compte, notifications et pastille, partage, liens.
@@ -122,8 +151,10 @@ Le web n'est pas concerné : chaque serveur sert son propre site.
 
 ## Tests
 
-- Serveur : `/server/info` (défauts et variables), `server` dans chaque type de notification, `computes_badge`.
+- Serveur : `/server/info` (défauts, variables, valeurs enregistrées), `PATCH /server/info` et `/server/icon`
+  réservés à l'administrateur, premier compte administrateur, `server admin`, `server.updated`, `server` dans chaque
+  type de notification, `computes_badge`.
 - Apps, logique pure : ordre et fusion de la liste unifiée, filtres et compteurs, choix du compte pour un lien ou une
-  notification, couleur dérivée, migration du compte unique.
+  notification, pastille (ordre image, logo, lettre ; couleur dérivée ; anti-doublon), migration du compte unique.
 - Tests d'interface : ajouter un serveur par un lien, filtrer, ouvrir une notification d'un second compte, se
   déconnecter d'un des deux comptes.
