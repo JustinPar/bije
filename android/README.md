@@ -34,12 +34,36 @@ site vitrine (`AppConfig.SHOWCASE_URL`), ensuite aux pages du serveur.
 Serveur local : champ « Adresse du serveur », `http://10.0.2.2:8080` (l'adresse de l'ordinateur vue depuis
 l'émulateur). Le trafic en clair n'est permis que vers `10.0.2.2` et `localhost`, en debug seulement.
 
+## Plusieurs serveurs
+
+Spec : `docs/superpowers/specs/2026-12-27-multi-server-design.md` (#4). Un compte = un serveur + un utilisateur, 8 au
+plus, tous connectés en même temps.
+
+- `kit/.../accounts/` : `Account` et `AccountRegistry` (liste persistée dans les préférences `bije.accounts`, filtre,
+  dernière adresse), `AccountManager` (un `SessionController` et une `LiveSession` par compte), `ServerBadges`
+  (pastille : image locale, logo, lettre ; couleur dérivée par FNV-1a, cas `contract/cases/server_color.json` ;
+  anti-doublon), `UnifiedList` (fusion, filtres, compteurs), `Accounts` (compte d'une notification ou d'un lien par
+  `server`, ordre de « Sur quel serveur ? »).
+- Fichiers d'un compte : base `bije-<id>.sqlite`, jeton `token.<id>` (préférences `bije.session`, chiffré par le
+  Keystore), clé de notification `key.<id>` (préférences `bije.push`). **Migration** : le compte unique d'avant devient
+  le compte `1`, qui garde `bije.sqlite` et `token.v2` (rien n'est re-téléchargé).
+- Écrans d'un compte : routes `a/<compte>/…` (`MainScreen`). La liste, les Bijoux et le partage combinent tous les
+  comptes ; avec un seul compte, rien ne change à l'écran (sauf « Ajouter un serveur » dans Réglages).
+
 ## Notifications
 
 Firebase Cloud Messaging (#74), projet Firebase `bije-870eb` : `app/google-services.json` est dans le repo (privé).
 Le serveur n'envoie que des messages de données ; l'app construit les notifications (canal « Messages ») et retire
-celles des messages lus, ici ou ailleurs. Côté serveur, `FCM_SERVICE_ACCOUNT_PATH` doit pointer vers la clé du compte
-de service. Un émulateur sans Google Play n'a pas de jeton : l'app marche, sans notifications.
+celles des messages lus, ici ou ailleurs. Un émulateur sans Google Play n'a pas de jeton : l'app marche, sans
+notifications.
+
+Relais (#13, spec `docs/superpowers/specs/2026-12-27-push-relay-design.md`) : chaque compte a sa paire X25519
+(`PushKeyStore`, clé secrète chiffrée par le Keystore), envoyée à son serveur avec le jeton FCM (`push_key`, `key_id`,
+`computes_badge: true`). Le message FCM porte `key_id`, `p` (boîte scellée libsodium) et `kind` ; `IncomingPush`
+l'ouvre (`PushSeal` : X25519, XSalsa20-Poly1305, BLAKE2b de Bouncy Castle, en JVM pur, testé sur
+`contract/cases/push_seal.json`). Avec deux comptes ou plus, le titre commence par le nom court du serveur
+(« Asso · Léa ») ; une boîte qui ne s'ouvre pas donne « Nouveau message sur Bije ». Un serveur sans relais envoie
+encore des notifications en clair, qui portent `server`.
 
 ## Partager vers Bije
 
