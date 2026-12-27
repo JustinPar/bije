@@ -19,10 +19,16 @@ interface TokenStore {
     fun token(): String?
     fun save(token: String)
     fun clear()
+
+    /**
+     * Whether a token is stored at all, readable or not: false only when it is truly absent. A passing Keystore error
+     * makes [token] null but keeps this true (multi-server: an account is forgotten only on false, rule 2).
+     */
+    fun hasStoredToken(): Boolean = token() != null
 }
 
-class InMemoryTokenStore(private var value: String? = null) : TokenStore {
-    @Synchronized override fun token() = value
+open class InMemoryTokenStore(private var value: String? = null) : TokenStore {
+    @Synchronized override fun token(): String? = value
     @Synchronized override fun save(token: String) { value = token }
     @Synchronized override fun clear() { value = null }
 }
@@ -92,6 +98,9 @@ class KeystoreTokenStore(
             null
         }
     }
+
+    @Synchronized
+    override fun hasStoredToken(): Boolean = cached != null || prefs.contains(key)
 
     @Synchronized
     override fun save(token: String) {

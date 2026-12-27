@@ -176,7 +176,9 @@ class MessageNotifications(private val context: Context) {
      * After every sync, local read and `read` push: the notifications of the messages read go. A
      * summary goes when its conversation has nothing unread, or no message notification left.
      */
-    fun removeRead(positions: Map<String, ReadNotifications.Position>) {
+    fun removeRead(positions: Map<String, ReadNotifications.Position>, accountId: String? = null) {
+        // « Nouveau message sur Bije » of this account goes once it has nothing left to read.
+        if (accountId != null && positions.values.none { it.lastSeq > it.lastReadSeq }) manager.cancel(fallbackTag(accountId), 1)
         val delivered = delivered()
         val gone = ReadNotifications.toRemove(delivered.map { it.second }, positions).toSet()
         val withMessages = delivered.map { it.second }.filter { it.seq != null && it.id !in gone }.map { it.conversationId }.toSet()
@@ -187,10 +189,10 @@ class MessageNotifications(private val context: Context) {
     }
 
     /**
-     * A relayed push whose box did not open (#13): « Nouveau message sur Bije », one at a time, opening the app on
-     * the list.
+     * A relayed push whose box did not open (#13), for a key of [accountId]: « Nouveau message sur Bije », one per
+     * account at a time, opening the app on the list. It goes with a read of that account, or its removal.
      */
-    fun showFallback() {
+    fun showFallback(accountId: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         manager.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH).setName("Messages").build(),
@@ -204,18 +206,44 @@ class MessageNotifications(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(context, FALLBACK_TAG.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .addExtras(bundleOf(EXTRA_ACCOUNT_ID to accountId))
+            .setContentIntent(
+                PendingIntent.getActivity(context, fallbackTag(accountId).hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+            )
             .build()
-        manager.notify(FALLBACK_TAG, 1, notification)
+        manager.notify(fallbackTag(accountId), 1, notification)
+    }
+
+    private fun fallbackTag(accountId: String) = "$FALLBACK_TAG:$accountId"
+
+    /**
+     * The launcher's count (every account's unread) after a sync: set again on the message notifications shown,
+     * without sound nor vibration.
+     */
+    fun refreshCount(total: Int) {
+        for (shown in manager.activeNotifications) {
+            val notification = shown.notification
+            if (!notification.extras.containsKey(EXTRA_SEQ) || notification.number == total) continue
+            val builder = android.app.Notification.Builder.recoverBuilder(context, notification).setNumber(total).setOnlyAlertOnce(true)
+            runCatching { manager.notify(shown.tag, shown.id, builder.build()) }
+        }
     }
 
     /** Logout or revoked device: no preview of the wiped account may stay (nor be tapped). */
     fun removeAll() = manager.cancelAll()
 
-    /** One account removed (multi-server): its notifications only. */
+    /** One account removed (multi-server): its notifications only, « Nouveau message sur Bije » included. */
     fun removeAccount(accountId: String) {
+        manager.cancel(fallbackTag(accountId), 1)
         for (notification in manager.activeNotifications) {
             if (notification.notification.extras.getString(EXTRA_ACCOUNT_ID) == accountId) manager.cancel(notification.tag, notification.id)
+        }
+    }
+
+    /** Account 1 removed: the notifications posted before the migration, which name no account, go too. */
+    fun removeWithoutAccount() {
+        for (notification in manager.activeNotifications) {
+            if (notification.notification.extras.getString(EXTRA_ACCOUNT_ID) == null) manager.cancel(notification.tag, notification.id)
         }
     }
 

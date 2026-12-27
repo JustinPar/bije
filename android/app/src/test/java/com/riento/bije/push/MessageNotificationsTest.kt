@@ -151,8 +151,36 @@ class MessageNotificationsTest {
     /** A relayed push that did not open (#13). */
     @Test
     fun theFallbackSaysANewMessageCame() {
-        notifications.showFallback()
+        notifications.showFallback("acc-a")
         val notification = manager.activeNotifications.single().notification
         assertEquals("Nouveau message sur Bije", notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        // Again: still one.
+        notifications.showFallback("acc-a")
+        assertEquals(1, manager.activeNotifications.size)
+    }
+
+    /** It goes once its account has nothing left to read, or with its account; not for another account's read. */
+    @Test
+    fun theFallbackGoesWithAReadOrItsAccount() {
+        notifications.showFallback("acc-a")
+        notifications.removeRead(mapOf("g" to ReadNotifications.Position(lastReadSeq = 5, lastSeq = 5)), "acc-b")
+        assertEquals(1, manager.activeNotifications.size)
+        notifications.removeRead(mapOf("g" to ReadNotifications.Position(lastReadSeq = 4, lastSeq = 5)), "acc-a")
+        assertEquals(1, manager.activeNotifications.size)
+        notifications.removeRead(mapOf("g" to ReadNotifications.Position(lastReadSeq = 5, lastSeq = 5)), "acc-a")
+        assertTrue(manager.activeNotifications.isEmpty())
+        notifications.showFallback("acc-b")
+        notifications.removeAccount("acc-b")
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    /** Account 1's removal also takes the notifications posted before the migration (no account in them). */
+    @Test
+    fun notificationsFromBeforeTheMigrationGoWithAccountOne() {
+        notifications.show(null, PushPayload.Message("Léa", "Salut", "g", 3))
+        notifications.show("acc-b", PushPayload.Message("Tom", "Coucou", "h", 4))
+        notifications.removeWithoutAccount()
+        assertTrue(shade().none { it.startsWith("g/") })
+        assertTrue(shade().any { it.startsWith("h/") })
     }
 }

@@ -189,6 +189,9 @@ class FakeApiClient : ApiClient {
 
     /** `GET /users/me` and `/server/info` (multi-server). */
     var meResult: Result<com.riento.bije.kit.model.MeDto> = Result.success(com.riento.bije.kit.model.MeDto("me", "Moi"))
+    override suspend fun deletePushToken() { record("deletePushToken"); voidResult.getOrThrow() }
+    var inviteInfoResult: Result<com.riento.bije.kit.model.InviteInfoDto> = Result.success(com.riento.bije.kit.model.InviteInfoDto(true, null))
+    override suspend fun inviteInfo(code: String) = inviteInfoResult.also { record("inviteInfo:$code") }.getOrThrow()
     var serverInfoResult: Result<com.riento.bije.kit.model.ServerInfoDto> =
         Result.success(com.riento.bije.kit.model.ServerInfoDto("Serveur", "Serveur"))
     val serverInfoBodies: MutableList<JsonObject> = CopyOnWriteArrayList()

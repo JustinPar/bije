@@ -17,6 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -624,6 +626,22 @@ private fun LazyListScope.groupedResults(
 ) {
     var any = false
     var searching = false
+    // « Demander à l'IA » asks one server (rule 14): choosing it puts its filter on, where the question waits.
+    item("ask-pick") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("search.askPick")) {
+            Text(com.riento.bije.ui.accounts.AccountTexts.ASK_AI_PICK, style = MaterialTheme.typography.bodyMedium, color = Bije.palette.secondaryText)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                groups.forEach { group ->
+                    androidx.compose.material3.AssistChip(
+                        onClick = { actions.selectFilter(group.accountId) },
+                        label = { Text(group.badge.shortName) },
+                        leadingIcon = { ServerBadgeView(group.badge, 18.dp) },
+                        modifier = Modifier.testTag("search.askPick.${group.accountId}"),
+                    )
+                }
+            }
+        }
+    }
     groups.forEachIndexed { index, group ->
         val results = ConversationSearch.results(query, group.items, group.search)
         val found = messages.getOrNull(index) ?: MessageSearchResults()

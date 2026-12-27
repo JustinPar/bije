@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
  * « J'accepte ». Neither back nor a tap outside closes it.
  */
 @Composable
-fun TermsDialog(serverUrl: String, onAccept: suspend () -> Unit) {
+fun TermsDialog(serverUrl: String, serverName: String? = null, onAccept: suspend () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -77,7 +77,18 @@ fun TermsDialog(serverUrl: String, onAccept: suspend () -> Unit) {
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         modifier = Modifier.testTag("terms.dialog"),
-        title = { Text(Terms.TITLE) },
+        // With two accounts or more, which server asks (rule 15): « Sur <nom du serveur> ».
+        title = {
+            Column {
+                Text(Terms.TITLE)
+                serverName?.let {
+                    Text(
+                        com.riento.bije.ui.accounts.AccountTexts.termsOn(it), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                        color = Bije.palette.secondaryText, modifier = Modifier.testTag("terms.server"),
+                    )
+                }
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(Terms.SUMMARY)

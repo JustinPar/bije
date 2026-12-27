@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -82,10 +83,16 @@ object AccountTexts {
     const val MY_SERVER_FOOTER = "Ces réglages sont visibles par tous ses membres."
     const val JOIN = "Rejoindre"
     const val OTHERS_STAY = "Tes autres serveurs restent connectés."
+    const val NO_COLOR = "Aucune"
+    const val APP = "L'app"
+    const val PHONE_NOTIFICATIONS = "Notifications du téléphone"
+    const val APP_FOOTER = "Ces réglages valent pour tous tes serveurs, sur ce téléphone seulement."
+    const val ASK_AI_PICK = "Pour demander à l'IA, choisis un serveur :"
 
     fun me(account: Account): String = "Moi : ${account.myName ?: "?"} · ${account.host}"
     fun joinTitle(name: String) = "Rejoindre $name"
-    fun invitedBy(name: String?, host: String) = if (name != null) "$name t'invite sur ce serveur Bije." else host
+    fun invitedBy(name: String?, host: String) = if (!name.isNullOrBlank()) "$name t'invite sur ce serveur Bije." else host
+    fun termsOn(name: String) = "Sur $name"
     fun alreadyThere(name: String) = "Tu as déjà un compte sur $name"
     fun logout(name: String) = "Se déconnecter de $name"
 }
@@ -146,7 +153,7 @@ fun JoinServerSheet(
                 ServerBadgeView(badge, 48.dp)
                 Column {
                     Text(AccountTexts.joinTitle(badge.name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("join.title"))
-                    Text(AccountTexts.invitedBy(inviter, badge.name.takeIf { info == null } ?: Accounts.host(server)), color = Bije.palette.secondaryText)
+                    Text(AccountTexts.invitedBy(inviter, Accounts.host(server)), color = Bije.palette.secondaryText, modifier = Modifier.testTag("join.inviter"))
                 }
             }
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("join.name"), label = { Text("Ton nom") }, singleLine = true)
@@ -211,6 +218,7 @@ fun AccountsSettingsScreen(
             }
             AddServerRow(onAdd)
             if (accounts.size >= Accounts.LIMIT) SectionFooter("${Accounts.LIMIT} serveurs au plus.")
+            AppSection()
         }
     }
 }
@@ -218,21 +226,56 @@ fun AccountsSettingsScreen(
 @Composable
 fun AddServerRow(onAdd: () -> Unit) = NavRow(AccountTexts.ADD_SERVER, Icons.Filled.Add, tag = "settings.addServer", onClick = onAdd)
 
-/** The 8 colours of the palette, the chosen one checked. */
+/**
+ * The 8 colours of the palette, the chosen one checked, each named for screen readers (« Bleu »…, rule 9). [noneColor]:
+ * « Aucune » first (« Mon serveur »: no colour, the one drawn from the address applies), drawn in that colour.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun PaletteRow(selected: String?, onSelect: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+fun PaletteRow(selected: String?, noneColor: String? = null, onSelect: (String?) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        if (noneColor != null) {
+            val isSelected = selected == null
+            androidx.compose.foundation.layout.Box(
+                Modifier.size(32.dp).background(badgeColor(noneColor).copy(alpha = 0.35f), CircleShape).clickable { onSelect(null) }
+                    .semantics { contentDescription = AccountTexts.NO_COLOR + if (isSelected) ", choisie" else "" }.testTag("palette.none"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isSelected) Icon(Icons.Filled.Check, null, tint = androidx.compose.ui.graphics.Color.White)
+                else Text("–", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
         ServerPalette.COLORS.forEach { color ->
             val isSelected = selected?.lowercase() == color
+            val name = ServerPalette.name(color) ?: color
             androidx.compose.foundation.layout.Box(
                 Modifier.size(32.dp).background(badgeColor(color), CircleShape).clickable { onSelect(color) }
-                    .semantics { contentDescription = "Couleur $color" + if (isSelected) ", choisie" else "" }.testTag("palette.$color"),
+                    .semantics { contentDescription = name + if (isSelected) ", choisie" else "" }.testTag("palette.$color"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isSelected) Icon(Icons.Filled.Check, null, tint = androidx.compose.ui.graphics.Color.White)
             }
         }
     }
+}
+
+/**
+ * « L'app » (rule 12): what lives only on this phone, the same for every server: the phone's notification settings.
+ * The settings saved on a server stay in each account's settings.
+ */
+@Composable
+fun AppSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    SectionHeader(AccountTexts.APP)
+    NavRow(AccountTexts.PHONE_NOTIFICATIONS, Icons.Filled.Notifications, tag = "settings.app.notifications") {
+        val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+        runCatching { context.startActivity(intent) }
+    }
+    SectionFooter(AccountTexts.APP_FOOTER)
 }
 
 /**
@@ -261,7 +304,7 @@ fun ColumnScope.OnThisDeviceSection(
     if (short.trim() != (account.local.shortName ?: "")) {
         TextButton({ onShortName(short.trim().ifEmpty { null }) }, Modifier.padding(horizontal = Spacing.s)) { Text("Enregistrer le nom court", color = Bije.palette.accent) }
     }
-    PaletteRow(account.local.color ?: badge.color, onColor)
+    PaletteRow(account.local.color ?: badge.color, onSelect = onColor)
     if (!account.local.isEmpty) NavRow(AccountTexts.RESET_APPEARANCE, tag = "device.reset", chevron = false, onClick = onReset)
     SectionFooter("Seulement sur ce téléphone : rien n'est envoyé au serveur.")
 }
@@ -313,7 +356,7 @@ fun MyServerScreen(
                 label = { Text("Nom court (12 caractères)") }, singleLine = true, isError = shortError,
             )
             SectionHeader("Couleur")
-            PaletteRow(color) { color = it }
+            PaletteRow(color, noneColor = ServerPalette.derived(serverUrl)) { color = it }
             SectionHeader("Aperçu chez les membres")
             Row(Modifier.padding(horizontal = Spacing.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 ServerBadgeView(preview, 24.dp)

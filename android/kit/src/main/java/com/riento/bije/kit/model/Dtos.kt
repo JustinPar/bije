@@ -569,6 +569,13 @@ data class ServerInfoDto(
     val updatedAt: String? = null,
 )
 
+/**
+ * `GET /auth/invite/{code}` (public, « Rejoindre », rule 11): whether the invitation can still be used, and the first
+ * name of who sent it (null when unknown).
+ */
+@Serializable
+data class InviteInfoDto(val valid: Boolean, val inviterName: String? = null)
+
 /** `GET /users/me`: my user, and whether I administer the server (« Mon serveur »). */
 @Serializable
 data class MeDto(

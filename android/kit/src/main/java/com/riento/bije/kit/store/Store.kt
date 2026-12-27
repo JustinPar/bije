@@ -65,6 +65,9 @@ class Store(val db: Db) {
         fun onDisk(context: Context, name: String = "bije.sqlite") = Store(Db(context, name))
     }
 
+    /** Closes the database file, before it is deleted (an account's logout, multi-server). */
+    fun close() = db.close()
+
     // Meta
 
     fun meta(key: MetaKey): String? = db.read { it.stringOrNull("SELECT value FROM meta WHERE key = ?", key.key) }

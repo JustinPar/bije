@@ -35,11 +35,11 @@ data class Account(
     /** My name there, for « Moi : <nom> · <adresse> ». */
     val myName: String? = null,
 ) {
-    /** The address without its scheme (`bije.example.org`), shown under my name and standing in for a missing name. */
+    /** The canonical address without its scheme (`bije.example.org`, `bije.example.org:8443`), shown under my name. */
     val host: String get() = Accounts.host(serverUrl)
 
-    /** The server's full name: its own, else its host. */
-    val serverName: String get() = server?.name?.takeIf { it.isNotBlank() } ?: host
+    /** The server's full name: its own, else its host without the port (a server older than `/server/info`). */
+    val serverName: String get() = server?.name?.takeIf { it.isNotBlank() } ?: Accounts.hostName(serverUrl)
 }
 
 /** The files of an account on this device. */
@@ -52,20 +52,41 @@ object AccountFiles {
     fun databaseName(id: String): String = if (id == LEGACY_ID) LEGACY_DATABASE else "bije-$id.sqlite"
 
     fun tokenKey(id: String): String = if (id == LEGACY_ID) LEGACY_TOKEN_KEY else "token.$id"
+
+    private val ID = Regex("[0-9a-f]{8}")
+    private val DATABASE = Regex("bije-([0-9a-f]{8})\\.sqlite")
+    private val TOKEN = Regex("token\\.([0-9a-f]{8})")
+
+    /**
+     * The files an interrupted sign-in (or a logout cut short) left behind, swept at launch: only names this app makes
+     * for an added account ([newId]'s 8 hex digits) whose id is in no account. Never account 1's files (`bije.sqlite`,
+     * `token.v2`): its migration may still be due.
+     */
+    fun orphanDatabases(names: Collection<String>, known: Set<String>): List<String> =
+        names.filter { name -> DATABASE.matchEntire(name)?.groupValues?.get(1)?.let { it !in known } == true }
+
+    fun orphanTokenKeys(keys: Collection<String>, known: Set<String>): List<String> =
+        keys.filter { key -> TOKEN.matchEntire(key)?.groupValues?.get(1)?.let { it !in known } == true }
+
+    /** Ids (push keys, local images) of added accounts that are gone. */
+    fun orphanIds(ids: Collection<String>, known: Set<String>): List<String> = ids.filter { ID.matches(it) && it !in known }
 }
 
 object Accounts {
     /** At most 8 accounts. */
     const val LIMIT = 8
 
-    fun host(serverUrl: String): String = runCatching { URI(serverUrl) }.getOrNull()?.let { uri ->
-        val host = uri.host ?: return@let null
-        if (uri.port != -1) "$host:${uri.port}" else host
-    } ?: serverUrl.substringAfter("://").trimEnd('/')
+    /** The canonical address without its scheme: the host, with its port when it is not the default one. */
+    fun host(serverUrl: String): String =
+        canonical(serverUrl)?.substringAfter("://") ?: serverUrl.substringAfter("://").trimEnd('/')
+
+    /** The host alone, without scheme nor port: the name of a server older than `/server/info` (rule 7). */
+    fun hostName(serverUrl: String): String = runCatching { URI(serverUrl.trim()) }.getOrNull()?.host?.lowercase()
+        ?: host(serverUrl).substringBefore(':')
 
     /**
      * The account a push, a link or a notification names by its `server` (the server's `PUBLIC_URL`, maybe with a
-     * trailing slash or another case): same scheme, host and port. null when none matches.
+     * trailing slash, another case or the default port): same canonical address. null when none matches.
      */
     fun forServer(accounts: List<Account>, server: String?): Account? {
         val key = server?.let(::canonical) ?: return null
@@ -73,18 +94,29 @@ object Accounts {
     }
 
     /**
-     * The account a push names: by [server] when it carries one; without (an older server), the only account, or
-     * null when several could be meant.
+     * The account a plain push names (a server without the relay, or an older one, rule 4): by its `server`, else by
+     * the account whose conversations include [conversationId] ([knows]), else the only account. null: none found
+     * (a tap still opens the app).
      */
-    fun forPush(accounts: List<Account>, server: String?): Account? =
-        if (server.isNullOrBlank()) accounts.singleOrNull() else forServer(accounts, server)
+    fun forPlainPush(
+        accounts: List<Account>, server: String?, conversationId: String?, knows: (Account, String) -> Boolean,
+    ): Account? {
+        if (!server.isNullOrBlank()) forServer(accounts, server)?.let { return it }
+        if (!conversationId.isNullOrBlank()) accounts.firstOrNull { knows(it, conversationId) }?.let { return it }
+        return accounts.singleOrNull()
+    }
 
-    internal fun canonical(server: String): String? {
+    /**
+     * The canonical address (rule 6, `contract/cases/server_color.json`): scheme and host in lowercase, no path nor
+     * trailing slash, the port dropped when it is the scheme's default (443 in https, 80 in http). null for anything
+     * that is no `scheme://host` address.
+     */
+    fun canonical(server: String): String? {
         val uri = runCatching { URI(server.trim()) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host?.lowercase() ?: return null
-        val port = uri.port.takeIf { it != -1 } ?: if (scheme == "https") 443 else if (scheme == "http") 80 else -1
-        return "$scheme://$host:$port"
+        val port = uri.port.takeIf { it != -1 && !(scheme == "https" && it == 443) && !(scheme == "http" && it == 80) }
+        return "$scheme://$host" + (port?.let { ":$it" } ?: "")
     }
 
     /** The accounts « Sur quel serveur ? » lists: the last used first, then the order of addition. */

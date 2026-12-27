@@ -44,6 +44,7 @@ object PushSeal {
         val shared = ByteArray(KEY)
         // false for a low-order point (all-zero shared secret), which libsodium refuses too.
         if (!X25519.calculateAgreement(keys.secretKey, 0, ephemeral, 0, shared, 0)) return null
+        if (shared.all { it == 0.toByte() }) return null
         val boxKey = hsalsa20(shared, ByteArray(16))
         val nonce = Blake2bDigest(NONCE * 8).run {
             update(ephemeral, 0, KEY)

@@ -60,9 +60,7 @@ class PushKeysTest {
     @Test
     fun aRelayedPushOpensIntoThePlainFields() {
         val box = vectors.getValue("boxes").jsonArray.first().jsonObject
-        val push = IncomingPush.decode(
-            mapOf("key_id" to "k1", "p" to box["sealed"]!!.jsonPrimitive.content, "kind" to "message"),
-        ) { if (it == "k1") aliceEntry() else null } as IncomingPush.Sealed
+        val push = decode(mapOf("key_id" to "k1", "p" to box["sealed"]!!.jsonPrimitive.content, "kind" to "message"))
         assertEquals("acc", push.accountId)
         val fields = push.fields!!
         assertEquals("message", fields["type"])
@@ -75,15 +73,62 @@ class PushKeysTest {
         assertEquals("0b4c9f0e-6a4e-4d1e-9c55-2f5d1f7d8a01", payload.conversationId)
     }
 
+    /** k1 is alice's key, for account « acc »; « lost » names an account whose secret cannot be read now. */
+    private fun decode(data: Map<String, String>) = IncomingPush.decode(
+        data, accountOf = { mapOf("k1" to "acc", "k2" to "lost")[it] }, keysOf = { if (it == "acc") aliceEntry().keys else null },
+    ) as IncomingPush.Sealed
+
     @Test
     fun aBoxThatDoesNotOpenHasNoFields() {
         val bad = vectors.getValue("must_not_open").jsonArray.first { it.jsonObject["key"]!!.jsonPrimitive.content == "alice-iphone" }.jsonObject["sealed"]!!.jsonPrimitive.content
-        val push = IncomingPush.decode(mapOf("key_id" to "k1", "p" to bad, "kind" to "message")) { aliceEntry() } as IncomingPush.Sealed
+        val push = decode(mapOf("key_id" to "k1", "p" to bad, "kind" to "message"))
         assertNull(push.fields)
-        val unknown = IncomingPush.decode(mapOf("key_id" to "zz", "p" to bad, "kind" to "silent")) { null } as IncomingPush.Sealed
+        assertEquals("acc", push.accountId)
+        assertEquals(IncomingPush.Failure.NOT_OPENED, push.failure)
+        // An unknown key names no account: nothing is shown (rule 3).
+        val unknown = decode(mapOf("key_id" to "zz", "p" to bad, "kind" to "silent"))
         assertNull(unknown.accountId)
+        assertEquals(IncomingPush.Failure.UNKNOWN_KEY, unknown.failure)
         assertEquals("silent", unknown.kind)
-        val plain = IncomingPush.decode(mapOf("type" to "read", "server" to "https://a.example")) { null }
+        val unreadable = decode(mapOf("key_id" to "k2", "p" to bad))
+        assertEquals("lost", unreadable.accountId)
+        assertEquals(IncomingPush.Failure.KEY_UNREADABLE, unreadable.failure)
+        val plain = IncomingPush.decode(mapOf("type" to "read", "server" to "https://a.example"), { null }, { null })
         assertEquals("read", (plain as IncomingPush.Plain).fields["type"])
+    }
+
+    @Test
+    fun anInvalidBase64IsReported() {
+        val push = decode(mapOf("key_id" to "k1", "p" to "pas du base64 !", "kind" to "message"))
+        assertNull(push.fields)
+        assertEquals("acc", push.accountId)
+        assertEquals(IncomingPush.Failure.BAD_BASE64, push.failure)
+    }
+
+    @Test
+    fun aPassingKeystoreErrorKeepsTheKeyAndALostOneIsMadeAnew() {
+        var failure: Exception? = null
+        val flaky = object : TokenCipher {
+            override fun encrypt(plain: ByteArray) = cipher.encrypt(plain)
+            override fun decrypt(sealed: ByteArray): ByteArray { failure?.let { throw it }; return cipher.decrypt(sealed) }
+        }
+        val keys = PushKeyStore(prefs, flaky)
+        val first = keys.keyFor("p")
+        failure = java.security.ProviderException("keystore busy")
+        try {
+            keys.keyFor("p")
+            org.junit.Assert.fail()
+        } catch (_: java.security.ProviderException) {
+        }
+        assertEquals("p", keys.accountOfKeyId(first.keyId))
+        assertNull(keys.pairOf("p"))
+        failure = null
+        assertEquals(first.keyId, keys.keyFor("p").keyId)
+        failure = javax.crypto.AEADBadTagException("gone")
+        val made = keys.keyFor("p")
+        assertNotEquals(first.keyId, made.keyId)
+        failure = null
+        assertEquals(made.keyId, keys.keyFor("p").keyId)
+        assertTrue("p" in keys.accountIds())
     }
 }

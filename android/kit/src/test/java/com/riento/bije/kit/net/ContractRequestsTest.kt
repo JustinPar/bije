@@ -69,6 +69,8 @@ class ContractRequestsTest {
         case("registerPushKey") { registerPushKey("fcm-token", null) },
         case("me") { me() },
         case("serverInfo") { serverInfo() },
+        case("deletePushToken") { deletePushToken() },
+        case("inviteInfo") { inviteInfo("9f86d081884c7d65") },
         case("updateServerInfo") { updateServerInfo(Requests.serverInfo("Asso du quartier", "Asso", Change.Set("#7c3aed"))) },
         case("updateServerInfo") { updateServerInfo(Requests.serverInfo(color = Change.Remove)) },
         case("setServerIcon") { setServerIcon(M) },

@@ -20,10 +20,28 @@ class AccountsTest {
         assertEquals("b", Accounts.forServer(accounts, "http://asso.example:8080")?.id)
         assertNull(Accounts.forServer(accounts, "https://asso.example"))
         assertNull(Accounts.forServer(accounts, null))
-        // A push without `server` (older server): only when one account could be meant.
-        assertNull(Accounts.forPush(accounts, null))
-        assertEquals("a", Accounts.forPush(listOf(a), null)?.id)
-        assertEquals("b", Accounts.forPush(accounts, "http://asso.example:8080")?.id)
+    }
+
+    /** Rule 4: a plain push by its `server`, else by its conversation, else the only account. */
+    @Test
+    fun aPlainPushFindsItsAccountByServerThenConversation() {
+        val accounts = listOf(a, b)
+        val knows: (Account, String) -> Boolean = { account, conversation -> account.id == "b" && conversation == "c-b" }
+        assertEquals("b", Accounts.forPlainPush(accounts, "http://asso.example:8080/", null, knows)?.id)
+        assertEquals("b", Accounts.forPlainPush(accounts, null, "c-b", knows)?.id)
+        assertEquals("b", Accounts.forPlainPush(accounts, "https://autre.example", "c-b", knows)?.id)
+        assertNull(Accounts.forPlainPush(accounts, null, "c-x", knows))
+        assertNull(Accounts.forPlainPush(accounts, null, null, knows))
+        assertEquals("a", Accounts.forPlainPush(listOf(a), null, "c-x", knows)?.id)
+    }
+
+    /** Rule 6 (`contract/cases/server_color.json`, `canonical`). */
+    @Test
+    fun canonicalAddress() {
+        assertEquals("https://bije.example.fr", Accounts.canonical("https://Bije.Example.FR/chemin/"))
+        assertEquals("http://localhost", Accounts.canonical("http://LocalHost:80"))
+        assertEquals("https://h.example:8443", Accounts.canonical("https://h.example:8443"))
+        assertNull(Accounts.canonical("bije.example.fr"))
     }
 
     @Test
@@ -52,6 +70,11 @@ class AccountsTest {
         assertEquals("famille.example", a.host)
         assertEquals("asso.example:8080", b.host)
         assertEquals("famille.example", a.serverName)
+        // An older server (no `/server/info`): its host without the port, its first label as the short name (rule 7).
+        assertEquals("asso.example", b.serverName)
+        assertEquals("asso", ServerBadges.shortName(b))
+        assertEquals("famille.example", Account("x", "https://famille.example:443/", "u", 0).host)
+        assertEquals("abcdefghijkl", ServerBadges.shortName(Account("y", "https://abcdefghijklmnop.example", "u", 0)))
     }
 
     private fun item(id: String, at: Long, unread: Long = 0, muted: Boolean = false, marked: Boolean = false) =
@@ -104,8 +127,14 @@ class AccountsTest {
         } catch (e: DuplicateAccountException) {
             assertEquals("a", e.account.id)
         }
-        // Another user on the same server is another account.
-        registry.add(a.copy(id = "y", userId = "other"))
+        // One account per server (rule 1), even for another user.
+        try {
+            registry.add(a.copy(id = "z", userId = "other", serverUrl = "https://famille.example:443"))
+            fail()
+        } catch (e: DuplicateAccountException) {
+            assertEquals("a", e.account.id)
+        }
+        registry.add(Account("y", "https://autre.example", "other", 2))
         registry.setFilter("y")
         val again = AccountRegistry(storage)
         assertEquals(listOf("a", "y"), again.accounts.value.map { it.id })
@@ -144,5 +173,35 @@ class AccountsTest {
         assertEquals("https://famille.example", registry.lastServerUrl)
         assertTrue(registry.migrated)
         assertEquals("bije-abc.sqlite", AccountFiles.databaseName("abc"))
+    }
+
+    @Test
+    fun migrationIsIdempotentAndWaitsForAReadableOldAccount() {
+        val registry = AccountRegistry(InMemoryAccountStorage())
+        // The old database cannot be read now: nothing is marked, tried again at the next launch.
+        assertNull(AccountMigration.run(registry, { throw IllegalStateException("disk") }, { "u1" }, { true }, now = 5))
+        assertTrue(!registry.migrated)
+        assertNull(AccountMigration.run(registry, { "https://famille.example" }, { "u1" }, { throw IllegalStateException("prefs") }, now = 5))
+        assertTrue(!registry.migrated)
+        assertEquals(AccountFiles.LEGACY_ID, AccountMigration.run(registry, { "https://famille.example" }, { "u1" }, { true }, now = 6)?.id)
+        assertTrue(registry.migrated)
+        // Stopped after adding but before marking: the next launch adds nothing again.
+        registry.migrated = false
+        assertNull(AccountMigration.run(registry, { "https://famille.example" }, { "u1" }, { true }, now = 7))
+        assertEquals(1, registry.accounts.value.size)
+        assertTrue(registry.migrated)
+    }
+
+    @Test
+    fun anUnreadableListIsNeverWrittenOver() {
+        val storage = InMemoryAccountStorage()
+        storage.write("accounts.v1", "{pas du json")
+        val registry = AccountRegistry(storage)
+        assertTrue(!registry.isReadable)
+        assertTrue(registry.accounts.value.isEmpty())
+        assertNull(AccountMigration.run(registry, { "https://famille.example" }, { "u1" }, { true }, now = 5))
+        assertTrue(!registry.migrated)
+        registry.add(a)
+        assertEquals("{pas du json", storage.read("accounts.v1"))
     }
 }

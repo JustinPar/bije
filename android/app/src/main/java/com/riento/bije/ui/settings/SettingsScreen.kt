@@ -108,6 +108,8 @@ fun SettingsScreen(
     logoutLabel: String = "Se déconnecter",
     /** Under the « Serveur » section: « Mon serveur », « Sur cet appareil », « Ajouter un serveur »… */
     serverContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
+    /** « L'app » (rule 12): what lives only on this phone, for every server. */
+    appContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -272,6 +274,8 @@ fun SettingsScreen(
             NavRow("Assistance", Icons.Filled.SupportAgent, tag = "settings.support") {
                 runCatching { uriHandler.openUri(AppConfig.supportUrl(live.serverUrl)) }
             }
+
+            appContent()
 
             Spacer24()
             NavRow(logoutLabel, Icons.AutoMirrored.Filled.Logout, color = palette.failure, chevron = false, tag = "settings.logout") { confirmLogout = true }

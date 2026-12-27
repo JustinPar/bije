@@ -136,6 +136,13 @@ class HttpApiClient(
 
     override suspend fun me() = send("GET", "/users/me", null, com.riento.bije.kit.model.MeDto.serializer())
 
+    override suspend fun deletePushToken() = noContent("DELETE", "/devices/push-token", null)
+
+    override suspend fun inviteInfo(code: String) = send(
+        "GET", "/auth/invite/${java.net.URLEncoder.encode(code, "UTF-8").replace("+", "%20")}", null,
+        com.riento.bije.kit.model.InviteInfoDto.serializer(), authenticated = false,
+    )
+
     override suspend fun serverInfo() =
         send("GET", "/server/info", null, com.riento.bije.kit.model.ServerInfoDto.serializer(), authenticated = false)
 

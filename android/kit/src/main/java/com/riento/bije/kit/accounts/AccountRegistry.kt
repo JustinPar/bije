@@ -31,7 +31,7 @@ class PreferencesAccountStorage(private val prefs: SharedPreferences) : AccountS
     }
 }
 
-/** An account is already on this device for that server and user. */
+/** An account is already on this device for that server (one account per server, rule 1). */
 class DuplicateAccountException(val account: Account) : Exception("account already added")
 
 /** The 8 accounts are there. */
@@ -43,6 +43,14 @@ class AccountLimitException : Exception("at most ${Accounts.LIMIT} accounts")
  */
 class AccountRegistry(private val storage: AccountStorage, private val random: SecureRandom = SecureRandom()) {
     private val serializer = ListSerializer(Account.serializer())
+
+    /**
+     * false when the stored list exists but cannot be read (rule 2): it is then never written over (the accounts stay
+     * empty for this launch, nothing is migrated), and read again at the next launch.
+     */
+    var isReadable: Boolean = true
+        private set
+
     private val _accounts = MutableStateFlow(load())
     val accounts: StateFlow<List<Account>> = _accounts
 
@@ -51,10 +59,31 @@ class AccountRegistry(private val storage: AccountStorage, private val random: S
     /** The list's filter: an account id, or null for « Tous ». Kept until changed. */
     val filter: StateFlow<String?> = _filter
 
-    private fun load(): List<Account> =
-        storage.read(ACCOUNTS)?.let { runCatching { BijeJson.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
+    private fun load(): List<Account> {
+        val stored = try {
+            storage.read(ACCOUNTS)
+        } catch (e: Exception) {
+            unreadable(e)
+            return emptyList()
+        } ?: return emptyList()
+        return try {
+            BijeJson.decodeFromString(serializer, stored)
+        } catch (e: Exception) {
+            unreadable(e)
+            emptyList()
+        }
+    }
 
-    private fun save(accounts: List<Account>) = storage.write(ACCOUNTS, BijeJson.encodeToString(serializer, accounts))
+    private fun unreadable(e: Exception) {
+        isReadable = false
+        runCatching { android.util.Log.e("Bije", "the list of accounts cannot be read; kept as it is", e) }
+    }
+
+    /** Never over a list that could not be read: the change lives in memory only, for this launch. */
+    private fun save(accounts: List<Account>) {
+        if (!isReadable) return
+        storage.write(ACCOUNTS, BijeJson.encodeToString(serializer, accounts))
+    }
 
     fun account(id: String): Account? = _accounts.value.firstOrNull { it.id == id }
 
@@ -67,12 +96,11 @@ class AccountRegistry(private val storage: AccountStorage, private val random: S
         }
     }
 
-    /** Throws [DuplicateAccountException] for the same server and user, [AccountLimitException] past 8. */
+    /** Throws [DuplicateAccountException] for a server I already have an account on, [AccountLimitException] past 8. */
     @Synchronized
     fun add(account: Account) {
         val current = _accounts.value
-        current.firstOrNull { it.userId == account.userId && Accounts.canonical(it.serverUrl) == Accounts.canonical(account.serverUrl) }
-            ?.let { throw DuplicateAccountException(it) }
+        Accounts.forServer(current, account.serverUrl)?.let { throw DuplicateAccountException(it) }
         if (current.size >= Accounts.LIMIT) throw AccountLimitException()
         val next = current + account
         save(next)
@@ -119,23 +147,36 @@ class AccountRegistry(private val storage: AccountStorage, private val random: S
 
 /**
  * Migration from the single-account app: at the first launch of this version, its database, token and server become
- * account n° 1 ([AccountFiles.LEGACY_ID], same files), with nothing downloaded again. Runs once.
+ * account n° 1 ([AccountFiles.LEGACY_ID], same files), with nothing downloaded again. Idempotent, and marked done only
+ * once it succeeded (rule 2): a database or token that cannot be read now is tried again at the next launch.
  */
 object AccountMigration {
     /**
-     * [legacyServer] and [legacyUser]: what the old database names (its meta); [hasLegacyToken]: a token is stored
-     * under the old key. Returns the migrated account, or null when there was nothing to migrate.
+     * [legacyServer] and [legacyUser]: what the old database names (its meta), throwing when it cannot be read;
+     * [hasLegacyToken]: a token is stored under the old key (present, readable or not). Returns the migrated account,
+     * or null when there was nothing to migrate, or it must be tried again.
      */
     fun run(registry: AccountRegistry, legacyServer: () -> String?, legacyUser: () -> String?, hasLegacyToken: () -> Boolean, now: Long): Account? {
-        if (registry.migrated) return null
-        registry.migrated = true
-        if (registry.accounts.value.isNotEmpty()) return null
-        val server = legacyServer()
+        if (registry.migrated || !registry.isReadable) return null
+        // Already there (a launch stopped before marking it), or accounts added since: done.
+        if (registry.accounts.value.isNotEmpty()) {
+            registry.migrated = true
+            return null
+        }
+        val (server, user, hasToken) = try {
+            Triple(legacyServer(), legacyUser(), hasLegacyToken())
+        } catch (e: Exception) {
+            runCatching { android.util.Log.w("Bije", "migration postponed: the old account cannot be read", e) }
+            return null
+        }
         if (server != null) registry.lastServerUrl = server
-        val user = legacyUser() ?: return null
-        if (server == null || !hasLegacyToken()) return null
+        if (server == null || user == null || !hasToken) {
+            registry.migrated = true
+            return null
+        }
         val account = Account(AccountFiles.LEGACY_ID, server, user, addedAt = now)
         registry.add(account)
+        registry.migrated = true
         return account
     }
 }

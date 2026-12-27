@@ -101,20 +101,23 @@ class AccountManagerTest {
         assertEquals(calls, registers())
     }
 
+    /** One account per server (rule 1): a second sign-in there, even as another user, is refused before any request. */
     @Test
-    fun theSameUserTwiceDropsTheNewSession() = runBlocking<Unit> {
+    fun aSecondSignInOnAKnownServerIsRefusedBeforeAnyRequest() = runBlocking<Unit> {
         api("https://famille.example").sessionResult = session("a".repeat(64), "u1")
         val m = manager().also { managers += it }
         val first = m.login("https://famille.example", "Léa", "12345678", null)
+        fun logins() = api("https://famille.example").calls.count { it == "login" }
+        val calls = logins()
         try {
-            m.login("https://famille.example", "Léa", "12345678", null)
+            m.login("FAMILLE.example:443", "Paul", "12345678", null)
             fail()
         } catch (e: AlreadyAddedException) {
             assertEquals(first.id, e.account.id)
         }
+        assertEquals(calls, logins())
         assertEquals(1, m.accounts.value.size)
-        assertEquals(1, forgotten.size)
-        assertTrue(api("https://famille.example").calls.contains("logout"))
+        assertTrue(forgotten.isEmpty())
     }
 
     @Test
@@ -143,9 +146,64 @@ class AccountManagerTest {
         val m = manager(registry).also { managers += it }
         m.restore()
         assertEquals(listOf("1", "b"), m.lives.value.keys.toList())
-        // No token left: the account cannot come back.
+        // No token left: the account cannot come back. Its files go with the next launch's sweep, never here (rule 2).
         assertEquals(listOf("1", "b"), m.accounts.value.map { it.id })
-        assertEquals(listOf("gone"), forgotten)
+        assertTrue(forgotten.isEmpty())
+    }
+
+    /** A token that cannot be read now (a passing Keystore error) keeps the account, inactive, for the next launch. */
+    @Test
+    fun restoreAfterAPassingErrorKeepsTheAccount() = runBlocking<Unit> {
+        val registry = AccountRegistry(storage)
+        registry.add(Account("b", "https://asso.example", "u2", 2))
+        environment.store("b").apply { setMeta(MetaKey.SERVER_URL, "https://asso.example"); setMeta(MetaKey.ME_USER_ID, "u2") }
+        var readable = false
+        tokens["b"] = object : InMemoryTokenStore("t-b") {
+            override fun token() = if (readable) super.token() else null
+            override fun hasStoredToken() = true
+        }
+        val m = manager(registry).also { managers += it }
+        m.restore()
+        assertTrue(m.lives.value.isEmpty())
+        assertEquals(listOf("b"), m.accounts.value.map { it.id })
+        assertTrue(forgotten.isEmpty())
+        // The next launch reads it.
+        readable = true
+        m.restore()
+        assertEquals(listOf("b"), m.lives.value.keys.toList())
+    }
+
+    /** A database that does not open keeps its account; one that lost its user is repaired from the list. */
+    @Test
+    fun restoreNeverDropsAnAccountForItsDatabase() = runBlocking<Unit> {
+        val registry = AccountRegistry(storage)
+        registry.add(Account("b", "https://asso.example", "u2", 2))
+        registry.add(Account("c", "https://club.example", "u3", 3))
+        environment.tokens("b").save("t-b")
+        environment.tokens("c").save("t-c")
+        val broken = object : AccountEnvironment by environment {
+            override fun store(accountId: String): Store = if (accountId == "c") throw IllegalStateException("disk") else environment.store(accountId)
+        }
+        val m = AccountManager(registry, broken, scope) { clock++ }.also { managers += it }
+        m.restore()
+        // b had no meta (an interrupted write): put back from the list.
+        assertEquals(listOf("b"), m.lives.value.keys.toList())
+        assertEquals("u2", m.live("b")?.me)
+        assertEquals(listOf("b", "c"), m.accounts.value.map { it.id })
+        assertTrue(forgotten.isEmpty())
+    }
+
+    /** « Notifications de ce serveur » (rule 10): off deletes the push token on that server only; on posts it again. */
+    @Test
+    fun turningAServersNotificationsOffDeletesItsPushToken() = runBlocking<Unit> {
+        api("https://famille.example").sessionResult = session("a".repeat(64), "u1")
+        val m = manager().also { managers += it }
+        val account = m.login("https://famille.example", "Léa", "12345678", null)
+        m.setNotifications(account.id, false)
+        assertTrue(api("https://famille.example").calls.contains("deletePushToken"))
+        assertEquals(false, m.registry.account(account.id)!!.notifications)
+        m.setNotifications(account.id, true)
+        assertEquals(true, m.registry.account(account.id)!!.notifications)
     }
 
     @Test

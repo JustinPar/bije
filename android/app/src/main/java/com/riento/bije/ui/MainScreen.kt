@@ -474,10 +474,14 @@ fun MainScreen(
                         object : OnboardingActions {
                             override val serverUrl: String? get() = null
                             override suspend fun register(serverUrl: String?, invite: String, displayName: String, password: String) {
-                                added(services, nav, manager.register(serverUrl, invite, displayName, password, services.deviceName))
+                                knownServer(services, nav, context) {
+                                    added(services, nav, manager.register(serverUrl, invite, displayName, password, services.deviceName))
+                                }
                             }
                             override suspend fun login(serverUrl: String?, displayName: String, password: String) {
-                                added(services, nav, manager.login(serverUrl, displayName, password, services.deviceName))
+                                knownServer(services, nav, context) {
+                                    added(services, nav, manager.login(serverUrl, displayName, password, services.deviceName))
+                                }
                             }
                         },
                     )
@@ -491,28 +495,39 @@ fun MainScreen(
     // « Conditions d'utilisation » (#3): over everything until accepted, once per account.
     for ((id, live) in lives) key(id) {
         val settings by remember(live) { live.store.observeSettings() }.collectAsStateWithLifecycle(MySettings())
-        if (Terms.mustAccept(settings)) TermsDialog(live.serverUrl) { live.acceptTerms() }
+        if (Terms.mustAccept(settings)) TermsDialog(live.serverUrl, serverName = if (multi) badges[id]?.name else null) { live.acceptTerms() }
     }
     // An invitation link: « Rejoindre » for a server I have no account on, its filter for a known one.
     var joining by remember { mutableStateOf<Pair<String, ServerInfoDto?>?>(null) }
     var joinLink by remember { mutableStateOf<String?>(null) }
+    var inviter by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(invite) {
         val link = invite ?: return@LaunchedEffect
         // Cleared once handled (clearing it restarts this effect): a rotation does not open it again.
-        val server = InviteLink.parse(link)?.server ?: return@LaunchedEffect onInviteHandled()
+        val parsed = InviteLink.parse(link)
+        val server = parsed?.server ?: return@LaunchedEffect onInviteHandled()
         val known = manager.accountFor(server)
         if (known != null) {
             Toast.makeText(context, AccountTexts.alreadyThere(badges[known.id]?.name ?: known.serverName), Toast.LENGTH_LONG).show()
             if (multi) services.registry.setFilter(known.id)
             nav.navigate("list") { popUpTo("list") }
+        } else if (allAccounts.size >= Accounts.LIMIT) {
+            Toast.makeText(context, UserFacingError.message(com.riento.bije.kit.accounts.AccountLimitException()), Toast.LENGTH_LONG).show()
         } else {
-            joinLink = link
-            joining = server to services.serverInfo(server)
+            // Who invites (rule 11); an older server without the route says nothing, its address stands in.
+            val check = services.inviteInfo(server, parsed.code)
+            if (check?.valid == false) {
+                Toast.makeText(context, com.riento.bije.kit.accounts.InvalidInviteException.TEXT, Toast.LENGTH_LONG).show()
+            } else {
+                joinLink = link
+                inviter = check?.inviterName
+                joining = server to services.serverInfo(server)
+            }
         }
         onInviteHandled()
     }
     joining?.let { (server, info) ->
-        JoinServerSheet(server, info, inviter = null, onJoin = { name, password ->
+        JoinServerSheet(server, info, inviter = inviter, onJoin = { name, password ->
             val account = manager.register(server, joinLink ?: server, name, password, services.deviceName)
             joining = null
             services.registry.setFilter(account.id)
@@ -541,6 +556,20 @@ fun MainScreen(
         }
         if (acct != null) openConversation(acct, id, target.messageId, list = true)
         onConversationOpened()
+    }
+}
+
+/**
+ * « Ajouter un serveur » on a server I already have an account on (rule 1): « Tu as déjà un compte sur <nom> », and
+ * the list filtered on it.
+ */
+private suspend fun knownServer(services: AppServices, nav: NavHostController, context: android.content.Context, block: suspend () -> Unit) {
+    try {
+        block()
+    } catch (e: com.riento.bije.kit.accounts.AlreadyAddedException) {
+        val name = services.badges.value[e.account.id]?.name ?: e.account.serverName
+        Toast.makeText(context, AccountTexts.alreadyThere(name), Toast.LENGTH_LONG).show()
+        added(services, nav, e.account)
     }
 }
 
@@ -612,7 +641,7 @@ private fun AccountSettings(services: AppServices, nav: NavHostController, acct:
         logoutLabel = if (multi) AccountTexts.logout(badge.name) else "Se déconnecter",
         serverContent = {
             if (account.serverAdmin) NavRow(AccountTexts.MY_SERVER, Icons.Filled.Dns, tag = "settings.myServer") { go("myserver") }
-            NotificationsRow(account.notifications) { services.accounts.setNotifications(acct, it) }
+            NotificationsRow(account.notifications) { on -> scope.launch { services.accounts.setNotifications(acct, on) } }
             if (multi) {
                 OnThisDeviceSection(
                     account, badge,
@@ -632,6 +661,8 @@ private fun AccountSettings(services: AppServices, nav: NavHostController, acct:
                 AddServerRow { nav.navigate("addServer") }
             }
         },
+        // One account: the phone's own settings at the end of the same screen; with several, under « Comptes ».
+        appContent = { if (!multi) com.riento.bije.ui.accounts.AppSection() },
     )
 }
 

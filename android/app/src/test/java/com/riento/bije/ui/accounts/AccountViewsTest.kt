@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -63,5 +64,31 @@ class AccountViewsTest {
         compose.onNodeWithText("Moi : Léa · famille.example").assertIsDisplayed()
         compose.onNodeWithText("3").assertIsDisplayed()
         compose.onNodeWithText(AccountTexts.ADD_SERVER).assertIsDisplayed()
+    }
+
+    @Test
+    fun joinNamesWhoInvites() {
+        compose.setContent { BijeTheme { JoinServerSheet("https://asso.example", null, "Léa", { _, _ -> }) {} } }
+        compose.onNodeWithText("Léa t'invite sur ce serveur Bije.").assertIsDisplayed()
+    }
+
+    /** Rule 9: each colour is named for screen readers; « Mon serveur » also offers « Aucune ». */
+    @Test
+    fun paletteNamesItsColoursAndOffersNone() {
+        val picked = mutableListOf<String?>()
+        compose.setContent { BijeTheme { PaletteRow("#0f9f6e", noneColor = "#2450ff") { picked += it } } }
+        compose.onNodeWithContentDescription("Vert, choisie").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Moutarde").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Aucune").performClick()
+        assertEquals(listOf<String?>(null), picked)
+    }
+
+    @Test
+    fun accountsSettingsEndWithTheAppSection() {
+        compose.setContent {
+            BijeTheme { AccountsSettingsScreen(listOf(famille, asso), ServerBadges.resolve(listOf(famille, asso)), emptyMap(), {}, {}) }
+        }
+        compose.onNodeWithText(AccountTexts.APP).assertExists()
+        compose.onNodeWithTag("settings.app.notifications").assertExists()
     }
 }

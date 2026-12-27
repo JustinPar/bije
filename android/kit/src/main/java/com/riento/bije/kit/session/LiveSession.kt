@@ -133,6 +133,8 @@ class LiveSession(
     private val isUnmetered: () -> Boolean = { false },
     /** This account's push relay key (#13), sent with the FCM token; null: none (tests, older setups). */
     private val pushKey: com.riento.bije.kit.push.PushKey? = null,
+    /** « Notifications de ce serveur » (multi-server): off, the token is not posted (and was deleted on the server). */
+    private val pushEnabled: () -> Boolean = { true },
 ) {
     private val _failures = MutableSharedFlow<Throwable>(extraBufferCapacity = 8)
 
@@ -356,6 +358,8 @@ class LiveSession(
         }
         // Every session start in the foreground (login, and each app launch with a stored session), like the iPhone.
         pushTokens?.let { source -> io.launch { source.token()?.let { registerPushToken(it) } } }
+        // This server's notifications turned off while its `DELETE` failed: tried again.
+        if (!pushEnabled()) io.launch { deletePushTokenIfPosted() }
     }
 
     /** A start in the background posts the FCM token only if it differs from the last one the server accepted. */
@@ -506,7 +510,7 @@ class LiveSession(
      * A 401 still ends the session, through the client hooks.
      */
     suspend fun registerPushToken(fcmToken: String) {
-        if (stopped) return
+        if (stopped || !pushEnabled()) return
         try {
             api.registerPushKey(fcmToken, pushKey)
             if (!stopped) store.setMeta(MetaKey.PUSH_TOKEN_POSTED, postedMarker(fcmToken))
@@ -514,6 +518,32 @@ class LiveSession(
             throw e
         } catch (_: Exception) {
             // Posted again at the next start in the foreground, or in the background since it differs from the last one posted.
+        }
+    }
+
+    /**
+     * « Notifications de ce serveur » (rule 10), once the switch is saved: off, `DELETE /devices/push-token` (this
+     * server pushes nothing more here); on, the token is posted again. A failure is tried again at the next start.
+     */
+    suspend fun applyPushEnabled() {
+        if (stopped) return
+        if (pushEnabled()) {
+            store.setMeta(MetaKey.PUSH_TOKEN_POSTED, null)
+            pushTokens?.token()?.let { registerPushToken(it) }
+        } else {
+            deletePushTokenIfPosted(force = true)
+        }
+    }
+
+    private suspend fun deletePushTokenIfPosted(force: Boolean = false) {
+        if (!force && store.meta(MetaKey.PUSH_TOKEN_POSTED) == null) return
+        try {
+            api.deletePushToken()
+            if (!pushEnabled()) store.setMeta(MetaKey.PUSH_TOKEN_POSTED, null)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The marker stays: tried again at the next start.
         }
     }
 

@@ -91,6 +91,7 @@ class ContractFixturesTest {
         // A new server's state, read by the web only: the apps send the setup code as an invite code.
         "auth_setup" to { _: String -> null },
         "server_info" to { BijeJson.decodeFromString<ServerInfoDto>(it) },
+        "invite_info" to { BijeJson.decodeFromString<InviteInfoDto>(it) },
     )
 
     /** `GET /server/info` (multi-server) and `MeDto.server_admin` in `/users/me` and the session. */
@@ -103,6 +104,14 @@ class ContractFixturesTest {
         assertTrue(info.iconUrl!!.contains("/server/icon?v="))
         assertTrue(decode<MeDto>("user").serverAdmin)
         assertTrue(decode<SessionResponse>("session").user.serverAdmin)
+    }
+
+    /** « Rejoindre »: `GET /auth/invite/{code}` (rule 11). */
+    @Test
+    fun inviteInfoNamesWhoInvites() {
+        val info = decode<InviteInfoDto>("invite_info")
+        assertTrue(info.valid)
+        assertEquals("Léa", info.inviterName)
     }
 
     @Test

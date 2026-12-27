@@ -67,12 +67,12 @@ object Requests {
 
     /**
      * `POST /devices/push-token` for the push relay (#13): the token, this account's X25519 public key and its id, and
-     * `computes_badge` (the app adds up the unread of all its accounts, multi-server).
+     * `computes_badge` (the app adds up the unread of all its accounts, multi-server), sent only with a key (rule 5).
      */
     fun pushToken(fcmToken: String, key: com.riento.bije.kit.push.PushKey?): JsonObject = buildJsonObject {
         put("fcm_token", fcmToken)
-        put("computes_badge", true)
         if (key != null) {
+            put("computes_badge", true)
             put("push_key", key.publicKey)
             put("key_id", key.keyId)
         }

@@ -1,6 +1,7 @@
 package com.riento.bije
 
 import android.content.Context
+import com.riento.bije.kit.accounts.Account
 import com.riento.bije.kit.accounts.AccountEnvironment
 import com.riento.bije.kit.accounts.AccountFiles
 import com.riento.bije.kit.accounts.AccountManager
@@ -12,6 +13,11 @@ import com.riento.bije.kit.accounts.ServerBadge
 import com.riento.bije.kit.accounts.ServerBadges
 import com.riento.bije.kit.push.IncomingPush
 import com.riento.bije.kit.push.PushKeyStore
+import com.riento.bije.kit.push.PushRoute
+import com.riento.bije.kit.push.PushRouting
+import com.riento.bije.kit.store.observeTotalUnread
+import com.riento.bije.kit.store.totalUnread
+import kotlinx.coroutines.flow.combine
 import com.riento.bije.kit.session.KeystoreCipher
 import com.riento.bije.kit.session.TokenStore
 import com.riento.bije.kit.store.MetaKey
@@ -109,11 +115,13 @@ class AppServices(context: Context) {
             // The settings kept on the phone before they moved to the server were the single account's.
             legacySettings = if (accountId == AccountFiles.LEGACY_ID) SharedPreferencesLegacySettings(appContext) else null,
             isUnmetered = ::isUnmetered,
-            pushKey = runCatching { pushKeys.keyFor(accountId).publicKey }.getOrNull(),
+            // A passing Keystore error: no key this time (the stored one is kept, posted again at the next start).
+            pushKey = runCatching { pushKeys.keyFor(accountId).publicKey }.onFailure { Log.w(TAG, "push key of $accountId unreadable now", it) }.getOrNull(),
         )
 
         override fun forget(accountId: String) {
-            synchronized(stores) { stores.remove(accountId) }
+            // Closed before its file is deleted (rule 13).
+            synchronized(stores) { stores.remove(accountId) }?.let { store -> runCatching { store.close() } }
             synchronized(tokenStores) { tokenStores.remove(accountId) }?.clear()
             pushKeys.remove(accountId)
             ServerImages.remove(appContext, accountId)
@@ -128,18 +136,40 @@ class AppServices(context: Context) {
     val accounts: AccountManager
 
     init {
-        // The single-account app's database, token and server become account n° 1, nothing downloaded again.
+        // The single-account app's database, token and server become account n° 1, nothing downloaded again. A
+        // database or token that cannot be read now: tried again at the next launch (rule 2).
         AccountMigration.run(
             registry,
             legacyServer = { legacyStore()?.meta(MetaKey.SERVER_URL) },
             legacyUser = { legacyStore()?.meta(MetaKey.ME_USER_ID) },
-            hasLegacyToken = { environment.tokens(AccountFiles.LEGACY_ID).token() != null },
+            hasLegacyToken = { tokenPrefs.contains(AccountFiles.LEGACY_TOKEN_KEY) },
             now = System.currentTimeMillis(),
         )
+        removeOrphans()
         accounts = AccountManager(registry, environment, appScope)
     }
 
-    /** The old database, only when its file exists (opening it would create it). */
+    /**
+     * What an interrupted sign-in or logout left behind (a database, a token, a push key, a local image of an id that
+     * is in no account), before any session starts. Only the names made for added accounts, never account 1's; nothing
+     * when the list of accounts could not be read.
+     */
+    private fun removeOrphans() {
+        if (!registry.isReadable) return
+        try {
+            val known = registry.accounts.value.map { it.id }.toSet()
+            AccountFiles.orphanDatabases(appContext.databaseList().toList(), known).forEach { appContext.deleteDatabase(it) }
+            val tokens = AccountFiles.orphanTokenKeys(tokenPrefs.all.keys, known)
+            if (tokens.isNotEmpty()) tokenPrefs.edit().apply { tokens.forEach(::remove) }.commit()
+            AccountFiles.orphanIds(pushKeys.accountIds(), known).forEach(pushKeys::remove)
+            val images = File(appContext.filesDir, "server-images").list().orEmpty().map { it.substringBefore('-') }.toSet()
+            AccountFiles.orphanIds(images, known).forEach { ServerImages.remove(appContext, it) }
+        } catch (e: Exception) {
+            Log.w(TAG, "orphan files not swept", e)
+        }
+    }
+
+    /** The old database, only when its file exists (opening it would create it); throws when it cannot be read. */
     private fun legacyStore(): Store? =
         if (appContext.getDatabasePath(AccountFiles.LEGACY_DATABASE).exists()) environment.store(AccountFiles.LEGACY_ID) else null
 
@@ -154,6 +184,8 @@ class AppServices(context: Context) {
         // left, the FCM token goes too: the next account on this phone gets a new one.
         accounts.onAccountRemoved = { account ->
             notifications.removeAccount(account.id)
+            // Account 1's notifications from before the migration name no account.
+            if (account.id == AccountFiles.LEGACY_ID) notifications.removeWithoutAccount()
             if (registry.accounts.value.isEmpty()) {
                 notifications.removeAll()
                 pushTokens.forget()
@@ -165,8 +197,17 @@ class AppServices(context: Context) {
         appScope.launch {
             accounts.lives.collectLatest { lives ->
                 coroutineScope {
-                    for (live in lives.values) launch { live.store.observeReadPositions(live.me).collect { notifications.removeRead(it) } }
+                    for ((id, live) in lives) launch { live.store.observeReadPositions(live.me).collect { notifications.removeRead(it, id) } }
                 }
+            }
+        }
+        // The launcher's count (every account's unread, rule 16) follows each sync, on the notifications shown.
+        appScope.launch {
+            accounts.lives.collectLatest { lives ->
+                if (lives.isEmpty()) return@collectLatest
+                combine(lives.values.map { live -> live.store.observeTotalUnread(live.me) }) { it.sum() }
+                    .distinctUntilChanged()
+                    .collect { notifications.refreshCount(it) }
             }
         }
         // « Enregistrer les photos reçues »: what each sync receives, also in the background after a push.
@@ -231,37 +272,57 @@ class AppServices(context: Context) {
 
     /**
      * An FCM push (#74), on Firebase's background thread; returns once done, as Android may stop the process right
-     * after. Through the relay (#13) it is sealed for one account's key (`key_id`); a plain one names its account by
-     * `server` (or there is one account). The server already applied mute, mentions and the socket activity, so a
-     * message is shown unless its conversation is on screen, is not one of this account's, the store has it read
-     * already, or I turned this server's notifications off. A box that does not open: « Nouveau message sur Bije ».
+     * after. Through the relay (#13) it is sealed for one account's key (`key_id`, rule 3): an unknown key, or a
+     * content naming another server, shows nothing; a known key whose box does not open, « Nouveau message sur Bije ».
+     * A plain one names its account by `server`, else by its conversation (after a sync of every account), else the
+     * only account (rule 4). The server already applied mute, mentions and the socket activity, so a message is shown
+     * unless its conversation is on screen, the store has it read already, or I turned this server's notifications
+     * off. That account syncs first, the others alongside (rule 16).
      */
     fun handlePush(data: Map<String, String>) {
-        val incoming = IncomingPush.decode(data) { pushKeys.byKeyId(it) }
+        val incoming = IncomingPush.decode(data, pushKeys)
+        (incoming as? IncomingPush.Sealed)?.failure?.let { Log.w(TAG, "relayed push not opened: $it") }
         val all = registry.accounts.value
-        val account = when (incoming) {
-            is IncomingPush.Sealed -> incoming.accountId?.let(registry::account)
-            is IncomingPush.Plain -> Accounts.forPush(all, incoming.fields["server"])
+        val knows: (Account, String) -> Boolean = { account, conversationId ->
+            accounts.live(account.id)?.let { live -> runCatching { live.store.readPositions(live.me).containsKey(conversationId) }.getOrDefault(false) } == true
         }
-        val fields = incoming.fields
-        if (fields == null) {
-            // Sealed for this device but unreadable (key lost, altered): a plain notice, unless it was a silent one.
-            if ((incoming as IncomingPush.Sealed).kind == "message" && account?.notifications != false) notifications.showFallback()
-            account?.let { a -> accounts.live(a.id)?.let { live -> runBlocking { withTimeoutOrNull(8_000) { live.handleRemoteNotification() } } } }
-            return
-        }
-        val live = account?.let { accounts.live(it.id) } ?: return
-        val push = PushPayload.parse(fields) ?: return
-        val badge = badges.value[account.id]
-        val title: (String) -> String = { Accounts.notificationTitle(it, badge?.shortName ?: ServerBadges.shortName(account), all.size) }
-        val show = account.notifications
-        // FCM gives a push about 10 s: the sync and the calendar share one deadline from now (#309).
+        // FCM gives a push about 10 s: the syncs and the calendar share one deadline from now (#309).
         val budget = PushBudget(startedAtMs = SystemClock.elapsedRealtime())
+        var route = PushRouting.route(incoming, all, knows)
         runBlocking {
-            // Sync first: a new conversation is then known, and the push is checked against this
-            // account's own conversations. Past the deadline, the local positions decide and the
-            // removal waits for the next sync.
+            when (val r = route) {
+                is PushRoute.Drop -> {
+                    Log.w(TAG, "push dropped: ${r.reason}")
+                    return@runBlocking
+                }
+                is PushRoute.Fallback -> {
+                    if (r.show) notifications.showFallback(r.account.id)
+                    syncAll(first = r.account.id, timeoutMs = budget.syncTimeoutMs(SystemClock.elapsedRealtime(), keepForCalendar = false))
+                    return@runBlocking
+                }
+                is PushRoute.Deliver -> if (r.account == null && all.size > 1) {
+                    // An older server's push without `server`, for a conversation no account knows yet: after a sync.
+                    syncAll(first = null, timeoutMs = budget.syncTimeoutMs(SystemClock.elapsedRealtime(), keepForCalendar = false))
+                    route = PushRouting.route(incoming, registry.accounts.value, knows)
+                }
+            }
+            val deliver = route as PushRoute.Deliver
+            val push = PushPayload.parse(deliver.fields) ?: return@runBlocking
+            val account = deliver.account
+            val live = account?.let { accounts.live(it.id) }
+            if (account == null || live == null) {
+                // No account found (rule 4): shown anyway, its tap opens the app.
+                if (deliver.show && push is PushPayload.Message) notifications.show(null, push, unreadTotal())
+                return@runBlocking
+            }
+            val badge = badges.value[account.id]
+            val title: (String) -> String = { Accounts.notificationTitle(it, badge?.shortName ?: ServerBadges.shortName(account), all.size) }
+            val show = deliver.show
+            // Sync first: a new conversation is then known, and the push is checked against this account's own
+            // conversations. Past the deadline, the local positions decide and the removal waits for the next sync.
             val syncTimeout = budget.syncTimeoutMs(SystemClock.elapsedRealtime(), keepForCalendar = push is PushPayload.Bijou)
+            val others = accounts.lives.value.filterKeys { it != account.id }.values
+            others.forEach { other -> launch { withTimeoutOrNull(syncTimeout) { other.handleRemoteNotification() } } }
             val outcome = withTimeoutOrNull(syncTimeout) { live.handleRemoteNotification() }
             val positions = outcome?.positions
                 ?: runCatching { live.store.readPositions(live.me) }.getOrDefault(emptyMap())
@@ -288,14 +349,23 @@ class AppServices(context: Context) {
                 }
                 PushPayload.Read -> Unit
             }
-            if (outcome != null) notifications.removeRead(outcome.positions)
+            if (outcome != null) notifications.removeRead(outcome.positions, account.id)
         }
     }
 
-    /** The icon's count (multi-server): unread messages of every account, computed here, never set by a server. */
+    /** Every account's sync after a push, [first] one launched first, all at once, within [timeoutMs]. */
+    private suspend fun syncAll(first: String?, timeoutMs: Long) = coroutineScope {
+        val lives = accounts.lives.value
+        val ordered = lives.entries.sortedBy { it.key != first }
+        ordered.forEach { (id, live) ->
+            launch { withTimeoutOrNull(timeoutMs) { live.handleRemoteNotification() }?.let { notifications.removeRead(it.positions, id) } }
+        }
+    }
+
+    /** The icon's count (multi-server): every account's unread, as the server counts them (`totalUnread`), never set by a server. */
     private fun unreadTotal(): Int = accounts.lives.value.values.sumOf { live ->
-        runCatching { live.store.readPositions(live.me).values.sumOf { (it.lastSeq - it.lastReadSeq).coerceAtLeast(0) } }.getOrDefault(0L)
-    }.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        runCatching { live.store.totalUnread(live.me) }.getOrDefault(0)
+    }
 
     /**
      * Images of `GET /media/…` need the Bearer header (the server has no other auth for them). It is
@@ -360,6 +430,14 @@ class AppServices(context: Context) {
     /** `GET /server/info` of a server I have no account on yet (« Rejoindre »); null when it does not answer (or is older). */
     suspend fun serverInfo(serverUrl: String): com.riento.bije.kit.model.ServerInfoDto? = withContext(Dispatchers.IO) {
         com.riento.bije.kit.coroutines.suspendRunCatching { HttpApiClient({ serverUrl }, { null }, http).serverInfo() }.getOrNull()
+    }
+
+    /**
+     * `GET /auth/invite/{code}` of a server I have no account on yet (« Rejoindre », rule 11); null when it does not
+     * answer, or is older than the route.
+     */
+    suspend fun inviteInfo(serverUrl: String, code: String): com.riento.bije.kit.model.InviteInfoDto? = withContext(Dispatchers.IO) {
+        com.riento.bije.kit.coroutines.suspendRunCatching { HttpApiClient({ serverUrl }, { null }, http).inviteInfo(code) }.getOrNull()
     }
 
     /** Shown in « Appareils connectés » on the user's other devices. */

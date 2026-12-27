@@ -66,6 +66,26 @@ class PushSealTest {
     }
 
     @Test
+    fun aLowOrderEphemeralKeyIsRefused() {
+        // 32 zero bytes: the shared secret is all zeros whatever the secret key (libsodium refuses it too).
+        val sealed = ByteArray(32) + ByteArray(16) + "{}".toByteArray()
+        keys.values.forEach { assertNull(PushSeal.open(sealed, it)) }
+        assertNull(PushSeal.open(ByteArray(40), keys.values.first()))
+    }
+
+    @Test
+    fun anAlteredTagOrCiphertextIsRefused() {
+        val o = cases.getValue("boxes").jsonArray.first().jsonObject
+        val sealed = b64(o.str("sealed"))
+        val key = keys.getValue(o.str("key"))
+        assertNotNull(PushSeal.open(sealed, key))
+        val tag = sealed.copyOf().also { it[32] = (it[32].toInt() xor 1).toByte() }
+        assertNull(PushSeal.open(tag, key))
+        val body = sealed.copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
+        assertNull(PushSeal.open(body, key))
+    }
+
+    @Test
     fun hsalsa20MatchesLibsodium() {
         // crypto_core_hsalsa20 test vector (libsodium test/default/core3.c is xsalsa; this one is NaCl's core1.c).
         val shared = hex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742")
