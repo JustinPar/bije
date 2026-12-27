@@ -60,6 +60,21 @@ Un serveur neuf n'a aucun compte, et on ne crée un compte qu'avec une invitatio
 Le premier compte se crée plus facilement depuis un navigateur, mais l'app accepte aussi le code d'installation (s'il
 fait 16 caractères hexadécimaux), collé avec l'adresse du serveur.
 
+## L'apparence du serveur
+
+Dans les apps, chaque serveur a une pastille : son logo, sinon l'initiale de son nom court sur sa couleur. Le premier
+compte est **l'administrateur du serveur** : il les choisit dans l'app, Réglages › « Mon serveur » (nom, nom court,
+couleur, logo). C'est la façon simple ; rien à régler ici.
+
+Les variables `SERVER_NAME`, `SERVER_SHORT_NAME` et `SERVER_COLOR` sont facultatives : elles donnent seulement les
+valeurs de départ, tant que l'administrateur n'a rien choisi (par défaut : `OPERATOR_NAME`, sinon le domaine ; le
+premier mot du nom, 12 caractères au plus ; aucune couleur). `SERVER_COLOR` est l'une des 8 couleurs de la palette :
+`#2450ff`, `#0f9f6e`, `#e8710a`, `#7c3aed`, `#db2777`, `#0891b2`, `#ca8a04`, `#475569`.
+
+Pour donner ou retirer le rôle d'administrateur, dans un terminal du serveur (section « Inviter les autres » : `railway ssh`) :
+
+    /app/server admin 'Nom de la personne' on     # off pour le retirer ; sans on/off : l'état
+
 ## Le groupe de modération
 
 Un message signalé dans l'app est posté par bije_app dans le groupe de modération, à examiner sous 24 h. Il est **créé
