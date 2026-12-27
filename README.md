@@ -212,6 +212,7 @@ Une faille de sécurité se signale en privé : [`SECURITY.md`](SECURITY.md).
 - Serveur : [`server/README.md`](server/README.md) — configuration, limites, santé, IA, push, agents (MCP)
 - Apps iPhone et Mac : [`ios/README.md`](ios/README.md) — build, tests, TestFlight, Xcode Cloud
 - App Android : [`android/README.md`](android/README.md) — outillage, tests, publication de l'APK
+- Héberger son propre serveur (Railway, Docker) : [`deploy/railway.md`](deploy/railway.md)
 - Contrat de l'API : [`contract/README.md`](contract/README.md)
 - Exploitation de l'instance de référence : [`docs/exploitation.md`](docs/exploitation.md) et
   [`deploy/README.md`](deploy/README.md)
