@@ -1,0 +1,51 @@
+{
+  "description": "Couleur d'un serveur sans couleur choisie : FNV-1a 32 bits sur les octets UTF-8 de l'adresse canonique (minuscules, sans / final), modulo 8, dans l'ordre de la palette. Identique sur le web, iOS et Android.",
+  "palette": [
+    "#2450ff",
+    "#0f9f6e",
+    "#e8710a",
+    "#7c3aed",
+    "#db2777",
+    "#0891b2",
+    "#ca8a04",
+    "#475569"
+  ],
+  "cases": [
+    {
+      "address": "a",
+      "hash": 3826002220,
+      "index": 4,
+      "color": "#db2777"
+    },
+    {
+      "address": "https://bije.example.fr",
+      "hash": 2935594136,
+      "index": 0,
+      "color": "#2450ff"
+    },
+    {
+      "address": "https://asso-quartier.up.railway.app",
+      "hash": 2463547149,
+      "index": 5,
+      "color": "#0891b2"
+    },
+    {
+      "address": "http://localhost:8080",
+      "hash": 2246314842,
+      "index": 2,
+      "color": "#e8710a"
+    },
+    {
+      "address": "https://bije-production.up.railway.app",
+      "hash": 2885210045,
+      "index": 5,
+      "color": "#0891b2"
+    },
+    {
+      "address": "https://rando.example.org",
+      "hash": 1336106830,
+      "index": 6,
+      "color": "#ca8a04"
+    }
+  ]
+}
