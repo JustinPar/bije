@@ -118,6 +118,7 @@ final class ShareModel {
                 #if os(iOS)
                 // Fetched during the send: the sheet does not wait for it after.
                 let conversation = targets.conversations.first { $0.id == conversationId }
+                let tokens = tokens
                 async let image = Self.image(for: conversation, targets: targets, tokens: tokens)
                 #endif
                 try await sender.send(text: text, items: items, to: conversationId) { fraction in

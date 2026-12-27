@@ -199,8 +199,8 @@ final class AppServices {
     /// I sent a message there: iOS may offer that conversation straight in the share sheet. A background task covers a
     /// message sent just before leaving the app.
     private static func offerInShareSheet(_ conversationId: String, _ live: LiveSession) async {
-        guard let conversation = try? await live.store.reader.read({ db in
-            try Queries.shareTarget(db, conversationId: conversationId, me: live.me)
+        guard let conversation = try? await live.store.reader.read({ [me = live.me] db in
+            try Queries.shareTarget(db, conversationId: conversationId, me: me)
         }) else { return }
         let end = await UIKitBackgroundActivity().begin("Conversations du partage")
         let image = await ShareSuggestions.image(for: conversation, serverURL: live.serverURL, tokens: live.tokens)
