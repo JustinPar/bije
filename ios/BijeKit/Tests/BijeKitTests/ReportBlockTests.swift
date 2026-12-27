@@ -179,7 +179,18 @@ final class ReportBlockTests: XCTestCase {
     func testTexts() {
         XCTAssertEqual(Blocking.blockConfirmationTitle("Tom"), "Bloquer Tom ?")
         XCTAssertEqual(Blocking.blockedPeopleHelp, "Une personne bloquée ne peut plus t'écrire en privé ni t'ajouter à un groupe, et ses messages de groupe sont masqués. Elle n'est pas prévenue.")
-        XCTAssertEqual(Blocking.termsSummary, "Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. Tu peux à tout moment signaler un message ou bloquer une personne.")
+        XCTAssertEqual(Blocking.termsWelcomeTitle, "Bienvenue sur Bije")
+        XCTAssertEqual(Blocking.termsWelcomeSubtitle, "Avant de commencer, trois règles pour que chacun s'y sente bien.")
+        XCTAssertEqual(Blocking.termsRules.map(\.title),
+                       ["Respecte les autres", "Rien d'illégal ni de choquant", "Signale, bloque"])
+        XCTAssertEqual(Blocking.termsRules.map(\.detail), [
+            "Pas de haine, de harcèlement ni de menaces.",
+            "Aucun contenu sexuel non consenti, violent ou illégal.",
+            "Un message signalé est examiné sous 24 h, et son auteur peut être exclu.",
+        ])
+        XCTAssertEqual(Blocking.termsRules.map(\.symbol), ["person.2.fill", "nosign", "flag.fill"])
+        XCTAssertEqual(Blocking.termsAcceptButton, "J'accepte et je continue")
+        XCTAssertEqual(Blocking.termsLink, "Lire les conditions d'utilisation")
         XCTAssertEqual(Blocking.reportIntro, "Le message est transmis à l'exploitant du serveur, qui l'examine sous 24 h.")
         XCTAssertEqual(Blocking.reportSheetTitle, "Signaler ce message")
     }

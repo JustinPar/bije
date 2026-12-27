@@ -33,6 +33,16 @@ describe('the terms of use sheet (#3)', () => {
     expect(document.activeElement).toBe(screen.getByTestId('terms-accept'))
   })
 
+  it('shows the welcome, the three rules, the link and the button', () => {
+    setup(false)
+    expect(screen.getByRole('heading', { level: 2, name: 'Bienvenue sur Bije' })).toBeTruthy()
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Respecte les autres', "Rien d'illégal ni de choquant", 'Signale, bloque'])
+    expect(screen.getByRole('link', { name: "Lire les conditions d'utilisation" }).getAttribute('href')).toBe('/conditions.html')
+    expect(screen.getByTestId('terms-accept').textContent).toBe("J'accepte et je continue")
+    // The icons are decorative.
+    for (const svg of screen.getByTestId('terms-sheet').querySelectorAll('svg')) expect(svg.getAttribute('aria-hidden')).toBe('true')
+  })
+
   it('nothing inert once accepted', () => {
     setup(true)
     expect(screen.getByTestId('behind-terms').inert).toBe(false)

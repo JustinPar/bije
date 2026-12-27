@@ -146,11 +146,16 @@ class BlockingTest {
         assertFalse("before the server answered", Terms.mustAccept(com.riento.bije.kit.store.MySettings()))
         assertEquals("https://bije.exemple/conditions.html", com.riento.bije.kit.session.AppConfig.termsUrl("https://bije.exemple/"))
         assertEquals("Lire les conditions d'utilisation", Terms.READ)
+        assertEquals("Bienvenue sur Bije", Terms.WELCOME)
+        assertEquals("Avant de commencer, trois règles pour que chacun s'y sente bien.", Terms.INTRO)
+        assertEquals("J'accepte et je continue", Terms.ACCEPT)
         assertEquals(
-            "Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. " +
-                "Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. " +
-                "Tu peux à tout moment signaler un message ou bloquer une personne.",
-            Terms.SUMMARY,
+            listOf(
+                Terms.Rule("Respecte les autres", "Pas de haine, de harcèlement ni de menaces."),
+                Terms.Rule("Rien d'illégal ni de choquant", "Aucun contenu sexuel non consenti, violent ou illégal."),
+                Terms.Rule("Signale, bloque", "Un message signalé est examiné sous 24 h, et son auteur peut être exclu."),
+            ),
+            Terms.RULES,
         )
     }
 }

@@ -19,10 +19,18 @@ export const REPORT_TEXT = {
 export const alsoBlockLabel = (name: string) => `Bloquer aussi ${name}`
 
 export const TERMS_TEXT = {
+  /** The terms' name, as a link label elsewhere (sign-up, blocked people). */
   title: "Conditions d'utilisation",
-  summary: "Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. Tu peux à tout moment signaler un message ou bloquer une personne.",
+  /** The sheet shown until the terms are accepted. */
+  welcome: 'Bienvenue sur Bije',
+  subtitle: "Avant de commencer, trois règles pour que chacun s'y sente bien.",
+  rules: [
+    { icon: 'people', title: 'Respecte les autres', detail: 'Pas de haine, de harcèlement ni de menaces.' },
+    { icon: 'forbidden', title: "Rien d'illégal ni de choquant", detail: 'Aucun contenu sexuel non consenti, violent ou illégal.' },
+    { icon: 'flag', title: 'Signale, bloque', detail: 'Un message signalé est examiné sous 24 h, et son auteur peut être exclu.' },
+  ],
   read: "Lire les conditions d'utilisation",
-  accept: "J'accepte",
+  accept: "J'accepte et je continue",
   checkbox: "J'accepte les",
   checkboxLink: "conditions d'utilisation",
   url: '/conditions.html',
