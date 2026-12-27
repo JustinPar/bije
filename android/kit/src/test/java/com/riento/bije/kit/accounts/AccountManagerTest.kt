@@ -175,4 +175,24 @@ class AccountManagerTest {
         m.markUsed(second.id)
         assertEquals(second.id, Accounts.pickerOrder(m.accounts.value).first().id)
     }
+
+    @Test
+    fun theAdministratorChangesTheServerForEveryMember() = runBlocking<Unit> {
+        val server = api("https://famille.example")
+        server.sessionResult = session("a".repeat(64), "u1")
+        server.uploadHandler = { _, _ -> com.riento.bije.kit.model.UploadResponse("logo-1", 512, 512, 1000) }
+        server.serverInfoResult = Result.success(ServerInfoDto("Famille", "Fam", "#0f9f6e", "https://famille.example/server/icon?v=1"))
+        val m = manager().also { managers += it }
+        val account = m.login("https://famille.example", "Léa", "12345678", null)
+        m.updateServerInfo(account.id, "Famille", "Fam", null)
+        assertEquals("null", server.serverInfoBodies.last()["color"].toString())
+        assertEquals("\"Fam\"", server.serverInfoBodies.last()["short_name"].toString())
+        m.setServerLogo(account.id, byteArrayOf(1, 2, 3))
+        assertTrue(server.calls.contains("setServerIcon:logo-1"))
+        assertEquals("https://famille.example/server/icon?v=1", m.registry.account(account.id)!!.server?.iconUrl)
+        m.setLocalAppearance(account.id) { it.copy(shortName = "Nous") }
+        assertEquals("Nous", ServerBadges.shortName(m.registry.account(account.id)!!))
+        m.setNotifications(account.id, false)
+        assertEquals(false, m.registry.account(account.id)!!.notifications)
+    }
 }

@@ -25,30 +25,37 @@ import kotlinx.coroutines.withContext
 class CalendarFollower(context: Context) {
     val writer = ContractCalendar(context)
     private val wakes = MutableStateFlow(0L)
-    private var current: Pair<LiveSession, CalendarSyncer>? = null
+    private val syncers = java.util.IdentityHashMap<LiveSession, CalendarSyncer>()
 
-    /** One syncer per session, shared by the screens and the runner (its calls take turns). */
+    /** One syncer per session (one per account, multi-server), shared by the screens and the runner (its calls take turns). */
     @Synchronized
     fun syncer(live: LiveSession): CalendarSyncer =
-        current?.takeIf { it.first === live }?.second ?: CalendarSyncer(live.store, writer, live.bijoux::calendarEvent).also { current = live to it }
+        syncers.getOrPut(live) { CalendarSyncer(live.store, writer, live.bijoux::calendarEvent) }
 
     /** Back on screen, or access just granted: a pass. */
     fun wake() {
         wakes.value++
     }
 
-    fun run(scope: CoroutineScope, sessions: StateFlow<LiveSession?>) {
+    /** Every account's session (multi-server): each follows its own Bijoux, in its own store. */
+    fun run(scope: CoroutineScope, sessions: StateFlow<Map<String, LiveSession>>) {
         scope.launch {
-            sessions.collectLatest { live ->
-                if (live == null) return@collectLatest
-                val syncer = syncer(live)
-                // A linked Bijou missing from the cache is refetched once per session: a 404 then deletes its event.
-                val refetched = mutableSetOf<String>()
-                combine(live.store.observeCalendarFollowed(), live.bijoux.unavailable, wakes) { _, gone, _ -> gone }.collect { gone ->
-                    val unknown = pass(syncer, gone)
-                    for (id in unknown) if (refetched.add(id)) launch { suspendRunCatching { live.bijoux.refresh(id) } }
+            sessions.collectLatest { lives ->
+                synchronized(this@CalendarFollower) { syncers.keys.retainAll(lives.values.toSet()) }
+                kotlinx.coroutines.coroutineScope {
+                    for (live in lives.values) launch { follow(live) }
                 }
             }
+        }
+    }
+
+    private suspend fun follow(live: LiveSession) = kotlinx.coroutines.coroutineScope {
+        val syncer = syncer(live)
+        // A linked Bijou missing from the cache is refetched once per session: a 404 then deletes its event.
+        val refetched = mutableSetOf<String>()
+        combine(live.store.observeCalendarFollowed(), live.bijoux.unavailable, wakes) { _, gone, _ -> gone }.collect { gone ->
+            val unknown = pass(syncer, gone)
+            for (id in unknown) if (refetched.add(id)) launch { suspendRunCatching { live.bijoux.refresh(id) } }
         }
     }
 

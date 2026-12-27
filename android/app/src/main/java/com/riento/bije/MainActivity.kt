@@ -16,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riento.bije.kit.presentation.AppLink
 import com.riento.bije.kit.session.InviteLink
-import com.riento.bije.kit.session.SessionController
 import com.riento.bije.push.MessageNotifications
 import com.riento.bije.ui.MainScreen
 import com.riento.bije.ui.onboarding.OnboardingActions
@@ -42,7 +41,7 @@ class MainActivity : ComponentActivity() {
             BijeTheme {
                 // Test tags double as resource ids, so UI automation (adb, UI Automator) can find the fields.
                 Box(Modifier.semantics { testTagsAsResourceId = true }) {
-                    Root(services, invite, openConversation, onConversationOpened = { openConversation = null })
+                    Root(services, invite, openConversation, onConversationOpened = { openConversation = null }, onInviteHandled = { invite = null })
                 }
             }
         }
@@ -64,31 +63,38 @@ class MainActivity : ComponentActivity() {
      */
     private fun conversationOf(intent: Intent): MessageNotifications.Target? {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
-        val live = services.session.live.value ?: return null
+        val lives = services.accounts.lives.value
+        if (lives.isEmpty()) return null
         if (intent.action == Intent.ACTION_VIEW) {
-            val link = intent.dataString?.let { AppLink.parse(it, live.serverUrl) }
-            return (link as? AppLink.Bijou)?.let { MessageNotifications.Target.Bijou(it.bijouId) }
+            // A Bijou's link of one of my servers (multi-server): opened in that account.
+            val url = intent.dataString ?: return null
+            return lives.firstNotNullOfOrNull { (account, live) ->
+                (AppLink.parse(url, live.serverUrl) as? AppLink.Bijou)?.let { MessageNotifications.Target.Bijou(it.bijouId, account) }
+            }
         }
         return MessageNotifications.target(intent)
     }
 }
 
 @Composable
-private fun Root(services: AppServices, invite: String?, openConversation: MessageNotifications.Target?, onConversationOpened: () -> Unit) {
-    val session = services.session
-    val phase by session.phase.collectAsStateWithLifecycle()
-    val live by session.live.collectAsStateWithLifecycle()
-    val current = live
-    if (phase == SessionController.Phase.ACTIVE && current != null) {
-        MainScreen(current, services, openConversation, onConversationOpened)
+private fun Root(
+    services: AppServices, invite: String?, openConversation: MessageNotifications.Target?, onConversationOpened: () -> Unit,
+    onInviteHandled: () -> Unit,
+) {
+    val manager = services.accounts
+    val lives by manager.lives.collectAsStateWithLifecycle()
+    if (lives.isNotEmpty()) {
+        MainScreen(services, openConversation, onConversationOpened, invite, onInviteHandled)
     } else {
         OnboardingScreen(
             object : OnboardingActions {
-                override val serverUrl get() = session.serverUrl
-                override suspend fun register(serverUrl: String?, invite: String, displayName: String, password: String) =
-                    session.register(serverUrl, invite, displayName, password, services.deviceName)
-                override suspend fun login(serverUrl: String?, displayName: String, password: String) =
-                    session.login(serverUrl, displayName, password, services.deviceName)
+                override val serverUrl get() = services.registry.lastServerUrl
+                override suspend fun register(serverUrl: String?, invite: String, displayName: String, password: String) {
+                    manager.register(serverUrl, invite, displayName, password, services.deviceName)
+                }
+                override suspend fun login(serverUrl: String?, displayName: String, password: String) {
+                    manager.login(serverUrl, displayName, password, services.deviceName)
+                }
             },
             initialInvite = invite,
         )

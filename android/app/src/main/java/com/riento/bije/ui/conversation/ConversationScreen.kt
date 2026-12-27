@@ -248,6 +248,8 @@ fun ConversationScreen(
     onCreateBijou: (BijouSuggestionDto?) -> Unit = {},
     /** « /bijou » (#267, #319): the Bijou form from this conversation, its title and start (null: the default one) written. */
     onCreateBijouTitled: (String, Instant?) -> Unit = { _, _ -> onCreateBijou(null) },
+    /** With two accounts or more (multi-server): the server's badge and short name under the title. */
+    server: com.riento.bije.kit.accounts.ServerBadge? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1247,6 +1249,12 @@ fun ConversationScreen(
                                     Text(d?.title ?: "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 headerSubtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                server?.let { badge ->
+                                    Row(Modifier.testTag("conversation.server"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        com.riento.bije.ui.components.ServerBadgeView(badge, 14.dp)
+                                        Text(badge.shortName, style = MaterialTheme.typography.labelSmall, color = palette.secondaryText, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }

@@ -154,6 +154,37 @@ class AccountManager(
         }
     }
 
+    /** « Mon serveur » (administrator): name, short name and colour (null: none), for every member. */
+    suspend fun updateServerInfo(accountId: String, name: String, shortName: String, color: String?) {
+        val live = live(accountId) ?: return
+        val body = com.riento.bije.kit.model.Requests.serverInfo(
+            name, shortName, color?.let { com.riento.bije.kit.model.Change.Set(it) } ?: com.riento.bije.kit.model.Change.Remove,
+        )
+        val info = live.api.updateServerInfo(body)
+        registry.update(accountId) { it.copy(server = info) }
+    }
+
+    /** The server's logo (administrator): the square JPEG sent as an avatar (`POST /media`), then `PUT /server/icon`. */
+    suspend fun setServerLogo(accountId: String, jpeg: ByteArray) {
+        val live = live(accountId) ?: return
+        val upload = live.api.uploadMedia(jpeg, com.riento.bije.kit.net.MediaPurpose.AVATAR)
+        val info = live.api.setServerIcon(upload.id)
+        registry.update(accountId) { it.copy(server = info) }
+    }
+
+    suspend fun removeServerLogo(accountId: String) {
+        val live = live(accountId) ?: return
+        val info = live.api.deleteServerIcon()
+        registry.update(accountId) { it.copy(server = info) }
+    }
+
+    /** « Sur cet appareil »: my short name, colour or image for this server, never sent. */
+    fun setLocalAppearance(accountId: String, change: (LocalAppearance) -> LocalAppearance) =
+        registry.update(accountId) { it.copy(local = change(it.local)) }
+
+    /** « Notifications de ce serveur ». */
+    fun setNotifications(accountId: String, on: Boolean) = registry.update(accountId) { it.copy(notifications = on) }
+
     /** Remembers the account a conversation, group or Bijou was just created in (« DERNIER UTILISÉ »). */
     fun markUsed(accountId: String) = registry.update(accountId) { it.copy(lastUsedAt = now()) }
 

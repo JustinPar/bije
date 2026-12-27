@@ -27,7 +27,7 @@ class MessageNotificationsTest {
     fun grant() = shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
     private fun show(conversationId: String, seq: Long, title: String = "Léa", body: String = "Salut", messageId: String? = null) =
-        notifications.show(PushPayload.Message(title, body, conversationId, seq, messageId))
+        notifications.show(null, PushPayload.Message(title, body, conversationId, seq, messageId))
 
     /** The intent a tap on the notification `tag/id` sends. */
     private fun tap(tag: String, id: Int): Intent =
@@ -103,7 +103,7 @@ class MessageNotificationsTest {
 
     @Test
     fun aBijouNoticeOpensTheBijouAndAReadLeavesIt() {
-        notifications.showBijou(PushPayload.Bijou("b1", "💎 Tony t'invite : Les 30 ans de Rob", "Samedi 24 oct. à 21 h"))
+        notifications.showBijou(null, PushPayload.Bijou("b1", "💎 Tony t'invite : Les 30 ans de Rob", "Samedi 24 oct. à 21 h"))
         assertEquals(listOf("bijou:b1/1"), shade())
         val notification = manager.activeNotifications.single().notification
         assertEquals(MessageNotifications.BIJOU_CHANNEL_ID, notification.channelId)
@@ -114,7 +114,7 @@ class MessageNotificationsTest {
 
     @Test
     fun aSuggestionOpensItsConversationAndAReadLeavesIt() {
-        notifications.showSuggestion(PushPayload.BijouSuggestion("g", "Famille", "💎 1 personne est chaude pour « Bière ». Créer le Bijou ?"))
+        notifications.showSuggestion(null, PushPayload.BijouSuggestion("g", "Famille", "💎 1 personne est chaude pour « Bière ». Créer le Bijou ?"))
         assertEquals(MessageNotifications.Target.Conversation("g"), MessageNotifications.target(tap("suggestion:g", 1)))
         notifications.removeRead(mapOf("g" to position(9, 9)))
         assertEquals(listOf("suggestion:g/1"), shade())
@@ -133,5 +133,26 @@ class MessageNotificationsTest {
         show("d", 2)
         notifications.removeAll()
         assertTrue(shade().isEmpty())
+    }
+
+    /** Multi-server: a tap opens in its account; an account's removal takes only its notifications. */
+    @Test
+    fun notificationsCarryTheirAccount() {
+        notifications.show("acc-a", PushPayload.Message("Asso · Léa", "Salut", "g", 3, "m-3"))
+        notifications.show("acc-b", PushPayload.Message("Famille · Tom", "Coucou", "h", 4))
+        notifications.showBijou("acc-b", PushPayload.Bijou("b1", "Famille · 💎", "Samedi"))
+        assertEquals(MessageNotifications.Target.Conversation("g", "m-3", "acc-a"), MessageNotifications.target(tap("g", 3)))
+        assertEquals(MessageNotifications.Target.Conversation("g", accountId = "acc-a"), MessageNotifications.target(tap("g", 0)))
+        assertEquals(MessageNotifications.Target.Bijou("b1", "acc-b"), MessageNotifications.target(tap("bijou:b1", 1)))
+        notifications.removeAccount("acc-b")
+        assertEquals(listOf("g/0", "g/3"), shade())
+    }
+
+    /** A relayed push that did not open (#13). */
+    @Test
+    fun theFallbackSaysANewMessageCame() {
+        notifications.showFallback()
+        val notification = manager.activeNotifications.single().notification
+        assertEquals("Nouveau message sur Bije", notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
     }
 }
