@@ -8,7 +8,7 @@
 
 import type { PathsWithMethod, SuccessResponse } from 'openapi-typescript-helpers'
 import type { components, paths } from './schema'
-import type { AiMemory, AskAnswer, AuthSetup, Invite, InviteList, Bijou, BijouEdit, BijouDraft, BijouPage, BijouStatus, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Leaderboard, Message, MessagesPage, MyStats, NewBijou, NewPoll, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, SyncResponse, Timestamp, TranslationLanguage, Upload, User, Uuid, Visibility, WebPushKey, WebSession } from './types'
+import type { AiMemory, AskAnswer, AuthSetup, Me, ServerInfo, Invite, InviteList, Bijou, BijouEdit, BijouDraft, BijouPage, BijouStatus, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Leaderboard, Message, MessagesPage, MyStats, NewBijou, NewPoll, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, SyncResponse, Timestamp, TranslationLanguage, Upload, User, Uuid, Visibility, WebPushKey, WebSession } from './types'
 import { isTranslation } from '../logic/slashCommands'
 
 export class ApiError extends Error {
@@ -214,6 +214,15 @@ export class Api {
   }
   /** Whether the server waits for its first account, and whether a setup code is set (public); 404 from an older server. */
   authSetup(): Promise<AuthSetup> { return this.call('get', '/auth/setup', {}) }
+  /** The server's name, short name, colour and icon (public); 404 from an older server. */
+  serverInfo(): Promise<ServerInfo> { return this.call('get', '/server/info', {}) }
+  /** « Mon serveur » (the administrator; 403 `forbidden` otherwise, 400 out of the rules). Absent: unchanged. */
+  updateServerInfo(changes: { name?: string; short_name?: string; color?: string | null }): Promise<ServerInfo> {
+    return this.call('patch', '/server/info', { body: changes })
+  }
+  /** The server's icon: an image first uploaded with `purpose=avatar`. */
+  setServerIcon(mediaId: Uuid): Promise<ServerInfo> { return this.call('put', '/server/icon', { body: { media_id: mediaId } }) }
+  removeServerIcon(): Promise<ServerInfo> { return this.call('delete', '/server/icon', {}) }
   /** A new invitation link (`uses` sign-ups, valid 7 days); 400 `bad_request` past 20 running, 404 from an older server. */
   createInvite(uses: number): Promise<Invite> { return this.call('post', '/invites', { body: { uses } }) }
   /** My running invitations, the most recent first. */
@@ -435,7 +444,7 @@ export class Api {
     return this.call('delete', '/conversations/{id}/members/{user_id}', { path: { id: conversationId, user_id: userId } })
   }
   /** My name or photo (absent: unchanged; `avatar_media_id: null` removes the photo). */
-  updateProfile(changes: { display_name?: string; avatar_media_id?: Uuid | null }): Promise<User> {
+  updateProfile(changes: { display_name?: string; avatar_media_id?: Uuid | null }): Promise<Me> {
     return this.call('patch', '/users/me', { body: changes })
   }
   /** The devices signed in to my account, this browser among them (`current`). */
@@ -471,7 +480,7 @@ export class Api {
     return this.call('get', '/users/me/stats', { query: { period } })
   }
   /** null goes back to the default bubbles. */
-  setMessageStyle(style: components['schemas']['MessageStyleReq'] | null): Promise<User> {
+  setMessageStyle(style: components['schemas']['MessageStyleReq'] | null): Promise<Me> {
     return this.call('patch', '/users/me', { body: { message_style: style } })
   }
 

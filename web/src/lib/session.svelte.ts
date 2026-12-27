@@ -4,7 +4,7 @@
 
 import { Api, ApiError } from './api/client'
 import { SvelteSet } from 'svelte/reactivity'
-import type { AiMemory, AskAnswer, Bijou, BijouDraft, BijouEdit, BijouSuggestion, CalendarFeed, Device, GifItem, Invite, GifPage, Leaderboard, Message, MyStats, NewBijou, NewPoll, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, Settings, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, TranslationLanguage, User, Uuid, Visibility } from './api/types'
+import type { AiMemory, AskAnswer, Bijou, BijouDraft, BijouEdit, BijouSuggestion, CalendarFeed, Device, GifItem, Invite, GifPage, Leaderboard, Message, MyStats, NewBijou, NewPoll, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, ServerInfo, Settings, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, TranslationLanguage, Me, User, Uuid, Visibility } from './api/types'
 import { browserCache, type LocalCache } from './store/cache'
 import { SavedMedia } from './store/savedMedia.svelte'
 import type { MessageStyle } from './logic/style'
@@ -25,6 +25,7 @@ import { SEARCH_PAGE_SIZE } from './logic/messageSearch'
 import type { AskSupport } from './logic/askAi'
 import { keepsTranslation } from './logic/privateTranslation'
 import { blockedIds, sendRefusedByBlock } from './logic/blocking'
+import { readServerInfo } from './logic/serverInfo'
 
 /** How long a « écrit… » lasts without a new typing frame (contract §6: no stop event). */
 const TYPING_TTL_MS = 5_000
@@ -130,13 +131,15 @@ export class Session {
   /** The dot is to be read again after the next successful sync: set at start, by `public_groups.changed` and a snapshot. */
   private publicGroupsDue = false
 
-  me: User = $state() as User
+  me: Me = $state() as Me
+  /** The server's name, short name, colour and icon (`GET /server/info`): null until loaded. */
+  serverInfo: ServerInfo | null = $state(null)
   /** Messages whose private translation is on its way: « 🌐 Traduction… » under the bubble. */
   translating: Record<Uuid, true> = $state({})
   /** The languages of « Traduire en… » once the server gave them (names the language of « déjà en … »). */
   translationLanguagesKnown: TranslationLanguage[] | null = $state.raw(null)
 
-  constructor(public api: Api, me: User, public deviceId: Uuid, options: { createSocket?: (url: string) => SocketLike; cache?: LocalCache | null } = {}) {
+  constructor(public api: Api, me: Me, public deviceId: Uuid, options: { createSocket?: (url: string) => SocketLike; cache?: LocalCache | null } = {}) {
     this.me = me
     this.cache = options.cache === undefined ? browserCache() : options.cache
     this.savedMedia = new SavedMedia(me.id)
@@ -144,6 +147,7 @@ export class Session {
     this.syncer = new Syncer(api, this.data, me.id, (type, event) => {
       if (type === 'quick_reactions.changed') void this.loadQuickReactions()
       if (type === 'settings.changed') void this.loadSettings()
+      if (type === 'server.updated') void this.loadServerInfo()
       if (type === 'public_groups.changed') this.publicGroupsDue = true
       if (type === 'ai_memory.changed' && event.conversation_id) this.aiMemoryChanged(event.conversation_id)
       if (type === 'bijou.changed') {
@@ -200,6 +204,7 @@ export class Session {
       void this.loadQuickReactions()
       void this.loadSettings()
       void this.loadCommands()
+      void this.loadServerInfo()
     })
   }
 
@@ -803,7 +808,7 @@ export class Session {
     this.becomeMe(await this.api.setMessageStyle(style && { bubble_color: style.bubble, text_color: style.text, font: style.font }))
   }
 
-  private becomeMe(user: User): void {
+  private becomeMe(user: Me): void {
     this.data.users[user.id] = user
     this.me = user
   }
@@ -939,6 +944,26 @@ export class Session {
 
   async removeAvatar(): Promise<void> {
     this.becomeMe(await this.api.updateProfile({ avatar_media_id: null }))
+  }
+
+  /** `GET /server/info`; an older server (404) gets its host as name. Another failure keeps what was known. */
+  async loadServerInfo(): Promise<void> {
+    this.serverInfo = (await readServerInfo(() => this.api.serverInfo(), location.origin)) ?? this.serverInfo
+  }
+
+  /** « Mon serveur » (the administrator): only the changed fields. Everyone else gets `server.updated`. */
+  async updateServerInfo(changes: { name?: string; short_name?: string; color?: string | null }): Promise<void> {
+    this.serverInfo = await this.api.updateServerInfo(changes)
+  }
+
+  /** The server's icon, a square JPEG, uploaded like a profile photo. */
+  async setServerIcon(jpeg: Blob): Promise<void> {
+    const upload = await this.api.upload(jpeg, 'avatar')
+    this.serverInfo = await this.api.setServerIcon(upload.id)
+  }
+
+  async removeServerIcon(): Promise<void> {
+    this.serverInfo = await this.api.removeServerIcon()
   }
 
   devices(): Promise<Device[]> {

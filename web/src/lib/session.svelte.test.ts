@@ -886,3 +886,52 @@ describe('Session report, block and terms (#3)', () => {
     expect(session.writeRefused).toEqual({})
   })
 })
+
+describe('Session server info (multi-server spec 2026-12-27)', () => {
+  const INFO = { name: 'Asso du quartier', short_name: 'Asso', color: '#7c3aed', icon_url: null, updated_at: '2026-12-27T10:00:00Z' }
+  const updated: SyncResponse = { snapshot: null, has_more: false, cursor: 2, events: [{ id: 2, conversation_id: null, type: 'server.updated', payload: {} }] }
+
+  it('loads it at start, and again after server.updated', async () => {
+    const api = fakeApi(async (since) => (since === 0 ? snapshot : updated))
+    let calls = 0
+    api.serverInfo = async () => (++calls === 1 ? { ...INFO } : { ...INFO, name: 'Les voisins' })
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket() })
+    expect(session.serverInfo).toBeNull()
+    session.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(session.serverInfo?.name).toBe('Asso du quartier')
+    await session.syncNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(session.serverInfo?.name).toBe('Les voisins')
+  })
+
+  it('an older server (404): its host as name; another failure keeps what was known', async () => {
+    const api = fakeApi(async () => snapshot)
+    api.serverInfo = async () => { throw new ApiError(404, 'not_found', 'not found') }
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket() })
+    await session.loadServerInfo()
+    expect(session.serverInfo).toMatchObject({ name: location.host, icon_url: null, color: null })
+    api.serverInfo = async () => ({ ...INFO })
+    await session.loadServerInfo()
+    api.serverInfo = async () => { throw new ApiError(0, 'network', 'offline') }
+    await session.loadServerInfo()
+    expect(session.serverInfo?.name).toBe('Asso du quartier')
+  })
+
+  it('« Mon serveur »: the icon is uploaded as an avatar, then set; every answer becomes the info', async () => {
+    const api = fakeApi(async () => snapshot)
+    const calls: string[] = []
+    api.upload = async (_file, purpose) => { calls.push(`upload ${purpose}`); return { id: 'media-1', width: 512, height: 512, size: 1, mime: 'image/jpeg' } }
+    api.setServerIcon = async (id) => { calls.push(`icon ${id}`); return { ...INFO, icon_url: 'https://x/server/icon?v=1' } }
+    api.removeServerIcon = async () => ({ ...INFO })
+    api.updateServerInfo = async (changes) => { calls.push(`patch ${JSON.stringify(changes)}`); return { ...INFO, ...changes } }
+    const session = new Session(api, ME, 'device', { createSocket: () => new FakeSocket() })
+    await session.setServerIcon(new Blob(['x']))
+    expect(session.serverInfo?.icon_url).toBe('https://x/server/icon?v=1')
+    await session.removeServerIcon()
+    expect(session.serverInfo?.icon_url).toBeNull()
+    await session.updateServerInfo({ short_name: 'Voisins' })
+    expect(session.serverInfo?.short_name).toBe('Voisins')
+    expect(calls).toEqual(['upload avatar', 'icon media-1', 'patch {"short_name":"Voisins"}'])
+  })
+})

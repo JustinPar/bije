@@ -19,6 +19,7 @@ export const API_PATHS = [
   '/quick-reactions',
   '/reminders',
   '/search',
+  '/server',
   '/settings',
   '/support.html',
   '/sync',

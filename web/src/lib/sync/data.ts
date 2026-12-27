@@ -140,7 +140,7 @@ export function applyEvent(data: Data, event: SyncEvent, me: Uuid): Message[] {
       return []
     }
     default:
-      // quick_reactions.changed, settings.changed, bijou.changed, bijou_suggestion.changed (the session
+      // quick_reactions.changed, settings.changed, server.updated, bijou.changed, bijou_suggestion.changed (the session
       // refetches them) and types this client does not know yet.
       return []
   }
