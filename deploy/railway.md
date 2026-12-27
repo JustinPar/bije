@@ -126,7 +126,7 @@ se donne avec `PUSH_RELAY_URL` ; `PUSH_RELAY_URL=off` coupe le relais.
 
 ## Une IA sur une machine de son tailnet
 
-L'image sait rejoindre un tailnet [Tailscale](https://tailscale.com), comme le serveur alwaysdata : `tailscaled` tourne
+L'image sait rejoindre un tailnet [Tailscale](https://tailscale.com) : `tailscaled` tourne
 en mode *userspace* (sans droits réseau particuliers) et ouvre un proxy HTTP sur `127.0.0.1:8301`, par lequel passent
 les appels à l'IA et à la transcription (`AI_PROXY`). Le reste (navigateurs, apps, push) ne passe pas par Tailscale.
 

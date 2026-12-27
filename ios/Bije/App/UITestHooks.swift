@@ -62,6 +62,8 @@ import SwiftUI
 ///   -BijeUITestCommands (with fixtures): the « / » menu offers `commandsFixture` (the server's list of #267).
 ///   -BijeUITestOpenConversation <id>: that conversation opens once the session has started.
 ///   -BijeUITestDraft <text> (with fixtures): the composer of the first conversation opened starts with that text.
+///   -BijeUITestTermsPending (with fixtures): my settings say I have not accepted the terms, so the blocking
+///     « Bienvenue sur Bije » sheet shows at launch; « J'accepte et je continue » fails (no server) and shows its error.
 ///   With fixtures, a change to my own quick-reaction lists is written straight to the store.
 ///   With fixtures, the server has settings (the switches show), at their defaults unless said
 ///     otherwise above (others' styles hidden, no choice for any conversation); a change, general or
@@ -95,6 +97,7 @@ enum UITestHooks {
     }
     static var statsFixtures: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestStats") }
     static var publicGroupsFixtures: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestPublicGroups") }
+    static var termsPendingFixture: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestTermsPending") }
     /// In the server's order: the new groups first, then by name.
     static let publicGroupsFixture = [
         PublicConversationDTO(id: "voisins", title: "Voisins", description: "Entraide et apéros de l'immeuble, "
@@ -271,7 +274,7 @@ enum UITestHooks {
         if arguments.contains("-BijeUITestQuickReactions") {
             try! store.replaceQuickReactionPrefs(QuickReactionsResponse(global: quickReactionsFixture))
         }
-        try! store.replaceSettings(SettingsDTO())
+        try! store.replaceSettings(SettingsDTO(termsAccepted: !termsPendingFixture))
         if bijouxFixtures { try! store.save(bijoux: PreviewData.bijoux(now: bijouxNow)) }
         return store
     }

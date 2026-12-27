@@ -251,47 +251,134 @@ struct TermsSheet: View {
     @State private var busy = false
     @State private var error: String?
 
+    /// The column on a wide screen (Mac, iPad): the text stays readable.
+    private static let maxContentWidth: CGFloat = 420
+    private static let badgeSize: CGFloat = 80
+    private static let ruleBadgeSize: CGFloat = 36
+
     var body: some View {
-        NavigationStack {
-            Form {
-                if let serverName {
-                    Section {
-                        Text("Sur \(serverName)")
-                            .font(.headline)
-                            .accessibilityIdentifier("terms.server")
+        ScrollView {
+            VStack(spacing: Theme.Spacing.xl) {
+                header
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    ForEach(Blocking.termsRules, id: \.self) { rule in
+                        ruleRow(rule)
                     }
                 }
-                Section {
-                    Text(Blocking.termsSummary)
-                    Link(Blocking.termsLink, destination: AppConfig.termsURL(for: live.serverURL))
-                        .linkCursor()
-                        .accessibilityIdentifier("terms.link")
-                }
-                if let error {
-                    Section { Text(error).foregroundStyle(Theme.Palette.failure) }
-                }
-                Section {
-                    Button {
-                        accept()
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if busy { ProgressView().tint(Theme.Palette.onBrand) }
-                            Text(Blocking.termsAcceptButton).font(.headline)
-                            Spacer()
-                        }
-                        .frame(minHeight: Theme.Size.minTapTarget)
-                    }
-                    .listRowBackground(Theme.Palette.primary)
-                    .foregroundStyle(Theme.Palette.onBrand)
-                    .disabled(busy)
-                    .macDefaultAction()
-                    .accessibilityIdentifier("terms.accept")
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Link(Blocking.termsLink, destination: AppConfig.termsURL(for: live.serverURL))
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.Palette.accent)
+                    .linkCursor()
+                    .accessibilityIdentifier("terms.link")
             }
-            .navigationTitle(Blocking.termsTitle)
-            .inlineNavigationTitle()
+            .frame(maxWidth: Self.maxContentWidth)
+            .padding(.horizontal, Theme.Spacing.xl)
+            .padding(.top, Theme.Spacing.xl * 2)
+            .padding(.bottom, Theme.Spacing.l)
+            .frame(maxWidth: .infinity)
         }
+        // The button stays in sight at the bottom while a small screen scrolls the rules.
+        .safeAreaInset(edge: .bottom) { footer }
+        .background(Theme.Palette.screen)
+    }
+
+    private var header: some View {
+        VStack(spacing: Theme.Spacing.m) {
+            Image(systemName: Blocking.termsSymbol)
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(Theme.Palette.accent)
+                .frame(width: Self.badgeSize, height: Self.badgeSize)
+                .background(Theme.Palette.primary.opacity(Theme.Palette.avatarTintOpacity), in: Circle())
+                .accessibilityHidden(true)
+                .padding(.bottom, Theme.Spacing.s)
+            Text(Blocking.termsWelcomeTitle)
+                .font(.largeTitle.weight(.bold))
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Text(Blocking.termsWelcomeSubtitle)
+                .font(.body)
+                .foregroundStyle(Theme.Palette.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let serverName {
+                // With two accounts or more, which server asks (multi-server rule 15).
+                Text("Sur \(serverName)")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("terms.server")
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func ruleRow(_ rule: TermsRule) -> some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
+            Image(systemName: rule.symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.Palette.accent)
+                .frame(width: Self.ruleBadgeSize, height: Self.ruleBadgeSize)
+                .background(Theme.Palette.primary.opacity(Theme.Palette.avatarTintOpacity), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                Text(rule.title)
+                    .font(.headline)
+                Text(rule.detail)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // Read as one sentence: the title, then its line.
+        .accessibilityElement(children: .combine)
+    }
+
+    private var footer: some View {
+        VStack(spacing: Theme.Spacing.m) {
+            if let error {
+                // Label-colored text: the Failure red is AA on white but not on dark backgrounds.
+                Label {
+                    Text(error).foregroundStyle(Color.primary)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.Palette.failure)
+                }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("terms.error")
+            }
+            Button {
+                accept()
+            } label: {
+                HStack(spacing: Theme.Spacing.s) {
+                    if busy {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Theme.Palette.onBrand)
+                    }
+                    Text(Blocking.termsAcceptButton).font(.headline)
+                }
+                .foregroundStyle(Theme.Palette.onBrand)
+                .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget + Theme.Spacing.s)
+                .background(Theme.Palette.primary,
+                            in: RoundedRectangle(cornerRadius: Theme.Radius.thumbnail, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.thumbnail, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .opacity(busy ? 0.7 : 1)
+            .disabled(busy)
+            .macDefaultAction()
+            .accessibilityIdentifier("terms.accept")
+        }
+        .frame(maxWidth: Self.maxContentWidth)
+        .padding(.horizontal, Theme.Spacing.xl)
+        .padding(.top, Theme.Spacing.m)
+        .padding(.bottom, Theme.Spacing.l)
+        .frame(maxWidth: .infinity)
+        .background(Theme.Palette.screen)
     }
 
     private func accept() {

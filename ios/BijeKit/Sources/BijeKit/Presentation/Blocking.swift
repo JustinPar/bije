@@ -34,12 +34,20 @@ public enum Blocking {
     public static let cannotAddText = "Tu ne peux pas ajouter cette personne."
     public static let termsTitle = "Conditions d'utilisation"
     public static let termsCheckbox = "J'accepte les conditions d'utilisation"
-    public static let termsAcceptButton = "J'accepte"
-    public static let termsSummary = """
-        Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun \
-        comportement abusif. Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. \
-        Tu peux à tout moment signaler un message ou bloquer une personne.
-        """
+    /// The blocking terms sheet: a symbol in the brand's round badge, a title, a subtitle, three rules, the link to
+    /// the full terms and the button.
+    public static let termsSymbol = "hand.raised.fill"
+    public static let termsWelcomeTitle = "Bienvenue sur Bije"
+    public static let termsWelcomeSubtitle = "Avant de commencer, trois règles pour que chacun s'y sente bien."
+    public static let termsRules: [TermsRule] = [
+        TermsRule(symbol: "person.2.fill", title: "Respecte les autres",
+                  detail: "Pas de haine, de harcèlement ni de menaces."),
+        TermsRule(symbol: "nosign", title: "Rien d'illégal ni de choquant",
+                  detail: "Aucun contenu sexuel non consenti, violent ou illégal."),
+        TermsRule(symbol: "flag.fill", title: "Signale, bloque",
+                  detail: "Un message signalé est examiné sous 24 h, et son auteur peut être exclu."),
+    ]
+    public static let termsAcceptButton = "J'accepte et je continue"
     public static let termsLink = "Lire les conditions d'utilisation"
 
     public static func blockTitle(_ name: String) -> String { "Bloquer \(name)" }
@@ -210,4 +218,17 @@ public final class WriteRefusals {
     public func forget(_ conversationId: String) { conversations.remove(conversationId) }
     public func forgetAll() { conversations.removeAll() }
     public func contains(_ conversationId: String) -> Bool { conversations.contains(conversationId) }
+}
+
+/// One rule of the blocking terms sheet: an SF Symbol in a tinted badge, a bold title, a grey line.
+public struct TermsRule: Hashable, Sendable {
+    public let symbol: String
+    public let title: String
+    public let detail: String
+
+    public init(symbol: String, title: String, detail: String) {
+        self.symbol = symbol
+        self.title = title
+        self.detail = detail
+    }
 }

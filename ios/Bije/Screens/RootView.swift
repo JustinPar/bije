@@ -67,7 +67,7 @@ private struct TermsGates: ViewModifier {
                     TermsSheet(live: live,
                                serverName: accounts.hasSeveralAccounts ? accounts.account(id: pending.id)?.serverName : nil)
                         .interactiveDismissDisabled()
-                        .macSheet(width: 440, height: 440)
+                        .macSheet(width: 480, height: 640)
                 }
             }
     }

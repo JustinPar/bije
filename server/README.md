@@ -6,7 +6,7 @@
     createdb bijsender
     cargo run
 
-Les migrations s'appliquent au démarrage. Le serveur écoute sur `IP` et `PORT` quand les deux sont donnés (alwaysdata),
+Les migrations s'appliquent au démarrage. Le serveur écoute sur `IP` et `PORT` quand les deux sont donnés (hébergeurs qui fournissent les deux),
 sinon sur `BIND_ADDR`, sinon sur `0.0.0.0:PORT` quand seul `PORT` est donné (Railway, Docker), sinon sur
 `127.0.0.1:8080`. `PUBLIC_URL` vaut par défaut `https://` + `RAILWAY_PUBLIC_DOMAIN` sur Railway, sinon
 `http://localhost:8080`. Image Docker et Railway : [`deploy/railway.md`](../deploy/railway.md).
@@ -19,8 +19,8 @@ le place). Sans ce dossier, pas de site, l'API répond comme avant. Les routes d
 une navigation de navigateur (`Accept: text/html`) vers une autre adresse reçoit `index.html`.
 
 Le site envoie les en-têtes de sécurité de `web::SECURITY_HEADERS` (#312) : CSP, `Referrer-Policy: no-referrer`,
-`X-Content-Type-Options: nosniff`, `Permissions-Policy` (micro seulement, pour les messages vocaux) et HSTS (le
-proxy d'alwaysdata force le HTTPS sans l'envoyer). Toutes les réponses, API comprise, portent `nosniff`.
+`X-Content-Type-Options: nosniff`, `Permissions-Policy` (micro seulement, pour les messages vocaux) et HSTS (certains
+proxys d'hébergeur forcent le HTTPS sans l'envoyer). Toutes les réponses, API comprise, portent `nosniff`.
 
 ## Documentation de l'API
 
@@ -136,9 +136,9 @@ démonstration.
 ## Derrière un proxy
 
 La limitation de `/auth/register` et `/auth/login` (10 essais, puis 1 toutes les 6 s) se fait par
-adresse client. Le proxy alwaysdata se connecte toujours depuis 127.0.0.1 et AJOUTE l'adresse réelle
-du client à la fin de `X-Forwarded-For` (`<valeur envoyée par le client>, <client réel>`) ; il ne
-pose pas `X-Real-IP`, qui est ignoré. Seule la dernière entrée de `X-Forwarded-For` est retenue
+adresse client. Le serveur attend un proxy local qui se connecte depuis 127.0.0.1 et AJOUTE l'adresse
+réelle du client à la fin de `X-Forwarded-For` (`<valeur envoyée par le client>, <client réel>`) ;
+`X-Real-IP` est ignoré. Seule la dernière entrée de `X-Forwarded-For` est retenue
 (plusieurs lignes d'en-tête comptent comme une seule liste), et seulement si la connexion TCP vient
 du proxy local (127.0.0.0/8 ou ::1) ; sinon tous les en-têtes sont ignorés et l'adresse TCP sert de
 clé. Une dernière entrée illisible retombe sur l'adresse TCP. Les adresses IPv6 sont regroupées par /64.
@@ -157,13 +157,13 @@ la même release (voir `deploy/README.md`).
   (démarrage du processus) et `push` (`relay`, `direct` ou `off`, section Push). 503 si la base ne répond pas ; l'IA en panne donne `degraded`, pas une erreur.
   Il interroge Ollama (2 s de délai) : un health check doit attendre au moins 3 s.
 - `GET /health/live` : répond dès que le processus sert, sans toucher la base ni l'IA
-  (commande de monitoring du Service alwaysdata).
+  (pour la surveillance de l'hébergeur).
 - `server version` : affiche l'identifiant de build, sans `.env` ni base.
 - Toutes les réponses JSON portent `Cache-Control: no-store` ; les médias gardent leur cache long `immutable`.
 
 ## Arrêt
 
-SIGTERM, SIGHUP (envoyé par alwaysdata au redémarrage d'un Service) et SIGINT arrêtent proprement :
+SIGTERM, SIGHUP (envoyé par certains hébergeurs au redémarrage) et SIGINT arrêtent proprement :
 plus de nouvelles connexions, les requêtes en cours et les tâches de fond (réponses `@ia`, push) se
 terminent pendant au plus `SHUTDOWN_GRACE_SECS` secondes (30 par défaut), puis le processus sort avec
 le code 0. Les WebSockets sont coupés ; les clients se reconnectent.
@@ -272,7 +272,7 @@ Spec : `docs/superpowers/specs/2026-10-12-voice-messages-design.md` (#14).
   n'utilise, créés il y a plus de 24 h, puis journalise la taille de `media/` (aussi dans `/health`, `media_bytes`).
 - Alerte disque (#187) : `server alert-group <nom du groupe>` choisit le groupe (sans argument : le groupe
   actuel ; `off` : plus d'alerte ; un id si plusieurs groupes portent ce nom). Au-dessus de `DISK_ALERT_GB`
-  (défaut 12, 0 : pas d'alerte) pour `DISK_ALERT_DIR` (défaut `$HOME`) plus la base (alwaysdata compte les deux), l'IA écrit dans ce groupe (notification
+  (défaut 12, 0 : pas d'alerte) pour `DISK_ALERT_DIR` (défaut `$HOME`) plus la base (certains hébergeurs comptent les deux), l'IA écrit dans ce groupe (notification
   push comme pour tout message), puis une fois par semaine tant que l'espace reste au-dessus.
 - Fixture de test : `tests/fixtures/voice-2s.m4a` (et sa version fragmentée), générée par `say`,
   `afconvert -f m4af -d aac@44100 -b 48000 -c 1` et `ffmpeg -movflags frag_keyframe+empty_moov`.
