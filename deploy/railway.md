@@ -7,8 +7,8 @@ remplit l'adresse du serveur, et pour un compte existant on tape cette adresse.
 
 Compter un abonnement Railway (le serveur et Postgres tournent en continu) et une dizaine de minutes la première fois.
 
-Le plus simple, une fois le modèle Railway publié : le bouton « Deploy on Railway » de la page
-[Héberger ton serveur](https://justinpar.github.io/bije/heberger.html), qui prépare tout ce qui suit et ne demande que
+Le plus simple : le bouton [« Deploy on Railway »](https://railway.com/deploy/_aT9gZ?referralCode=t3ZYlw) (aussi sur la page
+[Héberger ton serveur](https://justinpar.github.io/bije/heberger.html)), qui prépare tout ce qui suit et ne demande que
 `OPERATOR_NAME` et `OPERATOR_CONTACT`. Cette page décrit aussi l'installation à la main, et comment publier le modèle
 (dernière section).
 
@@ -172,9 +172,11 @@ depuis un projet qui marche.
      déploiement : le seul format que les apps acceptent ; syntaxe vérifiée le 2026-12-27 dans la documentation
      Railway, « Template Variable Functions » : `secret(length?, alphabet?)`, à revérifier avant de publier) ;
    - le volume monté sur `/data` ;
-   - un domaine généré ;
+   - un domaine généré, et « Healthcheck Path » : `/health` ;
+   - une description pour chaque variable, celles de Postgres comprises (« Ne pas modifier ») : la marketplace les
+     demande ;
    - retirer toute autre variable propre au projet d'origine (clés, `TS_AUTHKEY`, `AI_*`…).
-4. Publier le modèle, puis reporter son adresse (`https://railway.com/deploy/…`) dans `site/heberger.html` : le
-   commentaire au-dessus du bouton dit quoi remplacer. Le bouton s'active au prochain déploiement du site (push sur
-   `main` touchant `site/`).
+4. Publier le modèle, puis reporter son adresse dans `site/heberger.html`, `README.md` et le début de ce guide. Le
+   site se met à jour au prochain push sur `main` touchant `site/`. Modèle publié le 2026-12-27 :
+   `https://railway.com/deploy/_aT9gZ?referralCode=t3ZYlw` (le `referralCode` est celui du compte qui l'a publié).
 5. Essayer le bouton depuis un autre compte Railway : deux champs, puis le premier compte depuis le navigateur.
