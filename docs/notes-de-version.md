@@ -14,7 +14,7 @@ Règles :
   sortie (`## 2026-10-17`) et relit la liste.
 - 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
 
-## Prochaine version
+## 2026-12-28
 
 - Plusieurs serveurs dans la même app : la famille, l'asso, le club… Toutes tes conversations sont dans une seule
   liste, avec la pastille de leur serveur, et des filtres en haut pour n'en voir qu'un. Ajoute un serveur en ouvrant
@@ -23,8 +23,6 @@ Règles :
   non-lus de tous tes serveurs.
 - Si tu administres un serveur : Réglages › « Mon serveur » pour choisir son nom, sa couleur et son logo, que tous ses
   membres voient.
-- Tes notifications sont désormais chiffrées de bout en bout : ni le relais qui les transmet, ni Apple, ni Google ne
-  voient qui t'écrit ni ce qui est écrit.
 
 ## 2026-12-27
 
