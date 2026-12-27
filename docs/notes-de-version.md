@@ -7,7 +7,26 @@ APK Android) et, au démarrage d'une nouvelle version du serveur, dans le groupe
 
 Règles :
 
-- Chaque PR qui change quelque chose de visible ajoute une ligne sous `## 2026-12-27
+- Chaque PR qui change quelque chose de visible ajoute une ligne sous `## Prochaine version` (la crée en haut si
+  elle manque). Écrire pour un utilisateur, en français, sans jargon : « Réagis d'un double tap sur un message »,
+  pas « feat(clients): double tap ».
+- Avant d'ouvrir la PR `develop → main`, une petite PR vers `develop` remplace `Prochaine version` par la date de
+  sortie (`## 2026-10-17`) et relit la liste.
+- 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
+
+## Prochaine version
+
+- Plusieurs serveurs dans la même app : la famille, l'asso, le club… Toutes tes conversations sont dans une seule
+  liste, avec la pastille de leur serveur, et des filtres en haut pour n'en voir qu'un. Ajoute un serveur en ouvrant
+  son lien d'invitation, ou dans Réglages › « Ajouter un serveur ».
+- Les notifications disent de quel serveur vient le message (« Asso · Léa »), et la pastille de l'icône compte les
+  non-lus de tous tes serveurs.
+- Si tu administres un serveur : Réglages › « Mon serveur » pour choisir son nom, sa couleur et son logo, que tous ses
+  membres voient.
+- Tes notifications sont désormais chiffrées de bout en bout : ni le relais qui les transmet, ni Apple, ni Google ne
+  voient qui t'écrit ni ce qui est écrit.
+
+## 2026-12-27
 
 - Signale un message qui te pose problème : appui long, puis « Signaler ». L'exploitant du serveur est prévenu et
   l'examine sous 24 h.

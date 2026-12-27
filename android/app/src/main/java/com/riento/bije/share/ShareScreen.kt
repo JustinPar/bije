@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.riento.bije.ui.components.CornerBadge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -76,6 +77,9 @@ data class ShareScreenState(
     val message: String?,
     /** A shared video is being compressed (#356): « Préparation… » under the preview. */
     val preparing: Boolean = false,
+    /** Multi-server: each conversation's server badge (empty with one account), and its server for its photos. */
+    val badges: Map<String, com.riento.bije.kit.accounts.ServerBadge> = emptyMap(),
+    val mediaBases: Map<String, String> = emptyMap(),
 )
 
 interface ShareActions {
@@ -206,7 +210,14 @@ private fun Conversations(items: List<ConversationListItem>, state: ShareScreenS
                     .padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("share.row-${item.id}"),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
             ) {
-                Avatar(if (item.isGroup) AvatarKind.Group else AvatarKind.Person(item.title), item.avatarMediaId, Sizes.listAvatar, emoji = item.avatarEmoji)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.riento.bije.ui.components.LocalMediaBaseUrl provides (state.mediaBases[item.id] ?: com.riento.bije.ui.components.LocalMediaBaseUrl.current),
+                ) {
+                    Box {
+                        Avatar(if (item.isGroup) AvatarKind.Group else AvatarKind.Person(item.title), item.avatarMediaId, Sizes.listAvatar, emoji = item.avatarEmoji)
+                        CornerBadge(state.badges[item.id], Sizes.listAvatar)
+                    }
+                }
                 if (item.kind.hasIcon) ConversationKindIcon(item.kind)
                 val spoken = if (!item.kind.hasIcon) Modifier.semantics { contentDescription = "${item.kind.spoken}, ${item.title}" } else Modifier
                 Text(

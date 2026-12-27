@@ -239,7 +239,7 @@ async fn invitees_are_notified_and_get_a_private_event() {
     let tony = app.register("Tony").await;
     let justin = app.register("Justin").await;
     let rob = app.register("Rob").await;
-    let resp = app.auth_post(&justin, "/devices/push-token").json(&json!({ "apns_token": "tok-justin" })).send().await.unwrap();
+    let resp = app.auth_post(&justin, "/devices/push-token").json(&json!({ "apns_token": "tok-justin", "computes_badge": true })).send().await.unwrap();
     assert_eq!(resp.status(), 204);
     let (jc, rc) = (app.cursor(&justin).await, app.cursor(&rob).await);
     let b = create_bijou(&app, &tony, with(draft("Les 30 ans de Rob"), json!({ "invite_user_ids": [justin.user_id] }))).await;
@@ -249,6 +249,8 @@ async fn invitees_are_notified_and_get_a_private_event() {
     assert_eq!(n.device_token, "tok-justin");
     assert_eq!(n.alert.as_ref().unwrap().title, "💎 Tony t'invite");
     assert_eq!(n.bijou_id.map(|id| id.to_string()), b["id"].as_str().map(str::to_string));
+    assert_eq!(n.server, "http://localhost", "the app finds the account by the server's address");
+    assert_eq!(n.badge, None, "Justin's app computes its own badge");
 
     let changed = |events: &[Value]| events.iter().any(|e| e["type"] == "bijou.changed" && e["payload"] == json!({ "bijou_id": b["id"] }));
     assert!(changed(&app.events_since(&justin, jc).await));

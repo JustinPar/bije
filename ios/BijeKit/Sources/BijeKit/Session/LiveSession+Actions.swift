@@ -650,12 +650,19 @@ extension LiveSession {
         if device.current { onUnauthorized() }
     }
 
-    public func registerPushToken(_ hexToken: String) async {
+    /// `POST /devices/push-token`, with what the account manager adds (badge computed by the app, the account's push
+    /// key, the sandbox). A failure is logged: the next launch posts again.
+    public func registerPushToken(_ request: PushTokenRequest) async {
         do {
-            try await api.registerPushToken(hexToken)
+            try await api.registerPushToken(request)
         } catch {
             Log.push.error("push token not registered: \(String(describing: error))")
         }
+    }
+
+    /// « Notifications de ce serveur » turned off: `DELETE /devices/push-token` on this server (its push key goes too).
+    public func unregisterPushToken() async throws {
+        try await api.unregisterPushToken()
     }
 
     // MARK: Helpers

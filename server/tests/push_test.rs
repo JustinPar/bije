@@ -34,7 +34,8 @@ async fn new_group_message_notifies_members_except_author_and_muted() {
     assert_eq!(n.thread_id.as_deref(), Some(conv.to_string().as_str()));
     assert_eq!(n.seq, Some(message["seq"].as_i64().unwrap()), "the device removes it once read up to there");
     assert_eq!(n.message_id.map(|id| id.to_string()).as_deref(), message["id"].as_str(), "touching it opens on the message (#50)");
-    assert_eq!(n.badge, 1);
+    assert_eq!(n.badge, Some(1));
+    assert_eq!(n.server, "http://localhost", "PUBLIC_URL: the app finds the account");
     assert!(!n.silent);
 }
 
@@ -147,7 +148,7 @@ async fn reading_sends_a_silent_badge_update_to_the_other_devices() {
     assert!(sent[0].alert.is_none());
     assert!(sent[0].seq.is_none());
     assert!(sent[0].message_id.is_none());
-    assert_eq!(sent[0].badge, 1);
+    assert_eq!(sent[0].badge, Some(1));
 }
 
 #[tokio::test]
@@ -170,20 +171,20 @@ async fn a_conversation_marked_unread_counts_one_in_the_badge() {
     let sent = app.push.wait_for(1, 2000).await;
     assert_eq!(sent[0].device_token, "tok-ipad");
     assert!(sent[0].silent);
-    assert_eq!(sent[0].badge, 1);
+    assert_eq!(sent[0].badge, Some(1));
     app.push.clear();
 
     // A new message: 1 unread message, the mark is not counted on top of it.
     app.send_text(&alice, conv, "2").await;
     let sent = app.push.wait_for(2, 2000).await;
-    assert!(sent.iter().all(|n| n.badge == 1));
+    assert!(sent.iter().all(|n| n.badge == Some(1)));
     app.push.clear();
 
     // Read on the phone: back to 0 on the iPad.
     app.auth_put(&bob_phone, &format!("/conversations/{conv}/read")).json(&json!({ "seq": 2 })).send().await.unwrap();
     let sent = app.push.wait_for(1, 2000).await;
     assert_eq!(sent[0].device_token, "tok-ipad");
-    assert_eq!(sent[0].badge, 0);
+    assert_eq!(sent[0].badge, Some(0));
 }
 
 #[tokio::test]
@@ -666,4 +667,47 @@ async fn a_notice_reaches_the_users_devices_except_the_live_ones() {
     assert_eq!(n.thread_id.as_deref(), Some(format!("bijou-{id}").as_str()));
     assert_eq!((n.seq, n.message_id, n.conversation_id), (None, None, None));
     assert!(!n.silent);
+}
+
+/// Multi-server: an iPhone or Mac app that computes its icon badge over all its accounts gets no `badge` from APNs, on
+/// messages and read updates alike; Android keeps its badge; re-registering without the flag brings it back.
+#[tokio::test]
+async fn an_app_that_computes_its_badge_gets_none_on_apns() {
+    let app = TestApp::spawn_with(|c| c.public_url = "https://bije.example.org/".into()).await;
+    let alice = app.register("Alice").await;
+    let bob_phone = app.register("Bob").await;
+    let register = |s: Session, body: serde_json::Value| {
+        let app = &app;
+        async move {
+            let resp = app.auth_post(&s, "/devices/push-token").json(&body).send().await.unwrap();
+            assert_eq!(resp.status(), 204);
+        }
+    };
+    register(bob_phone.clone(), json!({ "apns_token": "tok-phone", "computes_badge": true })).await;
+    let bob_android = app.second_device(&bob_phone, "Bob").await;
+    register(bob_android.clone(), json!({ "fcm_token": "tok-android", "computes_badge": true })).await;
+    let conv = app.create_direct(&alice, bob_phone.user_id).await;
+
+    app.send_text(&alice, conv, "1").await;
+    let sent = app.push.wait_for(2, 2000).await;
+    let by_token = |sent: &[bijsender::push::PushNotification], token: &str| sent.iter().find(|n| n.device_token == token).cloned().unwrap();
+    assert_eq!(by_token(&sent, "tok-phone").badge, None);
+    assert_eq!(by_token(&sent, "tok-android").badge, Some(1), "only APNs drops it");
+    assert!(sent.iter().all(|n| n.server == "https://bije.example.org"), "PUBLIC_URL without its final /");
+    app.push.clear();
+
+    // A read update on Android: the phone is still woken (silent), without a badge.
+    app.auth_put(&bob_android, &format!("/conversations/{conv}/read")).json(&json!({ "seq": 1 })).send().await.unwrap();
+    let sent = app.push.wait_for(1, 2000).await;
+    assert_eq!(sent[0].device_token, "tok-phone");
+    assert!(sent[0].silent);
+    assert_eq!(sent[0].badge, None);
+    assert_eq!(sent[0].server, "https://bije.example.org");
+    app.push.clear();
+
+    // An older build of the app registers again without the flag: the server sets the badge again.
+    register(bob_phone.clone(), json!({ "apns_token": "tok-phone" })).await;
+    app.send_text(&alice, conv, "2").await;
+    let sent = app.push.wait_for(2, 2000).await;
+    assert_eq!(by_token(&sent, "tok-phone").badge, Some(1));
 }

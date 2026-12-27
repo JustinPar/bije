@@ -3,6 +3,16 @@ package com.riento.bije.ui.bijoux
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
+import com.riento.bije.kit.accounts.ServerBadge
+import com.riento.bije.ui.components.CornerBadge
+import com.riento.bije.ui.components.LocalMediaBaseUrl
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +79,10 @@ data class BijouxContent(
     /** Why the list could not be loaded (offline, an older server); null when it was. */
     val error: String? = null,
     val hasMore: Boolean = false,
+    /** Multi-server: each Bijou's server badge, by Bijou id (empty with one account). */
+    val badges: Map<String, ServerBadge> = emptyMap(),
+    /** Each Bijou's server address, for its banner. */
+    val mediaBases: Map<String, String> = emptyMap(),
 )
 
 interface BijouxActions {
@@ -80,42 +95,68 @@ interface BijouxActions {
 
 /**
  * The Bijoux tab (iPhone `BijouxListView`): « À venir » (by day, week and month) and « Passés » (latest first),
- * the next page loading at the end of the list, « + » to create one.
+ * the next page loading at the end of the list, « + » to create one. Multi-server: one agenda for every account of
+ * [sessions], each Bijou with its server's badge when [badges] has them (two accounts or more).
  */
 @Composable
-fun BijouxScreen(live: LiveSession, onOpen: (String) -> Unit, onCreate: () -> Unit) {
+fun BijouxScreen(
+    sessions: Map<String, LiveSession>, badges: Map<String, ServerBadge> = emptyMap(),
+    onOpen: (accountId: String, bijouId: String) -> Unit, onCreate: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
+    val lives = sessions.entries.toList()
     var segment by rememberSaveable { mutableStateOf(BijouWhen.UPCOMING) }
-    var now by remember { mutableStateOf(live.bijoux.clock()) }
-    val upcoming by remember { live.store.observeBijoux(BijouWhen.UPCOMING) { live.bijoux.clock() } }.collectAsStateWithLifecycle(null)
-    val past by remember { live.store.observeBijoux(BijouWhen.PAST) { live.bijoux.clock() } }.collectAsStateWithLifecycle(null)
-    val hasMore by live.bijoux.hasMore.collectAsStateWithLifecycle()
-    val offline by live.connectivity.isOffline.collectAsStateWithLifecycle()
+    val clock = lives.firstOrNull()?.value?.bijoux?.clock ?: Instant::now
+    var now by remember { mutableStateOf(clock()) }
+    fun observe(which: String): Flow<List<Pair<String, BijouDto>>?> =
+        if (lives.isEmpty()) flowOf(emptyList())
+        else combine(lives.map { (id, live) -> live.store.observeBijoux(which) { live.bijoux.clock() }.map { list -> list.map { id to it } } }) { parts ->
+            parts.toList().flatten()
+        }
+    val upcoming by remember(sessions) { observe(BijouWhen.UPCOMING) }.collectAsStateWithLifecycle(null)
+    val past by remember(sessions) { observe(BijouWhen.PAST) }.collectAsStateWithLifecycle(null)
+    val hasMore by remember(sessions) {
+        if (lives.isEmpty()) flowOf(emptyMap()) else combine(lives.map { (id, live) -> live.bijoux.hasMore.map { id to it } }) { it.toMap() }
+    }.collectAsStateWithLifecycle(emptyMap())
+    val offline by remember(sessions) {
+        if (lives.isEmpty()) flowOf(false) else combine(lives.map { it.value.connectivity.isOffline }) { states -> states.any { it } }
+    }.collectAsStateWithLifecycle(false)
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var loadingMore by remember { mutableStateOf(false) }
 
+    // Each account loads its own; the tab shows an error only when none could.
     suspend fun load(which: String, more: Boolean = false) {
-        suspendRunCatching { live.bijoux.load(which, more) }
-            .onSuccess { errors = errors - which }
-            .onFailure { errors = errors + (which to UserFacingError.message(it)) }
+        val targets = lives.filter { !more || which in hasMore[it.key].orEmpty() }
+        val failures = targets.map { (_, live) -> scope.async { suspendRunCatching { live.bijoux.load(which, more) }.exceptionOrNull() } }.awaitAll()
+        val firstFailure = failures.filterNotNull().firstOrNull()
+        errors = if (firstFailure != null && failures.all { it != null }) errors + (which to UserFacingError.message(firstFailure)) else errors - which
     }
-    LaunchedEffect(segment) { load(segment) }
+    LaunchedEffect(segment, sessions.keys) { load(segment) }
     // What is over moves to « Passés » and the headings follow the day, without a change in the store.
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000)
-            now = live.bijoux.clock()
+            now = clock()
         }
     }
     val shown = if (segment == BijouWhen.PAST) past else upcoming
-    val list = shown.orEmpty().filter { if (segment == BijouWhen.PAST) it.isOver(now) else !it.isOver(now) }
+    val pairs = shown.orEmpty()
+        .filter { (_, b) -> if (segment == BijouWhen.PAST) b.isOver(now) else !b.isOver(now) }
+        .let { list -> if (segment == BijouWhen.PAST) list.sortedByDescending { it.second.startsAt } else list.sortedBy { it.second.startsAt } }
+    val accountOf = pairs.associate { (account, b) -> b.id to account }
     val choose: (String) -> Unit = { segment = it }
     val current = segment
     BijouxList(
-        BijouxContent(segment, list, now, loading = shown == null, error = errors[segment], hasMore = segment in hasMore), offline,
+        BijouxContent(
+            segment, pairs.map { it.second }, now, loading = shown == null, error = errors[segment],
+            hasMore = hasMore.values.any { segment in it },
+            badges = if (badges.isEmpty()) emptyMap() else accountOf.mapNotNull { (bijou, account) -> badges[account]?.let { bijou to it } }.toMap(),
+            mediaBases = accountOf.mapNotNull { (bijou, account) -> sessions[account]?.let { bijou to it.serverUrl } }.toMap(),
+        ),
+        offline,
         object : BijouxActions {
             override fun select(segment: String) = choose(segment)
-            override fun open(bijouId: String) = onOpen(bijouId)
+            override fun open(bijouId: String) { accountOf[bijouId]?.let { onOpen(it, bijouId) } }
             override fun create() = onCreate()
             override suspend fun refresh() = load(current)
             override fun loadMore() {
@@ -163,10 +204,10 @@ fun BijouxList(content: BijouxContent, offline: Boolean, actions: BijouxActions)
                     if (upcoming) {
                         BijouRules.listSections(content.bijoux, content.now).forEach { section ->
                             item("h-${section.title}") { SectionTitle(section.title) }
-                            items(section.bijoux, key = { it.id }) { BijouRow(it, content.now, actions::open) }
+                            items(section.bijoux, key = { it.id }) { AccountBijouRow(it, content, actions::open) }
                         }
                     } else {
-                        items(content.bijoux, key = { it.id }) { BijouRow(it, content.now, actions::open) }
+                        items(content.bijoux, key = { it.id }) { AccountBijouRow(it, content, actions::open) }
                     }
                     if (content.hasMore) {
                         item("more") {
@@ -205,15 +246,25 @@ private fun ErrorState(message: String, onRetry: () -> Unit) {
  * A row: the tile with its date tag, the name, « Samedi, 21 h · 8 participent », and my tag. The tab's lists, and the
  * « Bijoux » of a conversation's « Infos » (spec 2026-11-20-conversation-bijoux-design.md); [onOpen] gets its id.
  */
+/** A row of the tab: with its server's photos, and its badge (multi-server). */
 @Composable
-internal fun BijouRow(bijou: BijouDto, now: Instant, onOpen: (String) -> Unit) {
+private fun AccountBijouRow(bijou: BijouDto, content: BijouxContent, onOpen: (String) -> Unit) {
+    val base = content.mediaBases[bijou.id] ?: LocalMediaBaseUrl.current
+    CompositionLocalProvider(LocalMediaBaseUrl provides base) { BijouRow(bijou, content.now, onOpen, content.badges[bijou.id]) }
+}
+
+@Composable
+internal fun BijouRow(bijou: BijouDto, now: Instant, onOpen: (String) -> Unit, badge: ServerBadge? = null) {
     val cancelled = bijou.cancelledAt != null
     val tag = BijouRules.tag(bijou.status, cancelled, bijou.isOver(now))
     Row(
         Modifier.fillMaxWidth().clickable { onOpen(bijou.id) }.padding(horizontal = Spacing.l, vertical = Spacing.s).testTag("bijou-row-${bijou.id}"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
-        BijouTile(bijou.banner, bijou.startsAt, bijou.id)
+        Box {
+            BijouTile(bijou.banner, bijou.startsAt, bijou.id)
+            CornerBadge(badge, 56.dp)
+        }
         Column(Modifier.weight(1f)) {
             Text(bijou.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(

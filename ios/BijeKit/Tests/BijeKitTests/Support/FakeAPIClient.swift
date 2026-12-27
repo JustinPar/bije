@@ -130,7 +130,45 @@ final class FakeAPIClient: APIClient, @unchecked Sendable {
     }
 
     func logout() async throws { record("logout"); try voidResult.get() }
-    func registerPushToken(_ token: String) async throws { record("pushToken:\(token)"); try voidResult.get() }
+    /// Every `POST /devices/push-token` body, in order.
+    private(set) var pushTokenRequests: [PushTokenRequest] = []
+    func registerPushToken(_ request: PushTokenRequest) async throws {
+        record("pushToken:\(request.apnsToken)")
+        lock.withLock { pushTokenRequests.append(request) }
+        try voidResult.get()
+    }
+    func unregisterPushToken() async throws { record("deletePushToken"); try voidResult.get() }
+    /// `GET /auth/invite/{code}` (default: unscripted).
+    var inviteCheckResult: Result<InviteCheckDTO, Error> = .failure(FakeAPIClient.unscripted)
+    func checkInvite(code: String) async throws -> InviteCheckDTO { record("checkInvite:\(code)"); return try inviteCheckResult.get() }
+    /// `GET /users/me` (default: unscripted).
+    var meResult: Result<MeDTO, Error> = .failure(FakeAPIClient.unscripted)
+    func me() async throws -> MeDTO { record("me"); return try meResult.get() }
+    /// `GET /server/info` answers, in order; past the last one, the last again (default: unscripted).
+    var serverInfoResults: [Result<ServerInfoDTO, Error>] = []
+    func serverInfo() async throws -> ServerInfoDTO {
+        record("serverInfo")
+        let result: Result<ServerInfoDTO, Error>? = lock.withLock {
+            serverInfoResults.count > 1 ? serverInfoResults.removeFirst() : serverInfoResults.first
+        }
+        return try (result ?? .failure(FakeAPIClient.unscripted)).get()
+    }
+    /// The answer of `PATCH /server/info` and of the icon routes (default: unscripted).
+    var serverInfoChangeResult: Result<ServerInfoDTO, Error> = .failure(FakeAPIClient.unscripted)
+    private(set) var serverInfoChanges: [ServerInfoChange] = []
+    func updateServerInfo(_ change: ServerInfoChange) async throws -> ServerInfoDTO {
+        record("updateServerInfo")
+        lock.withLock { serverInfoChanges.append(change) }
+        return try serverInfoChangeResult.get()
+    }
+    func setServerIcon(mediaId: String) async throws -> ServerInfoDTO {
+        record("setServerIcon:\(mediaId)")
+        return try serverInfoChangeResult.get()
+    }
+    func removeServerIcon() async throws -> ServerInfoDTO {
+        record("removeServerIcon")
+        return try serverInfoChangeResult.get()
+    }
     func devices() async throws -> [DeviceDTO] { record("devices"); return [] }
     func revokeDevice(id: String) async throws { record("revoke:\(id)"); try voidResult.get() }
     func users() async throws -> [UserDTO] { record("users"); return usersResult }

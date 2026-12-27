@@ -629,7 +629,7 @@ async fn new_member_starts_with_nothing_unread() {
     app.send_text(&alice, conv, "quatre").await;
     let sent = app.push.wait_for(1, 2000).await;
     assert_eq!(sent[0].device_token, "tok-carol");
-    assert_eq!(sent[0].badge, 1);
+    assert_eq!(sent[0].badge, Some(1));
 }
 
 async fn last_read(app: &TestApp, conv: Uuid, user: Uuid) -> i64 {

@@ -64,7 +64,7 @@ final class VoicePlayer: NSObject {
         let token = tokens?.token()
         loading = Task { [weak self] in
             do {
-                let file = try await VoiceAudio.load(mediaId: mediaId, baseURL: baseURL, token: token, cache: VoiceAudio.defaultCache)
+                let file = try await VoiceAudio.load(mediaId: mediaId, baseURL: baseURL, token: token, cache: VoiceAudio.cache(for: baseURL))
                 self?.play(file: file, mediaId: mediaId)
             } catch VoiceAudioError.expired {
                 self?.failed(mediaId: mediaId, expired: true)

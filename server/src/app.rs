@@ -39,7 +39,8 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(auth_routes::login))
         .routes(routes!(auth_routes::web_register))
         .routes(routes!(auth_routes::web_login))
-        .routes(routes!(auth_routes::setup));
+        .routes(routes!(auth_routes::setup))
+        .routes(routes!(auth_routes::invite_info));
     if mcp_enabled {
         // The consent page checks a password, the registration writes a row: same budget as the sign-in.
         limited = limited
@@ -68,7 +69,7 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(crate::commands::remind::schedule))
         .routes(routes!(crate::commands::remind::mine))
         .routes(routes!(crate::commands::remind::cancel))
-        .routes(routes!(auth_routes::update_me, auth_routes::delete_me))
+        .routes(routes!(auth_routes::get_me, auth_routes::update_me, auth_routes::delete_me))
         .routes(routes!(crate::moderation::accept_terms))
         .routes(routes!(crate::moderation::block, crate::moderation::unblock))
         .routes(routes!(stats::my_stats_route))
@@ -129,11 +130,16 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(crate::bijoux::feed::serve))
         // Read by Apple (its CDN) to open a Bijou's link in the iPhone and Mac app.
         .routes(routes!(crate::app_links::apple_app_site_association))
+        // Called back by the push relay while this server registers with it (#13).
+        .routes(routes!(crate::push::relay::challenge))
         // The operator's pages (`legal.rs`): served before the web site, which no longer holds them.
         .routes(routes!(crate::legal::privacy))
         .routes(routes!(crate::legal::support))
         .routes(routes!(crate::legal::terms))
-        .routes(routes!(crate::legal::logo));
+        .routes(routes!(crate::legal::logo))
+        // The server's badge in the apps (multi-server): public reads, the administrator's changes.
+        .routes(routes!(crate::server_info::get_info, crate::server_info::update_info))
+        .routes(routes!(crate::server_info::get_icon, crate::server_info::set_icon, crate::server_info::delete_icon));
     if mcp_enabled {
         // AI agents (docs/superpowers/specs/2026-10-14-mcp-agents-design.md).
         let (schemas, paths, mcp_route) = routes!(mcp::handle);

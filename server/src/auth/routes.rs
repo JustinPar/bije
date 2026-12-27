@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{
     auth::{extractor::{AuthUser, SESSION_COOKIE}, generate_token, hash_password, hash_token, verify_password},
     db::is_unique_violation,
-    dto::{double_option, UserDto, USER_COLUMNS},
+    dto::{double_option, MeDto, UserDto, ME_COLUMNS, USER_COLUMNS},
     error::{AppError, AppResult, ErrorCode},
     state::AppState,
 };
@@ -43,7 +43,7 @@ pub struct LoginReq {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct SessionResp {
     pub token: String,
-    pub user: UserDto,
+    pub user: MeDto,
     pub device_id: Uuid,
 }
 
@@ -86,8 +86,9 @@ async fn create_device(db: &PgPool, user_id: Uuid, name: Option<String>) -> AppR
     Ok((device_id, token))
 }
 
-async fn fetch_user(db: &PgPool, id: Uuid) -> AppResult<UserDto> {
-    let user = sqlx::query_as::<_, UserDto>(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = $1"))
+/// Me, with what only I see (`MeDto`).
+async fn fetch_user(db: &PgPool, id: Uuid) -> AppResult<MeDto> {
+    let user = sqlx::query_as::<_, MeDto>(&format!("SELECT {ME_COLUMNS} FROM users WHERE id = $1"))
         .bind(id)
         .fetch_optional(db)
         .await?
@@ -101,7 +102,7 @@ async fn fetch_user(db: &PgPool, id: Uuid) -> AppResult<UserDto> {
     operation_id = "register",
     tag = "Auth",
     summary = r#"Sign up with an invitation"#,
-    description = r#"Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made in the apps (`POST /invites`) or on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. While the server has no human account, its setup code (`SETUP_CODE`, see `GET /auth/setup`) is accepted as `invite_code` too; the first account then gets a « Modération » group, chosen as the moderation group if none is. `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    description = r#"Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made in the apps (`POST /invites`) or on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. While the server has no human account, its setup code (`SETUP_CODE`, see `GET /auth/setup`) is accepted as `invite_code` too; the first account then gets a « Modération » group, chosen as the moderation group if none is. The first account of a server is its administrator (`server_admin`). `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
     responses(
         (status = 201, description = r#"Account created."#, body = crate::auth::routes::SessionResp),
         (status = 400, description = r#"`invalid_invite`: unknown, expired or used up code; `bad_request`: name or password refused, name taken."#, body = crate::error::ErrorBody),
@@ -140,14 +141,16 @@ pub async fn register(State(state): State<AppState>, Json(req): Json<RegisterReq
 
     let user_id = Uuid::new_v4();
     let inserted = sqlx::query(
-        "INSERT INTO users (id, display_name, password_hash, kind, terms_accepted_at, invited_by)
-         VALUES ($1, $2, $3, 'human', CASE WHEN $4 THEN now() END, $5)",
+        "INSERT INTO users (id, display_name, password_hash, kind, terms_accepted_at, invited_by, server_admin)
+         VALUES ($1, $2, $3, 'human', CASE WHEN $4 THEN now() END, $5, $6)",
     )
     .bind(user_id)
     .bind(&name)
     .bind(&password_hash)
     .bind(req.accepted_terms == Some(true))
     .bind(invited_by)
+    // The first account of a server is its administrator (`users.server_admin`).
+    .bind(first_account)
     .execute(&mut *tx)
     .await;
     match inserted {
@@ -204,6 +207,63 @@ pub async fn setup(State(state): State<AppState>) -> AppResult<Json<AuthSetupRes
     }))
 }
 
+/// What « Rejoindre » shows before signing up with an invitation link.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct InviteInfo {
+    /// The code still signs up: known, with uses left, not expired (or the server's setup code while it has no
+    /// account).
+    pub valid: bool,
+    /// The display name of the account that made the invitation; `null` when not valid, for an invitation of the
+    /// operator (`server invite`, the first invitation, the setup code) or of a deleted account.
+    #[schema(required = true)]
+    pub inviter_name: Option<String>,
+}
+
+/// An invitation code is 16 hex characters, a setup code a few dozen: anything longer is not looked up.
+const INVITE_CODE_MAX_CHARS: usize = 128;
+
+#[utoipa::path(
+    get,
+    path = "/auth/invite/{code}",
+    operation_id = "getInviteInfo",
+    tag = "Auth",
+    summary = r#"Who invites me?"#,
+    description = r#"Whether an invitation code (the last part of `<server>/invite/<code>`) still signs up, and who made it: « Rejoindre » shows « <inviter_name> t'invite sur ce serveur Bije. », or that the link is no longer valid. Always 200: an unknown, exhausted or expired code answers `valid: false`. While the server has no human account, its setup code is valid, without inviter. Using the code is `POST /auth/register`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`)."#,
+    params(
+        ("code", description = r#"The invitation code."#),
+    ),
+    responses(
+        (status = 200, description = r#"The invitation's state."#, body = crate::auth::routes::InviteInfo),
+        (status = 429, description = r#"`rate_limited`."#, body = crate::error::ErrorBody),
+    ),
+    security(()),
+)]
+pub async fn invite_info(State(state): State<AppState>, Path(code): Path<String>) -> AppResult<Json<InviteInfo>> {
+    let invalid = Json(InviteInfo { valid: false, inviter_name: None });
+    if code.is_empty() || code.chars().count() > INVITE_CODE_MAX_CHARS {
+        return Ok(invalid);
+    }
+    let invite: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT u.display_name FROM invites i
+         LEFT JOIN users u ON u.id = i.created_by AND u.kind = 'human' AND u.deleted_at IS NULL
+         WHERE i.code = $1 AND i.uses_left > 0 AND i.expires_at > now()",
+    )
+    .bind(&code)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some((inviter_name,)) = invite {
+        return Ok(Json(InviteInfo { valid: true, inviter_name }));
+    }
+    // Same rule as `register`: the setup code, trimmed and in lowercase, while there is no human account.
+    let setup_code = state.config.setup_code.as_ref().is_some_and(|setup| {
+        crate::auth::secret_matches(&code.trim().to_lowercase(), &setup.expose().trim().to_lowercase())
+    });
+    if setup_code && !crate::auth::has_human_account(&state.db).await? {
+        return Ok(Json(InviteInfo { valid: true, inviter_name: None }));
+    }
+    Ok(invalid)
+}
+
 #[utoipa::path(
     post,
     path = "/auth/login",
@@ -242,7 +302,7 @@ pub async fn login(State(state): State<AppState>, Json(req): Json<LoginReq>) -> 
 /// The web's answer to a sign-in: the token travels in the cookie, never in the body.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct WebSessionResp {
-    pub user: UserDto,
+    pub user: MeDto,
     pub device_id: Uuid,
 }
 
@@ -346,6 +406,50 @@ pub struct PushTokenReq {
     pub fcm_token: Option<String>,
     #[serde(default)]
     pub web_push: Option<serde_json::Value>,
+    /// `true`: the app computes its icon badge itself (the sum over all its accounts, multi-server), so its APNs
+    /// notifications carry no `badge`. Absent or `false`: the server sets the badge, as for older apps. Stored with
+    /// the token, at each call.
+    #[serde(default)]
+    pub computes_badge: Option<bool>,
+    /// The device's X25519 public key for the push relay (#13): 32 bytes, base64. Sent with `key_id`, alongside
+    /// `apns_token` or `fcm_token`: the notifications then go through the relay, sealed for this key
+    /// (libsodium `crypto_box_seal`). Absent: sent in clear, directly, if the server has its own APNs and FCM keys.
+    /// Stored with the token, at each call.
+    #[serde(default)]
+    pub push_key: Option<String>,
+    /// The key's short name, chosen by the app (1 to 32 characters among `A-Z a-z 0-9 - _`): every relayed
+    /// notification carries it, in clear, for the app to find the account's key.
+    #[serde(default)]
+    pub key_id: Option<String>,
+    /// `true`: `apns_token` is from Apple's sandbox (a development build of the app). Absent or `false`: production
+    /// (TestFlight, App Store).
+    #[serde(default)]
+    pub apns_sandbox: Option<bool>,
+}
+
+/// `key_id` of `POST /devices/push-token`: at most this many characters.
+pub const PUSH_KEY_ID_MAX_CHARS: usize = 32;
+
+/// `push_key` and `key_id`, checked: both or neither, a 32-byte key, a short id.
+fn relay_key(req: &PushTokenReq) -> Result<Option<(String, String)>, AppError> {
+    match (req.push_key.as_deref().map(str::trim), req.key_id.as_deref().map(str::trim)) {
+        (None, None) => Ok(None),
+        (Some(key), Some(id)) => {
+            if req.web_push.is_some() {
+                return Err(AppError::bad_request("push_key goes with apns_token or fcm_token, not web_push"));
+            }
+            if crate::push::seal::decode_push_key(key).is_none() {
+                return Err(AppError::bad_request("push_key must be 32 bytes in base64"));
+            }
+            let valid_id = (1..=PUSH_KEY_ID_MAX_CHARS).contains(&id.len())
+                && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+            if !valid_id {
+                return Err(AppError::bad_request(format!("key_id must be 1 to {PUSH_KEY_ID_MAX_CHARS} characters among A-Z a-z 0-9 - _")));
+            }
+            Ok(Some((key.to_string(), id.to_string())))
+        }
+        _ => Err(AppError::bad_request("send push_key and key_id together")),
+    }
 }
 
 #[utoipa::path(
@@ -354,14 +458,15 @@ pub struct PushTokenReq {
     operation_id = "setPushToken",
     tag = "Devices",
     summary = r#"Get notifications"#,
-    description = r#"Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser)."#,
+    description = r#"Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. `computes_badge: true` (an app that counts its icon badge over all its accounts): APNs notifications then carry no `badge`; every notification carries `server`, the server's address. `push_key` and `key_id` (with `apns_token` or `fcm_token`): the notifications go through the push relay, sealed for this key; `apns_sandbox: true` for a development build's APNs token. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser)."#,
     responses(
         (status = 204, description = r#"Done."#),
-        (status = 400, description = r#"`bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service."#, body = crate::error::ErrorBody),
+        (status = 400, description = r#"`bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service, a `push_key` without `key_id` (or the reverse), not 32 bytes of base64, or with `web_push`, an invalid `key_id`."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
     ),
 )]
 pub async fn push_token(State(state): State<AppState>, auth: AuthUser, Json(req): Json<PushTokenReq>) -> AppResult<StatusCode> {
+    let relay_key = relay_key(&req)?;
     let web_push = match req.web_push {
         None => None,
         Some(value) => {
@@ -403,11 +508,17 @@ pub async fn push_token(State(state): State<AppState>, auth: AuthUser, Json(req)
     .bind(only_mine)
     .execute(&mut *tx)
     .await?;
-    sqlx::query(&format!("UPDATE devices SET {column} = $2 WHERE id = $1"))
-        .bind(auth.device_id)
-        .bind(token)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(&format!(
+        "UPDATE devices SET {column} = $2, computes_badge = $3, push_key = $4, push_key_id = $5, apns_sandbox = $6 WHERE id = $1"
+    ))
+    .bind(auth.device_id)
+    .bind(token)
+    .bind(req.computes_badge == Some(true))
+    .bind(relay_key.as_ref().map(|(key, _)| key))
+    .bind(relay_key.as_ref().map(|(_, id)| id))
+    .bind(req.apns_sandbox == Some(true))
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -420,14 +531,14 @@ pub async fn push_token(State(state): State<AppState>, auth: AuthUser, Json(req)
     operation_id = "deletePushToken",
     tag = "Devices",
     summary = r#"Stop notifications"#,
-    description = r#"Removes the calling device's APNs, FCM and Web Push tokens."#,
+    description = r#"Removes the calling device's APNs, FCM and Web Push tokens, and its `push_key`."#,
     responses(
         (status = 204, description = r#"Done."#),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
     ),
 )]
 pub async fn delete_push_token(State(state): State<AppState>, auth: AuthUser) -> AppResult<StatusCode> {
-    sqlx::query("UPDATE devices SET apns_token = NULL, fcm_token = NULL, web_push = NULL WHERE id = $1")
+    sqlx::query("UPDATE devices SET apns_token = NULL, fcm_token = NULL, web_push = NULL, push_key = NULL, push_key_id = NULL WHERE id = $1")
         .bind(auth.device_id)
         .execute(&state.db)
         .await?;
@@ -588,6 +699,22 @@ pub async fn list_users(State(state): State<AppState>, _auth: AuthUser) -> AppRe
     Ok(Json(UserList { users }))
 }
 
+#[utoipa::path(
+    get,
+    path = "/users/me",
+    operation_id = "getMe",
+    tag = "Users",
+    summary = r#"My profile"#,
+    description = r#"My `UserDto`, plus what only I see of myself: `server_admin`."#,
+    responses(
+        (status = 200, description = r#"My profile."#, body = crate::dto::MeDto),
+        (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
+    ),
+)]
+pub async fn get_me(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<MeDto>> {
+    Ok(Json(fetch_user(&state.db, auth.user_id).await?))
+}
+
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct UpdateMeReq {
     #[serde(default)]
@@ -608,12 +735,12 @@ pub struct UpdateMeReq {
     summary = r#"Edit my profile"#,
     description = r#"Name, photo, bubble style. An absent field is unchanged; `avatar_media_id: null` removes the photo, `message_style: null` goes back to the default bubbles. A change emits `user.updated` for everyone."#,
     responses(
-        (status = 200, description = r#"My profile."#, body = crate::dto::UserDto),
+        (status = 200, description = r#"My profile."#, body = crate::dto::MeDto),
         (status = 400, description = r#"`bad_request`: name refused or taken, a media that is not a still image I uploaded, an invalid style or a contrast under 4.5."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
     ),
 )]
-pub async fn update_me(State(state): State<AppState>, auth: AuthUser, Json(req): Json<UpdateMeReq>) -> AppResult<Json<UserDto>> {
+pub async fn update_me(State(state): State<AppState>, auth: AuthUser, Json(req): Json<UpdateMeReq>) -> AppResult<Json<MeDto>> {
     // Validate everything before writing anything.
     let name = req.display_name.as_deref().map(validate_display_name).transpose()?;
     let style = match &req.message_style {
@@ -668,7 +795,7 @@ pub async fn update_me(State(state): State<AppState>, auth: AuthUser, Json(req):
     crate::events::emit(&mut tx, None, crate::events::EventType::UserUpdated, &serde_json::json!({ "user": user })).await?;
     tx.commit().await?;
     crate::events::poke_everyone(&state);
-    Ok(Json(user))
+    Ok(Json(fetch_user(&state.db, auth.user_id).await?))
 }
 
 /// The name every deleted account takes; their past messages stay, under this author.
@@ -755,6 +882,7 @@ pub async fn delete_account(state: &AppState, user_id: Uuid) -> AppResult<()> {
                 text_color = NULL, font = NULL, quick_reactions = NULL, show_others_styles = DEFAULT,
                 auto_save_photos = DEFAULT,
                 auto_save_videos = DEFAULT,
+                server_admin = false,
                 deleted_at = now()
          WHERE id = $1",
     )
@@ -768,6 +896,7 @@ pub async fn delete_account(state: &AppState, user_id: Uuid) -> AppResult<()> {
            AND NOT EXISTS (SELECT 1 FROM conversations WHERE avatar_media_id = md.id)
            AND NOT EXISTS (SELECT 1 FROM users WHERE avatar_media_id = md.id)
            AND NOT EXISTS (SELECT 1 FROM bijoux WHERE banner_media_id = md.id)
+           AND NOT EXISTS (SELECT 1 FROM server_appearance WHERE icon_media_id = md.id)
          RETURNING md.path, md.thumb_path",
     )
     .bind(user_id)

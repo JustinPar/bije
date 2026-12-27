@@ -425,8 +425,9 @@ enum UITestHooks {
     /// The delay counts from the moment a conversation is open, so the test does not depend on
     /// how long the launch took.
     @MainActor
-    static func scheduleNotificationTap(on navigator: AppNavigator, session: SessionController) {
+    static func scheduleNotificationTap(on navigator: AppNavigator, accounts: AccountManager) {
         let defaults = UserDefaults.standard
+        let session = FirstSession(accounts: accounts)
         if let bijouId = defaults.string(forKey: "BijeUITestNotificationBijou") {
             Task { @MainActor in
                 while session.live == nil { try? await Task.sleep(for: .milliseconds(100)) }
@@ -460,6 +461,13 @@ enum UITestHooks {
             navigator.pendingConversationId = id
         }
     }
+}
+
+/// The first account's session, as the single session the UI test hooks wait for.
+@MainActor
+struct FirstSession {
+    let accounts: AccountManager
+    var live: LiveSession? { accounts.lives.first?.live }
 }
 
 /// A dot the fixtures show in place of the session's (`publicGroupsDot`).

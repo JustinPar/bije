@@ -1,0 +1,24 @@
+# The push relay (#13): bije-relay, alone in its image. Build from the repository root:
+#   docker build -f Dockerfile.relay -t bije-relay .
+# Configuration: relay/README.md. No database, no volume.
+
+FROM rust:1.98.1-slim-bookworm AS relay
+WORKDIR /src
+COPY push-core push-core
+COPY relay relay
+ARG RAILWAY_GIT_COMMIT_SHA=""
+RUN cd relay \
+ && if [ -n "$RAILWAY_GIT_COMMIT_SHA" ]; then export BIJE_BUILD_ID="$(printf %s "$RAILWAY_GIT_COMMIT_SHA" | cut -c1-12)"; fi \
+ && cargo build --release --locked --bin bije-relay \
+ && cp target/release/bije-relay /bije-relay
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=relay /bije-relay /usr/local/bin/bije-relay
+ENV PORT=8080 \
+    RUST_LOG=info
+EXPOSE 8080
+USER nobody
+ENTRYPOINT ["/usr/local/bin/bije-relay"]

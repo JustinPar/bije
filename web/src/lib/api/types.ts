@@ -17,6 +17,25 @@ export interface User {
   deleted?: boolean
 }
 
+/** Me, as only I see myself (`MeDto`): the `user` of `GET /users/me`, of the session, of `PATCH /users/me`. */
+export interface Me extends User {
+  /** I am the server's administrator (« Mon serveur »). Absent from an older server: false. */
+  server_admin?: boolean
+}
+
+/** `GET /server/info` (public, multi-server spec 2026-12-27): the server's name, short name, colour and icon. */
+export interface ServerInfo {
+  /** 1 to 60 characters. */
+  name: string
+  /** 1 to 12 characters. */
+  short_name: string
+  /** One of the palette's 8 colours; null: none, derived from the address. */
+  color: string | null
+  /** `<PUBLIC_URL>/server/icon?v=…`; null: the short name's first letter on the colour. */
+  icon_url: string | null
+  updated_at: Timestamp
+}
+
 export interface Conversation {
   id: Uuid
   kind: 'direct' | 'group'
@@ -436,7 +455,7 @@ export interface Device {
 }
 
 export interface WebSession {
-  user: User
+  user: Me
   device_id: Uuid
 }
 

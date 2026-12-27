@@ -187,3 +187,56 @@ async fn an_invitation_asked_while_the_account_is_being_deleted_is_refused() {
     let invites: i64 = sqlx::query_scalar("SELECT count(*) FROM invites WHERE created_by = $1").bind(lea.user_id).fetch_one(&app.db).await.unwrap();
     assert_eq!(invites, 0);
 }
+
+async fn invite_info(app: &TestApp, code: &str) -> Value {
+    let resp = app.get(&format!("/auth/invite/{code}")).send().await.unwrap();
+    assert_eq!(resp.status(), 200);
+    resp.json().await.unwrap()
+}
+
+#[tokio::test]
+async fn invite_info_names_the_inviter_of_a_valid_code_only() {
+    let app = TestApp::spawn_with(|c| c.setup_code = Some(bijsender::config::Secret::new("Setup-Code-0123"))).await;
+    let invalid = json!({ "valid": false, "inviter_name": null });
+    // No account yet: the setup code is valid (any case), without inviter.
+    assert_eq!(invite_info(&app, "setup-code-0123").await, json!({ "valid": true, "inviter_name": null }));
+    let lea = app.register("Léa").await;
+    assert_eq!(invite_info(&app, "setup-code-0123").await, invalid, "only for the first account");
+
+    let code = create(&app, &lea, json!({ "uses": 1 })).await.json::<Value>().await.unwrap()["code"].as_str().unwrap().to_string();
+    assert_eq!(invite_info(&app, &code).await, json!({ "valid": true, "inviter_name": "Léa" }));
+    let operator = bijsender::auth::create_invite(&app.db, None, 1, 7).await.unwrap();
+    assert_eq!(invite_info(&app, &operator).await, json!({ "valid": true, "inviter_name": null }), "server invite");
+
+    // Used up, expired, unknown, absurd: not valid, still 200.
+    let resp = app
+        .post("/auth/register")
+        .json(&json!({ "invite_code": code, "display_name": "Tom", "password": "correct horse" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 201);
+    assert_eq!(invite_info(&app, &code).await, invalid);
+    sqlx::query("UPDATE invites SET expires_at = now() - interval '1 minute' WHERE code = $1").bind(&operator).execute(&app.db).await.unwrap();
+    assert_eq!(invite_info(&app, &operator).await, invalid);
+    assert_eq!(invite_info(&app, "0123456789abcdef").await, invalid);
+    assert_eq!(invite_info(&app, &"x".repeat(500)).await, invalid);
+
+    // The inviter's account is deleted: still valid if the code survived, but without a name.
+    let code = create(&app, &lea, json!({})).await.json::<Value>().await.unwrap()["code"].as_str().unwrap().to_string();
+    sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1").bind(lea.user_id).execute(&app.db).await.unwrap();
+    assert_eq!(invite_info(&app, &code).await, json!({ "valid": true, "inviter_name": null }));
+}
+
+#[tokio::test]
+async fn invite_info_is_rate_limited_with_the_sign_in() {
+    let app = TestApp::spawn_with(|c| {
+        c.auth_rate_burst = 2;
+        c.auth_rate_refill_secs = 60;
+    })
+    .await;
+    for _ in 0..2 {
+        assert_eq!(app.get("/auth/invite/0123456789abcdef").send().await.unwrap().status(), 200);
+    }
+    assert_error(app.get("/auth/invite/0123456789abcdef").send().await.unwrap(), 429, "rate_limited").await;
+}

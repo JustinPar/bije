@@ -12,9 +12,10 @@ import kotlinx.coroutines.runBlocking
 class BijeMessagingService : FirebaseMessagingService() {
     private val services get() = (application as BijeApplication).services
 
+    /** A renewed token goes to every account's server, each with its own key (multi-server, #13). */
     override fun onNewToken(token: String) {
-        val live = services.session.live.value ?: return // posted after the next sign-in
-        runBlocking { live.registerPushToken(token) }
+        val lives = services.accounts.lives.value.values // none: posted after the next sign-in
+        runBlocking { lives.forEach { it.registerPushToken(token) } }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

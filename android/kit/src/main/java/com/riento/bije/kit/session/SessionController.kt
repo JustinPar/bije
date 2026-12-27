@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
 /** How a session builds its network clients: real ones in the app, fakes in tests. */
-class SessionDependencies(
+data class SessionDependencies(
     val makeApi: (baseUrl: String, tokens: TokenStore, hooks: ApiHooks) -> ApiClient,
     val makeSocket: (webSocketUrl: String, tokens: TokenStore) -> SocketClient,
     val networkUpdates: () -> Flow<Boolean> = { emptyFlow() },
@@ -25,6 +25,10 @@ class SessionDependencies(
     val legacySettings: LegacySettingsSource? = null,
     /** Whether the phone is on an unmetered network now (#358); false in tests. */
     val isUnmetered: () -> Boolean = { false },
+    /** This account's push relay key (#13); null in tests. */
+    val pushKey: com.riento.bije.kit.push.PushKey? = null,
+    /** « Notifications de ce serveur » (multi-server): off, the FCM token is not posted to this server. */
+    val pushEnabled: () -> Boolean = { true },
 )
 
 /** Onboarding ⇄ logged in (BijeKit `SessionController`). Owns the token and the [LiveSession]. */
@@ -167,6 +171,7 @@ class SessionController(
         val live = LiveSession(
             me, serverUrl, store, api, tokens, socket, connectivity, dependencies.networkUpdates(),
             pushTokens = dependencies.pushTokens, legacySettings = dependencies.legacySettings, isUnmetered = dependencies.isUnmetered,
+            pushKey = dependencies.pushKey, pushEnabled = dependencies.pushEnabled,
         )
         // Only the current session may end the session: a stopped one finishing a request late is ignored.
         live.onUnauthorized = {

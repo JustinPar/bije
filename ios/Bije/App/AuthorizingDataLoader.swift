@@ -7,26 +7,33 @@ import Nuke
 /// No URLCache: photos are cached once, in Nuke's DataCache, which logout empties.
 final class AuthorizingDataLoader: DataLoading, @unchecked Sendable {
     private let inner = DataLoader(configuration: .bijeNoCache)
-    private let tokens: TokenStore
     private let lock = NSLock()
-    private var _baseURL: URL?
+    /// Every account's server and token (multi-server): a media of a server gets that account's token only.
+    private var servers: [String: (baseURL: URL, tokens: TokenStore)] = [:]
 
-    init(tokens: TokenStore) {
-        self.tokens = tokens
+    init() {}
+
+    /// Set when an account's session starts, removed when it ends.
+    func setServer(_ baseURL: URL, tokens: TokenStore, accountId: String) {
+        lock.withLock { servers[accountId] = (baseURL: baseURL, tokens: tokens) }
     }
 
-    /// Set when a session starts, cleared when it ends.
-    var baseURL: URL? {
-        get { lock.withLock { _baseURL } }
-        set { lock.withLock { _baseURL = newValue } }
+    func removeServer(accountId: String) {
+        lock.withLock { servers[accountId] = nil }
+    }
+
+    func removeAll() {
+        lock.withLock { servers.removeAll() }
     }
 
     func loadData(with request: URLRequest,
                   didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
                   completion: @escaping @Sendable (Error?) -> Void) -> any Cancellable {
         var outgoing = request
-        if let baseURL {
-            outgoing = MediaAuth.authorize(request, baseURL: baseURL, token: tokens.token())
+        // The server of the request first, by its address alone: the Keychain is read only for that account.
+        let server = lock.withLock { servers.values.first { MediaAuth.isOnServer(request.url, baseURL: $0.baseURL) } }
+        if let server {
+            outgoing = MediaAuth.authorize(request, baseURL: server.baseURL, token: server.tokens.token())
         }
         return inner.loadData(with: outgoing, didReceiveData: didReceiveData, completion: completion)
     }

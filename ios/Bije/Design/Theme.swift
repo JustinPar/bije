@@ -142,6 +142,8 @@ enum Theme {
 extension EnvironmentValues {
     /// Server base URL for `GET /media/*`; nil in previews (images show a placeholder).
     @Entry var mediaBaseURL: URL? = nil
+    /// The account of the screen (multi-server): set with its session by `accountScoped`.
+    @Entry var accountId: String? = nil
     /// Whether others' styles show in this conversation (my choice there, else « Afficher les styles des
     /// autres », both among my settings): observed once by the conversation screen for all its bubbles,
     /// rather than by each bubble.

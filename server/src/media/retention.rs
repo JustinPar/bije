@@ -45,8 +45,8 @@ pub async fn expire_voice_audio(state: &AppState, days: u32) -> AppResult<u64> {
 pub const ORPHAN_GRACE_HOURS: i32 = 24;
 
 /// Deletes the media nothing uses any more, row and files (#147): the photo, recording or file of a
-/// deleted message, and uploads never attached. Kept: what a message, a profile, a group or a link
-/// preview points to, and anything younger than `ORPHAN_GRACE_HOURS`. The rows go first; a file left
+/// deleted message, and uploads never attached. Kept: what a message, a profile, a group, a link
+/// preview or the server's icon points to, and anything younger than `ORPHAN_GRACE_HOURS`. The rows go first; a file left
 /// behind is only logged (as when an account is deleted).
 pub async fn purge_orphan_media(state: &AppState) -> AppResult<u64> {
     let deleted: Vec<(String, String)> = sqlx::query_as(
@@ -57,6 +57,7 @@ pub async fn purge_orphan_media(state: &AppState) -> AppResult<u64> {
            AND NOT EXISTS (SELECT 1 FROM bijoux WHERE banner_media_id = md.id)
            AND NOT EXISTS (SELECT 1 FROM conversations WHERE avatar_media_id = md.id)
            AND NOT EXISTS (SELECT 1 FROM link_previews WHERE image_media_id = md.id)
+           AND NOT EXISTS (SELECT 1 FROM server_appearance WHERE icon_media_id = md.id)
          RETURNING md.path, md.thumb_path",
     )
     .bind(ORPHAN_GRACE_HOURS)

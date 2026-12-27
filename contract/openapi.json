@@ -196,7 +196,7 @@
           "Devices"
         ],
         "summary": "Get notifications",
-        "description": "Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser).",
+        "description": "Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. `computes_badge: true` (an app that counts its icon badge over all its accounts): APNs notifications then carry no `badge`; every notification carries `server`, the server's address. `push_key` and `key_id` (with `apns_token` or `fcm_token`): the notifications go through the push relay, sealed for this key; `apns_sandbox: true` for a development build's APNs token. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser).",
         "operationId": "setPushToken",
         "requestBody": {
           "content": {
@@ -213,7 +213,7 @@
             "description": "Done."
           },
           "400": {
-            "description": "`bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service.",
+            "description": "`bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service, a `push_key` without `key_id` (or the reverse), not 32 bytes of base64, or with `web_push`, an invalid `key_id`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -239,7 +239,7 @@
           "Devices"
         ],
         "summary": "Stop notifications",
-        "description": "Removes the calling device's APNs, FCM and Web Push tokens.",
+        "description": "Removes the calling device's APNs, FCM and Web Push tokens, and its `push_key`.",
         "operationId": "deletePushToken",
         "responses": {
           "204": {
@@ -828,6 +828,41 @@
       }
     },
     "/users/me": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "My profile",
+        "description": "My `UserDto`, plus what only I see of myself: `server_admin`.",
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "description": "My profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeDto"
+                },
+                "examples": {
+                  "user": {
+                    "$ref": "#/components/examples/user"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "Users"
@@ -892,7 +927,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserDto"
+                  "$ref": "#/components/schemas/MeDto"
                 },
                 "examples": {
                   "user": {
@@ -5611,6 +5646,52 @@
         ]
       }
     },
+    "/.well-known/bije-relay/{nonce}": {
+      "get": {
+        "tags": [
+          "Push relay"
+        ],
+        "summary": "Push relay challenge",
+        "description": "Called by the push relay while this server registers with it: answers the nonce in the address, as plain text, if the server sent it to its relay less than two minutes ago.",
+        "operationId": "pushRelayChallenge",
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "path",
+            "description": "The nonce of the server's `POST /v1/servers` to its relay.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The nonce.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no registration under way with this nonce, or no relay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/confidentialite.html": {
       "get": {
         "tags": [
@@ -5709,6 +5790,272 @@
         "security": [
           {}
         ]
+      }
+    },
+    "/server/info": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "The server's name, colour and icon",
+        "description": "What the apps show of the server: its badge (icon, else the short name's first letter on its colour), its name in the accounts and « Rejoindre », its short name in the filters and notifications. Public: read before signing up. Chosen by the server's administrator (`PATCH /server/info`, `PUT /server/icon`); until then, from the server's variables: `SERVER_NAME` (else `OPERATOR_NAME`, else the host of its address), `SERVER_SHORT_NAME` (else the name's first word, 12 characters at most), `SERVER_COLOR` (else none). A change emits `server.updated`.",
+        "operationId": "getServerInfo",
+        "responses": {
+          "200": {
+            "description": "The server's appearance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                },
+                "examples": {
+                  "server_info": {
+                    "$ref": "#/components/examples/server_info"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Change the server's name or colour",
+        "description": "For the server's administrator (`server_admin` of `GET /users/me`), in « Mon serveur ». An absent field is unchanged; `null` brings a field back to its default, from the server's variables (`SERVER_NAME`, `SERVER_SHORT_NAME`, `SERVER_COLOR`). Emits `server.updated` for everyone.",
+        "operationId": "updateServerInfo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateServerInfoReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The server's appearance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                },
+                "examples": {
+                  "server_info": {
+                    "$ref": "#/components/examples/server_info"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`: a name of 0 or over 60 characters, a short name of 0 or over 12, a colour outside the palette.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not the server's administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/icon": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "The server's icon",
+        "description": "The image, JPEG. Public. `ETag` names the image: send it back as `If-None-Match` to get 304 while it has not changed. `icon_url` of `GET /server/info` adds `?v=<version>`: that address never changes content.",
+        "operationId": "getServerIcon",
+        "parameters": [
+          {
+            "name": "v",
+            "in": "query",
+            "description": "The version from `icon_url`: ignored by the server, it only makes the address change with the image.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The `ETag` received with the image.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The icon. `Cache-Control: no-cache` and `ETag`.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Unchanged since that `ETag`."
+          },
+          "404": {
+            "description": "`not_found`: the server has no icon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      },
+      "put": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Change the server's icon",
+        "description": "For the server's administrator. The image is first uploaded as a profile photo (`POST /media`, `purpose=avatar`: a still JPEG, 1024 px at most), cropped square by the app. Emits `server.updated` for everyone; `icon_url` changes.",
+        "operationId": "setServerIcon",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetServerIconReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The server's appearance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                },
+                "examples": {
+                  "server_info": {
+                    "$ref": "#/components/examples/server_info"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`: a media that is not a still image I uploaded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not the server's administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Remove the server's icon",
+        "description": "For the server's administrator: the apps show the short name's first letter on the colour again. Emits `server.updated` for everyone.",
+        "operationId": "deleteServerIcon",
+        "responses": {
+          "200": {
+            "description": "The server's appearance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                },
+                "examples": {
+                  "server_info": {
+                    "$ref": "#/components/examples/server_info"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not the server's administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/.well-known/oauth-protected-resource": {
@@ -5921,7 +6268,7 @@
           "Auth"
         ],
         "summary": "Sign up with an invitation",
-        "description": "Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made in the apps (`POST /invites`) or on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. While the server has no human account, its setup code (`SETUP_CODE`, see `GET /auth/setup`) is accepted as `invite_code` too; the first account then gets a « Modération » group, chosen as the moderation group if none is. `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).",
+        "description": "Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made in the apps (`POST /invites`) or on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. While the server has no human account, its setup code (`SETUP_CODE`, see `GET /auth/setup`) is accepted as `invite_code` too; the first account then gets a « Modération » group, chosen as the moderation group if none is. The first account of a server is its administrator (`server_admin`). `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -6190,6 +6537,57 @@
                 "examples": {
                   "auth_setup": {
                     "$ref": "#/components/examples/auth_setup"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/auth/invite/{code}": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Who invites me?",
+        "description": "Whether an invitation code (the last part of `<server>/invite/<code>`) still signs up, and who made it: « Rejoindre » shows « <inviter_name> t'invite sur ce serveur Bije. », or that the link is no longer valid. Always 200: an unknown, exhausted or expired code answers `valid: false`. While the server has no human account, its setup code is valid, without inviter. Using the code is `POST /auth/register`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).",
+        "operationId": "getInviteInfo",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The invitation code.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invitation's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteInfo"
+                },
+                "examples": {
+                  "invite_info": {
+                    "$ref": "#/components/examples/invite_info"
                   }
                 }
               }
@@ -8452,6 +8850,44 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The server's name, short name, colour or icon changed: reload `GET /server/info`. To everyone.",
+            "required": [
+              "id",
+              "conversation_id",
+              "payload",
+              "created_at",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "conversation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "Always null."
+              },
+              "payload": {
+                "$ref": "#/components/schemas/Empty"
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "server.updated"
+                ]
+              }
+            }
           }
         ],
         "description": "An event of `/sync`. Apply them in `id` order; ignore a `type` you do not know."
@@ -8566,7 +9002,8 @@
           "transcription",
           "version",
           "started_at",
-          "media_bytes"
+          "media_bytes",
+          "push"
         ],
         "properties": {
           "status": {
@@ -8601,6 +9038,10 @@
             "format": "int64",
             "description": "Bytes of stored media at the last daily measure; null right after a start.",
             "minimum": 0
+          },
+          "push": {
+            "type": "string",
+            "description": "Notifications to the iPhone, Mac and Android apps: `relay` (through the push relay, sealed; devices without a\n`push_key` still directly if the server has its own keys), `direct` (only the server's own APNs or FCM keys) or\n`off`."
           }
         }
       },
@@ -8664,6 +9105,27 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "InviteInfo": {
+        "type": "object",
+        "description": "What « Rejoindre » shows before signing up with an invitation link.",
+        "required": [
+          "valid",
+          "inviter_name"
+        ],
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "The code still signs up: known, with uses left, not expired (or the server's setup code while it has no\naccount)."
+          },
+          "inviter_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the account that made the invitation; `null` when not valid, for an invitation of the\noperator (`server invite`, the first invitation, the setup code) or of a deleted account."
           }
         }
       },
@@ -8879,6 +9341,23 @@
             ]
           }
         }
+      },
+      "MeDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UserDto"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "server_admin": {
+                "type": "boolean",
+                "description": "I am the server's administrator: I choose its name, colour and icon (« Mon serveur », `PATCH /server/info`).\nThe first account of a server is; `server admin <name> on|off` changes it. A server older than 2026-12-27\nomits it (read as false)."
+              }
+            }
+          }
+        ],
+        "description": "Me, as only I see myself: my `UserDto` and what the others never see of me."
       },
       "MediaPurpose": {
         "type": "string",
@@ -9895,7 +10374,35 @@
               "null"
             ]
           },
-          "web_push": {}
+          "web_push": {},
+          "computes_badge": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: the app computes its icon badge itself (the sum over all its accounts, multi-server), so its APNs\nnotifications carry no `badge`. Absent or `false`: the server sets the badge, as for older apps. Stored with\nthe token, at each call."
+          },
+          "push_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device's X25519 public key for the push relay (#13): 32 bytes, base64. Sent with `key_id`, alongside\n`apns_token` or `fcm_token`: the notifications then go through the relay, sealed for this key\n(libsodium `crypto_box_seal`). Absent: sent in clear, directly, if the server has its own APNs and FCM keys.\nStored with the token, at each call."
+          },
+          "key_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key's short name, chosen by the app (1 to 32 characters among `A-Z a-z 0-9 - _`): every relayed\nnotification carries it, in clear, for the app to find the account's key."
+          },
+          "apns_sandbox": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true`: `apns_token` is from Apple's sandbox (a development build of the app). Absent or `false`: production\n(TestFlight, App Store)."
+          }
         }
       },
       "QuickReactionsReq": {
@@ -10297,6 +10804,46 @@
           }
         }
       },
+      "ServerInfo": {
+        "type": "object",
+        "description": "What the apps show of a server: `GET /server/info`.",
+        "required": [
+          "name",
+          "short_name",
+          "color",
+          "icon_url",
+          "updated_at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "« Asso du quartier »: 1 to 60 characters."
+          },
+          "short_name": {
+            "type": "string",
+            "description": "« Asso »: 1 to 12 characters, in the filters and the notifications."
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the palette's 8 colours (`#2450ff`, `#0f9f6e`, `#e8710a`, `#7c3aed`, `#db2777`, `#0891b2`, `#ca8a04`,\n`#475569`); `null`: none, the apps pick one from the server's address."
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The icon (`GET /server/icon`, with a version that changes with the image); `null`: none, the apps show the\nshort name's first letter on the colour."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last change of the appearance."
+          }
+        }
+      },
       "ServerMessage": {
         "oneOf": [
           {
@@ -10393,7 +10940,7 @@
             "type": "string"
           },
           "user": {
-            "$ref": "#/components/schemas/UserDto"
+            "$ref": "#/components/schemas/MeDto"
           },
           "device_id": {
             "type": "string",
@@ -10410,6 +10957,19 @@
           "role": {
             "type": "string",
             "description": "`admin` or `member`."
+          }
+        }
+      },
+      "SetServerIconReq": {
+        "type": "object",
+        "required": [
+          "media_id"
+        ],
+        "properties": {
+          "media_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A still image I uploaded with `POST /media`, `purpose=avatar` (PNG, JPEG or WebP; square, 512 px is enough)."
           }
         }
       },
@@ -11002,6 +11562,33 @@
           }
         }
       },
+      "UpdateServerInfoReq": {
+        "type": "object",
+        "description": "Every field is optional: absent leaves it as it is.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "1 to 60 characters (trimmed), or `null` for the default (`SERVER_NAME`, else `OPERATOR_NAME`, else the host)."
+          },
+          "short_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "1 to 12 characters (trimmed), or `null` for the default (`SERVER_SHORT_NAME`, else the name's first word)."
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the palette's 8 colours, or `null` for none (the server's `SERVER_COLOR`, if set)."
+          }
+        }
+      },
       "UploadResp": {
         "type": "object",
         "required": [
@@ -11278,7 +11865,7 @@
         ],
         "properties": {
           "user": {
-            "$ref": "#/components/schemas/UserDto"
+            "$ref": "#/components/schemas/MeDto"
           },
           "device_id": {
             "type": "string",
@@ -11328,6 +11915,10 @@
         "summary": "A new server with a setup code",
         "externalValue": "fixtures/auth_setup.json"
       },
+      "invite_info": {
+        "summary": "An invitation from an account",
+        "externalValue": "fixtures/invite_info.json"
+      },
       "invite": {
         "summary": "An invitation for ten people",
         "externalValue": "fixtures/invite.json"
@@ -11351,6 +11942,10 @@
       "user": {
         "summary": "A user with a style",
         "externalValue": "fixtures/user.json"
+      },
+      "server_info": {
+        "summary": "A server with its colour and icon",
+        "externalValue": "fixtures/server_info.json"
       },
       "my_stats": {
         "summary": "A week",
@@ -11612,6 +12207,10 @@
       "description": "My settings, the same on all my devices."
     },
     {
+      "name": "Server",
+      "description": "The server's name, colour and icon, its badge in the apps, chosen by its administrator."
+    },
+    {
       "name": "Bijoux",
       "description": "Events: invitations, answers, discussion, calendar."
     },
@@ -11630,6 +12229,10 @@
     {
       "name": "App links",
       "description": "Files read by Apple and Android to open links in the apps."
+    },
+    {
+      "name": "Push relay",
+      "description": "What the push relay calls on this server (#13)."
     },
     {
       "name": "AI agents",

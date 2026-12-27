@@ -6,7 +6,8 @@
     "kind": "human",
     "bubble_color": null,
     "text_color": null,
-    "font": null,"deleted":false
+    "font": null,"deleted":false,
+    "server_admin": true
   },
   "device_id": "5b0c8f3e-2f6a-4c55-9a51-8c1f0b6f2d11"
 }

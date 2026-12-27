@@ -8,6 +8,8 @@ WORKDIR /src
 # The binary embeds the migrations, contract/fixtures (the examples of /openapi.json), the release notes, the legal
 # pages (server/legal/) and the logo they show.
 COPY server server
+# The APNs and FCM sending, shared with the push relay (Dockerfile.relay).
+COPY push-core push-core
 COPY contract contract
 COPY docs/notes-de-version.md docs/notes-de-version.md
 COPY docs/brand/bije-logo.svg docs/brand/bije-logo.svg

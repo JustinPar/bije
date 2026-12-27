@@ -79,6 +79,7 @@ import com.riento.bije.kit.session.UserFacingError
 import com.riento.bije.kit.store.MySettings
 import com.riento.bije.kit.store.observeSettings
 import com.riento.bije.kit.store.observeUsers
+import com.riento.bije.ui.accounts.AccountTexts
 import com.riento.bije.ui.components.Avatar
 import com.riento.bije.ui.components.BackBar
 import com.riento.bije.ui.components.SectionFooter
@@ -92,7 +93,7 @@ import kotlinx.coroutines.launch
  * to the server's page and « J'accepte et je continue ». Neither back nor a tap outside closes it.
  */
 @Composable
-fun TermsDialog(serverUrl: String, onAccept: suspend () -> Unit) {
+fun TermsDialog(serverUrl: String, serverName: String? = null, onAccept: suspend () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -120,6 +121,14 @@ fun TermsDialog(serverUrl: String, onAccept: suspend () -> Unit) {
                         )
                         Spacer(Modifier.height(Spacing.s))
                         Text(Terms.INTRO, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                        // With two accounts or more, which server asks (rule 15): « Sur <nom du serveur> ».
+                        serverName?.let {
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text(
+                                AccountTexts.termsOn(it), Modifier.testTag("terms.server"),
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
+                            )
+                        }
                         Spacer(Modifier.height(Spacing.xl + Spacing.s))
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
                             Terms.RULES.zip(TermsRuleIcons).forEachIndexed { index, (rule, icon) ->

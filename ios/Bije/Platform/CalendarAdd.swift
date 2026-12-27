@@ -25,12 +25,19 @@ final class BijouCalendar {
     static let added = "Ajouté à ton agenda"
 
     let events = EventKitStore()
-    private var reconciler: CalendarReconciler?
-    private var observation: Task<Void, Never>?
+    /// One reconciler per account (multi-server): each follows its own Bijoux, in its own database, asking its own
+    /// server. A 404 from one server never touches an event of another account's Bijou.
+    private var followed: [String: Followed] = [:]
     private var calendarChanges: NSObjectProtocol?
     #if os(iOS)
     private var editDelegate: EditDelegate?
     #endif
+
+    private struct Followed {
+        let reconciler: CalendarReconciler
+        let observation: Task<Void, Never>
+        weak var live: LiveSession?
+    }
 
     /// What 📅 does now.
     enum Access {
@@ -58,11 +65,11 @@ final class BijouCalendar {
 
     // MARK: Session
 
-    /// A session started (launch, login, a silent push's launch): the links are reconciled now, then whenever the
-    /// cached Bijoux they point to or the calendar change. Without a wake-up the app gets nothing in the background:
-    /// the next launch catches up.
-    func start(_ live: LiveSession) {
-        stop()
+    /// An account's session started (launch, login, a silent push's launch): its links are reconciled now, then
+    /// whenever the cached Bijoux they point to or the calendar change. Without a wake-up the app gets nothing in the
+    /// background: the next launch catches up.
+    func start(_ live: LiveSession, accountId: String) {
+        stop(accountId: accountId)
         let reconciler = CalendarReconciler(store: live.store, events: events, server: live.serverURL) { [weak live] id in
             guard let live, !live.stopped else { throw CancellationError() }
             let bijou = try await live.refreshBijou(id: id)
@@ -70,13 +77,14 @@ final class BijouCalendar {
             guard !live.stopped else { throw CancellationError() }
             return bijou
         }
-        self.reconciler = reconciler
         let observation = ValueObservation.tracking(Queries.linkedBijoux).removeDuplicates()
-        self.observation = Task { [store = live.store] in
+        let task = Task { [store = live.store] in
             do {
                 for try await _ in observation.values(in: store.reader) { await reconciler.reconcile() }
             } catch {}
         }
+        followed[accountId] = Followed(reconciler: reconciler, observation: task, live: live)
+        guard calendarChanges == nil else { return }
         // An event deleted or moved by hand in Calendrier (also posted when the app comes back after such a change).
         calendarChanges = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: events.store,
                                                                  queue: .main) { _ in
@@ -84,26 +92,37 @@ final class BijouCalendar {
         }
     }
 
-    /// Logout: nothing more is followed (the store drops the links, the events stay in the calendar).
-    func stop() {
-        observation?.cancel()
-        observation = nil
-        if let calendarChanges { NotificationCenter.default.removeObserver(calendarChanges) }
-        calendarChanges = nil
-        reconciler = nil
+    /// An account is gone: its Bijoux are no longer followed (its store drops the links, the events stay in the
+    /// calendar).
+    func stop(accountId: String) {
+        guard let entry = followed.removeValue(forKey: accountId) else { return }
+        entry.observation.cancel()
+        if followed.isEmpty, let calendarChanges {
+            NotificationCenter.default.removeObserver(calendarChanges)
+            self.calendarChanges = nil
+        }
     }
 
     func reconcile() {
-        guard let reconciler else { return }
-        Task { await reconciler.reconcile() }
+        for entry in followed.values {
+            let reconciler = entry.reconciler
+            Task { await reconciler.reconcile() }
+        }
+    }
+
+    /// The reconciler of a Bijou's account: the page's account, else the account whose session the page runs with.
+    /// Nil when that account is not followed: nothing is done with another account's.
+    private func reconciler(accountId: String?, live: LiveSession) -> CalendarReconciler? {
+        if let accountId { return followed[accountId]?.reconciler }
+        return followed.values.first { $0.live === live }?.reconciler
     }
 
     // MARK: 📅
 
     /// The page opened: an event of this Bijou already in the calendar (another device, the old 📅) shows
     /// « Dans mon agenda » and is followed from now on.
-    func attachExisting(_ bijou: BijouDTO) {
-        reconciler?.attachExisting(bijou)
+    func attachExisting(_ bijou: BijouDTO, accountId: String?, live: LiveSession) {
+        reconciler(accountId: accountId, live: live)?.attachExisting(bijou)
     }
 
     /// The system's prompt for full access; false when refused.
@@ -125,8 +144,8 @@ final class BijouCalendar {
 
     /// Full access: written (or attached to an event already carrying the Bijou's link) and followed. Returns the
     /// message of a failure. « Dans mon agenda » on 📅 confirms it; VoiceOver hears `added`.
-    func add(_ bijou: BijouDTO) -> String? {
-        guard let reconciler else { return Self.failure }
+    func add(_ bijou: BijouDTO, accountId: String?, live: LiveSession) -> String? {
+        guard let reconciler = reconciler(accountId: accountId, live: live) else { return Self.failure }
         do {
             try reconciler.add(bijou)
             AccessibilityNotification.Announcement(Self.added).post()
@@ -137,9 +156,12 @@ final class BijouCalendar {
     }
 
     /// « Retirer de mon agenda ».
-    func remove(bijouId: String) -> String? {
+    func remove(bijouId: String, accountId: String?, live: LiveSession) -> String? {
+        guard let reconciler = reconciler(accountId: accountId, live: live) else {
+            return "Impossible de retirer ce Bijou de ton agenda."
+        }
         do {
-            try reconciler?.remove(bijouId: bijouId)
+            try reconciler.remove(bijouId: bijouId)
             return nil
         } catch {
             return "Impossible de retirer ce Bijou de ton agenda."
