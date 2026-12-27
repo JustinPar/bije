@@ -1,0 +1,104 @@
+name: tmp-poll-shots
+
+# Temporary, removed before the PR is ready: runs the poll UI tests on a simulator and on the Mac, and keeps their
+# screenshots, since the branch was written without a Mac.
+on:
+  push:
+    branches: [claude/dreamy-meitner-8tg1re]
+    paths: [".github/workflows/tmp-poll-shots.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tmp-poll-shots
+  cancel-in-progress: true
+
+jobs:
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Generate the project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          cp ci_scripts/Package.resolved BijeKit/Package.resolved
+          mkdir -p Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp ci_scripts/Package.resolved Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+      - name: Test
+        working-directory: ios
+        shell: bash
+        run: |
+          set -uo pipefail
+          UDID=$(xcrun simctl list -j devices available | python3 -c '
+          import json, re, sys
+          devices = json.load(sys.stdin)["devices"]
+          found = [(tuple(map(int, re.findall(r"\d+", runtime))), d["udid"], d["name"]) for runtime, ds in devices.items() if "iOS" in runtime
+                   for d in ds if re.fullmatch(r"iPhone \d+( Pro)?", d["name"])]
+          best = max(found); print(best[2], best[0], file=sys.stderr); print(best[1])')
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          run() {
+            xcodebuild -project Bije.xcodeproj -scheme Bije -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+              -resultBundlePath "$RUNNER_TEMP/$1.xcresult" "${@:2}" -parallel-testing-enabled NO \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= test 2>&1 \
+              | tee -a "$RUNNER_TEMP/iphone.log" | grep -E "error:|Test Case|Executed|\*\* TEST"
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$1.xcresult" --output-path "$RUNNER_TEMP/shots/$1" || true
+          }
+          mkdir -p "$RUNNER_TEMP/shots"
+          xcrun simctl ui "$UDID" appearance light
+          run light -only-testing:BijeUITests/PollTests
+          xcrun simctl ui "$UDID" appearance dark
+          run dark -only-testing:BijeUITests/PollTests/testVotingShowsAtOnceAndListsTheVoters
+          cp "$RUNNER_TEMP/iphone.log" "$RUNNER_TEMP/shots/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: poll-iphone
+          path: ${{ runner.temp }}/shots
+          retention-days: 3
+
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Generate the project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          cp ci_scripts/Package.resolved BijeKit/Package.resolved
+          mkdir -p Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp ci_scripts/Package.resolved Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+      - name: Test
+        working-directory: ios
+        shell: bash
+        # Signed ad hoc, without entitlements: the team's need a profile and would stop the launch.
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/shots"
+          xcodebuild -project Bije.xcodeproj -scheme BijeMac -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/mac.xcresult" -only-testing:BijeMacUITests/PollMacTests \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS= PROVISIONING_PROFILE_SPECIFIER= test 2>&1 \
+            | tee "$RUNNER_TEMP/shots/mac.log" | grep -E "error:|Test Case|Executed|\*\* TEST"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/mac.xcresult" --output-path "$RUNNER_TEMP/shots/mac" || true
+          app="$RUNNER_TEMP/dd/Build/Products/Debug/Bije.app"
+          for mode in Aqua DarkAqua; do
+            pkill -x Bije || true
+            open -n "$app" --args -BijeUITestFixtures -BijeUITestPolls -BijeUITestOpenConversation famille -AppleLanguages "(fr)" -AppleLocale fr_FR \
+              -ApplePersistenceIgnoreState YES -NSRequiresAquaSystemAppearance "$([ $mode = Aqua ] && echo YES || echo NO)" \
+              -BijeUITestSnapshot "$RUNNER_TEMP/shots/window-$mode.png"
+            sleep 12
+          done
+          pkill -x Bije || true
+          ls -R "$RUNNER_TEMP/shots" | head -50
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: poll-mac
+          path: ${{ runner.temp }}/shots
+          retention-days: 3
