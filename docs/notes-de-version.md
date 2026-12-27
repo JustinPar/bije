@@ -7,26 +7,20 @@ APK Android) et, au démarrage d'une nouvelle version du serveur, dans le groupe
 
 Règles :
 
-- Chaque PR qui change quelque chose de visible ajoute une ligne sous `## Prochaine version` (la crée en haut si
-  elle manque). Écrire pour un utilisateur, en français, sans jargon : « Réagis d'un double tap sur un message »,
-  pas « feat(clients): double tap ».
-- Avant d'ouvrir la PR `develop → main`, une petite PR vers `develop` remplace `Prochaine version` par la date de
-  sortie (`## 2026-10-17`) et relit la liste.
-- 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
+- Chaque PR qui change quelque chose de visible ajoute une ligne sous `## 2026-12-27
 
-## Prochaine version
-
-- Invite tes proches depuis l'app : Réglages → « Inviter quelqu'un », puis partage le lien. Tu retrouves tes invitations
-  en cours et peux les retirer.
-- Pas encore de serveur ? L'écran d'accueil mène à « Héberger le tien » : un serveur Bije pour ta famille ou ton
-  association en quelques clics.
 - Signale un message qui te pose problème : appui long, puis « Signaler ». L'exploitant du serveur est prévenu et
   l'examine sous 24 h.
-- Bloque une personne : elle ne peut plus t'écrire en privé ni t'ajouter à un groupe, et dans les groupes ses
-  messages sont masqués et ne te notifient plus. La liste est dans les réglages, « Personnes bloquées ».
+- Bloque une personne : elle ne peut plus t'écrire en privé, ni t'ajouter à un groupe, ni t'inviter à un Bijou ; dans
+  les groupes, ses messages sont masqués et ne te notifient plus. La liste est dans les réglages, « Personnes
+  bloquées ».
 - Conditions d'utilisation : à accepter une fois, à l'inscription ou au prochain lancement de l'app.
+- Invite tes proches depuis l'app : Réglages → « Inviter quelqu'un », puis partage le lien. Tu retrouves tes invitations
+  en cours et peux les retirer.
 - Rejoindre un serveur Bije : colle ton lien d'invitation, l'app trouve toute seule le serveur. Pour te connecter à un
   compte existant, indique l'adresse de ton serveur (l'app retient la dernière). Rien ne change si tu es déjà connecté.
+- Pas encore de serveur ? L'écran d'accueil mène à « Héberger le tien » : un serveur Bije pour ta famille ou ton
+  association en quelques clics.
 
 ## 2026-12-06
 
