@@ -121,6 +121,11 @@ async fn only_the_administrator_changes_the_info_and_everyone_hears_of_it() {
     assert_eq!(v["color"], Value::Null);
     assert_eq!(v["short_name"], "Asso");
     assert_eq!(v["name"].as_str().unwrap().chars().count(), 60);
+
+    // `null` brings the name and the short name back to their defaults (the variables, else the host).
+    let v: Value = app.auth_patch(&lea, "/server/info").json(&json!({ "name": null, "short_name": null })).send().await.unwrap().json().await.unwrap();
+    let default = info(&TestApp::spawn().await).await;
+    assert_eq!((&v["name"], &v["short_name"]), (&default["name"], &default["short_name"]));
 }
 
 #[tokio::test]
@@ -198,6 +203,20 @@ async fn the_admin_command_shows_gives_and_removes_the_right() {
     assert!(cmd("Personne".into()).await.is_err());
     assert!(cmd("  ".into()).await.is_err());
     assert!(cmd("ia on".into()).await.is_err(), "only a human account");
+}
+
+#[tokio::test]
+async fn the_admin_command_looks_by_id_first() {
+    let app = TestApp::spawn().await;
+    let lea = app.register("Léa").await;
+    let tom = app.register("Tom").await;
+    // A name that is another account's id: the id wins.
+    sqlx::query("UPDATE users SET display_name = $1 WHERE id = $2").bind(lea.user_id.to_string()).bind(tom.user_id).execute(&app.db).await.unwrap();
+    let out = bijsender::server_info::admin_command(&app.db, &lea.user_id.to_string()).await.unwrap();
+    assert_eq!(out, "Léa est administrateur du serveur.");
+    let out = bijsender::server_info::admin_command(&app.db, &format!("{} on", tom.user_id)).await.unwrap();
+    assert_eq!(out, format!("{} est administrateur du serveur.", lea.user_id), "Tom (named after Léa's id), by his own id");
+    assert!(bijsender::server_info::admin_command(&app.db, &uuid::Uuid::new_v4().to_string()).await.is_err());
 }
 
 #[tokio::test]

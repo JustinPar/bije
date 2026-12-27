@@ -146,12 +146,14 @@ pub async fn get_info(State(state): State<AppState>) -> AppResult<Json<ServerInf
 /// Every field is optional: absent leaves it as it is.
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct UpdateServerInfoReq {
-    /// 1 to 60 characters (trimmed).
-    #[serde(default)]
-    pub name: Option<String>,
-    /// 1 to 12 characters (trimmed).
-    #[serde(default)]
-    pub short_name: Option<String>,
+    /// 1 to 60 characters (trimmed), or `null` for the default (`SERVER_NAME`, else `OPERATOR_NAME`, else the host).
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub name: Option<Option<String>>,
+    /// 1 to 12 characters (trimmed), or `null` for the default (`SERVER_SHORT_NAME`, else the name's first word).
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub short_name: Option<Option<String>>,
     /// One of the palette's 8 colours, or `null` for none (the server's `SERVER_COLOR`, if set).
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
@@ -184,7 +186,7 @@ async fn save(state: &AppState, change: sqlx::query::Query<'_, sqlx::Postgres, s
     operation_id = "updateServerInfo",
     tag = "Server",
     summary = r#"Change the server's name or colour"#,
-    description = r#"For the server's administrator (`server_admin` of `GET /users/me`), in « Mon serveur ». An absent field is unchanged. Emits `server.updated` for everyone."#,
+    description = r#"For the server's administrator (`server_admin` of `GET /users/me`), in « Mon serveur ». An absent field is unchanged; `null` brings a field back to its default, from the server's variables (`SERVER_NAME`, `SERVER_SHORT_NAME`, `SERVER_COLOR`). Emits `server.updated` for everyone."#,
     responses(
         (status = 200, description = r#"The server's appearance."#, body = crate::server_info::ServerInfo),
         (status = 400, description = r#"`bad_request`: a name of 0 or over 60 characters, a short name of 0 or over 12, a colour outside the palette."#, body = crate::error::ErrorBody),
@@ -194,8 +196,16 @@ async fn save(state: &AppState, change: sqlx::query::Query<'_, sqlx::Postgres, s
 )]
 pub async fn update_info(State(state): State<AppState>, auth: AuthUser, Json(req): Json<UpdateServerInfoReq>) -> AppResult<Json<ServerInfo>> {
     require_server_admin(&state.db, auth.user_id).await?;
-    let name = req.name.as_deref().map(|n| validate_text(n, "name", MAX_NAME_CHARS)).transpose()?;
-    let short_name = req.short_name.as_deref().map(|n| validate_text(n, "short_name", MAX_SHORT_NAME_CHARS)).transpose()?;
+    // Absent: unchanged; `null`: back to the default; a text: that text.
+    let text = |value: &Option<Option<String>>, field: &str, max: usize| -> AppResult<Option<Option<String>>> {
+        match value {
+            None => Ok(None),
+            Some(None) => Ok(Some(None)),
+            Some(Some(v)) => Ok(Some(Some(validate_text(v, field, max)?))),
+        }
+    };
+    let name = text(&req.name, "name", MAX_NAME_CHARS)?;
+    let short_name = text(&req.short_name, "short_name", MAX_SHORT_NAME_CHARS)?;
     let color = match &req.color {
         None => None,
         Some(None) => Some(None),
@@ -207,11 +217,14 @@ pub async fn update_info(State(state): State<AppState>, auth: AuthUser, Json(req
         return Ok(Json(current(&state).await?));
     }
     let change = sqlx::query(
-        "UPDATE server_appearance SET name = COALESCE($1, name), short_name = COALESCE($2, short_name),
-                color = CASE WHEN $3 THEN $4 ELSE color END, updated_at = now()",
+        "UPDATE server_appearance SET name = CASE WHEN $1 THEN $2 ELSE name END,
+                short_name = CASE WHEN $3 THEN $4 ELSE short_name END,
+                color = CASE WHEN $5 THEN $6 ELSE color END, updated_at = now()",
     )
-    .bind(name)
-    .bind(short_name)
+    .bind(name.is_some())
+    .bind(name.flatten())
+    .bind(short_name.is_some())
+    .bind(short_name.flatten())
     .bind(color.is_some())
     .bind(color.flatten());
     Ok(Json(save(&state, change).await?))
@@ -320,14 +333,31 @@ pub async fn admin_command(db: &sqlx::PgPool, args: &str) -> anyhow::Result<Stri
     if name.is_empty() {
         anyhow::bail!("usage : server admin <nom ou id> [on|off]");
     }
-    let user: Option<(Uuid, String, bool)> = sqlx::query_as(
-        "SELECT id, display_name, server_admin FROM users
-         WHERE kind = 'human' AND deleted_at IS NULL AND (id::text = $1 OR lower(display_name) = lower($1))",
-    )
-    .bind(name)
-    .fetch_optional(db)
-    .await?;
-    let Some((id, display_name, admin)) = user else { anyhow::bail!("aucun compte «\u{a0}{name}\u{a0}»") };
+    // By id first (a valid UUID), else by name.
+    let by_id: Option<(Uuid, String, bool)> = match Uuid::parse_str(name) {
+        Ok(id) => sqlx::query_as("SELECT id, display_name, server_admin FROM users WHERE kind = 'human' AND deleted_at IS NULL AND id = $1")
+            .bind(id)
+            .fetch_optional(db)
+            .await?,
+        Err(_) => None,
+    };
+    let (id, display_name, admin) = match by_id {
+        Some(user) => user,
+        None => {
+            let mut users: Vec<(Uuid, String, bool)> = sqlx::query_as(
+                "SELECT id, display_name, server_admin FROM users
+                 WHERE kind = 'human' AND deleted_at IS NULL AND lower(display_name) = lower($1) LIMIT 2",
+            )
+            .bind(name)
+            .fetch_all(db)
+            .await?;
+            match users.len() {
+                0 => anyhow::bail!("aucun compte «\u{a0}{name}\u{a0}»"),
+                1 => users.remove(0),
+                _ => anyhow::bail!("plusieurs comptes s'appellent «\u{a0}{name}\u{a0}» : donner son id"),
+            }
+        }
+    };
     let admin = match action {
         None => admin,
         Some(on) => {
