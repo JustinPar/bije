@@ -23,8 +23,13 @@ pub struct Config {
     pub rate_per_minute: u32,
     /// `RELAY_TOKEN_MAX_AGE_DAYS`: a server token is refused after this long; the server registers again.
     pub token_max_age_secs: u64,
-    /// `RELAY_ALLOW_HTTP`: tests and local trials only, servers at an `http://` address.
+    /// `RELAY_ALLOW_HTTP`: tests and local trials only, servers at an `http://` address, on any port, even at a
+    /// private or loopback address.
     pub allow_http: bool,
+    /// `RELAY_TRUST_PROXY`: behind a proxy (Railway), the caller's address is the last one of `X-Forwarded-For`.
+    pub trust_proxy: bool,
+    /// `RELAY_DEVICE_RATE_PER_MINUTE`: notifications a minute per device token (and as many at once).
+    pub device_rate_per_minute: u32,
 }
 
 impl std::fmt::Debug for Config {
@@ -36,6 +41,8 @@ impl std::fmt::Debug for Config {
             .field("rate_per_minute", &self.rate_per_minute)
             .field("token_max_age_secs", &self.token_max_age_secs)
             .field("allow_http", &self.allow_http)
+            .field("trust_proxy", &self.trust_proxy)
+            .field("device_rate_per_minute", &self.device_rate_per_minute)
             .finish()
     }
 }
@@ -43,7 +50,16 @@ impl std::fmt::Debug for Config {
 impl Config {
     /// Settings for tests: any `http://` server, a generous rate.
     pub fn for_tests(secret: &str) -> Self {
-        Self { port: 0, secret: secret.into(), deny: Vec::new(), rate_per_minute: 600, token_max_age_secs: 180 * 86_400, allow_http: true }
+        Self {
+            port: 0,
+            secret: secret.into(),
+            deny: Vec::new(),
+            rate_per_minute: 600,
+            token_max_age_secs: 180 * 86_400,
+            allow_http: true,
+            trust_proxy: false,
+            device_rate_per_minute: 600,
+        }
     }
 
     pub fn from_env() -> anyhow::Result<Self> {
@@ -57,14 +73,39 @@ impl Config {
             deny: parse_deny(&std::env::var("RELAY_DENY").unwrap_or_default()),
             rate_per_minute: parse("RELAY_RATE_PER_MINUTE", 600)?,
             token_max_age_secs: parse::<u64>("RELAY_TOKEN_MAX_AGE_DAYS", 180)? * 86_400,
-            allow_http: parse("RELAY_ALLOW_HTTP", false)?,
+            allow_http: parse_bool("RELAY_ALLOW_HTTP")?,
+            trust_proxy: parse_bool("RELAY_TRUST_PROXY")?,
+            device_rate_per_minute: parse("RELAY_DEVICE_RATE_PER_MINUTE", 60)?,
         })
     }
 
-    /// The server is in `RELAY_DENY`, by its address or its host.
+    /// The server's host is in `RELAY_DENY`, or is a subdomain of a host there.
     pub fn is_denied(&self, server: &str) -> bool {
-        let host = reqwest::Url::parse(server).ok().and_then(|u| u.host_str().map(str::to_lowercase));
-        self.deny.iter().any(|d| d == &server.to_lowercase() || Some(d) == host.as_ref())
+        let Some(host) = host_of(server) else { return true };
+        self.deny.iter().any(|d| host == *d || host.strip_suffix(d.as_str()).is_some_and(|sub| sub.ends_with('.')))
+    }
+}
+
+/// A host as the relay compares them: in lowercase, without its final `.`.
+pub fn normalize_host(host: &str) -> String {
+    host.trim().trim_end_matches('.').to_lowercase()
+}
+
+/// The normalized host of an address (`https://Bije.Example.org./x` → `bije.example.org`).
+pub fn host_of(address: &str) -> Option<String> {
+    let url = reqwest::Url::parse(address).ok()?;
+    Some(normalize_host(url.host_str()?)).filter(|h| !h.is_empty())
+}
+
+/// `1`, `true`, `yes` (any case) are true; unset or blank is false.
+fn parse_bool(key: &str) -> anyhow::Result<bool> {
+    match std::env::var(key) {
+        Ok(v) if !v.trim().is_empty() => match v.trim().to_lowercase().as_str() {
+            "1" | "true" | "yes" | "on" => Ok(true),
+            "0" | "false" | "no" | "off" => Ok(false),
+            other => bail!("{key}: {other} is neither 1 nor 0"),
+        },
+        _ => Ok(false),
     }
 }
 
@@ -78,9 +119,12 @@ where
     }
 }
 
+/// `RELAY_DENY`: hosts, or addresses whose host is kept.
 pub fn parse_deny(raw: &str) -> Vec<String> {
     raw.split([',', ' ', '\n'])
-        .map(|d| d.trim().trim_end_matches('/').to_lowercase())
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .map(|d| if d.contains("://") { host_of(d).unwrap_or_default() } else { normalize_host(d.trim_end_matches('/')) })
         .filter(|d| !d.is_empty())
         .collect()
 }
@@ -123,12 +167,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn deny_matches_a_host_or_an_address() {
+    fn deny_matches_a_host_its_subdomains_or_an_address() {
         let mut c = Config::for_tests("x");
-        c.deny = parse_deny("spam.example.org, https://other.example.net/ ");
+        c.deny = parse_deny("Spam.Example.org., https://other.example.net/ ");
+        assert_eq!(c.deny, ["spam.example.org", "other.example.net"]);
         assert!(c.is_denied("https://spam.example.org"));
-        assert!(c.is_denied("https://spam.example.org/bije"));
+        assert!(c.is_denied("https://SPAM.example.org."));
+        assert!(c.is_denied("https://a.b.spam.example.org"));
+        assert!(c.is_denied("https://spam.example.org:8443"));
         assert!(c.is_denied("https://other.example.net"));
+        assert!(!c.is_denied("https://notspam.example.org"));
         assert!(!c.is_denied("https://bije.example.org"));
     }
 }

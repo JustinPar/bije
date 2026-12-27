@@ -16,11 +16,16 @@ async fn main() -> anyhow::Result<()> {
         fcm = senders.fcm.is_some(),
         deny = config.deny.len(),
         rate_per_minute = config.rate_per_minute,
+        device_rate_per_minute = config.device_rate_per_minute,
+        trust_proxy = config.trust_proxy,
         "bije-relay listening"
     );
+    if config.allow_http {
+        tracing::warn!("RELAY_ALLOW_HTTP is on: servers at http:// and private addresses are accepted (local trials only)");
+    }
     let app = router(RelayState::new(config, senders)?);
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app)
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async {
             let ctrl_c = tokio::signal::ctrl_c();
             let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM handler");

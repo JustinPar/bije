@@ -2,6 +2,7 @@
 
 use std::{
     collections::HashSet,
+    net::SocketAddr,
     sync::{Arc, Mutex},
 };
 
@@ -26,7 +27,7 @@ struct Relay {
 async fn serve(app: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap() });
     format!("http://{addr}")
 }
 
@@ -88,7 +89,14 @@ impl Relay {
     }
 }
 
+/// An APNs device token (hexadecimal, 64 characters) made from a name.
+fn hex_token(name: &str) -> String {
+    let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
+    format!("{hex:0<64}")
+}
+
 fn apns_body(token: &str) -> Value {
+    let token = hex_token(token);
     json!({ "platform": "apns", "token": token, "key_id": "k1", "payload": "c2VhbGVkIGNvbnRlbnQ=", "kind": "message" })
 }
 
@@ -106,7 +114,7 @@ async fn a_server_that_answers_the_challenge_gets_a_token_and_can_push_to_apple(
     assert_eq!(resp.status(), 204);
     let sent = r.apns.sent();
     assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].device_token, "device-1");
+    assert_eq!(sent[0].device_token, hex_token("device-1"));
     assert_eq!(sent[0].push_type, ApnsPushType::Alert);
     assert!(sent[0].high_priority);
     assert_eq!(sent[0].payload, json!({
@@ -120,7 +128,7 @@ async fn a_server_that_answers_the_challenge_gets_a_token_and_can_push_to_apple(
 async fn a_silent_push_to_the_sandbox_has_no_alert_and_keeps_its_collapse_id() {
     let r = relay().await;
     let (_, token) = r.register().await;
-    let body = json!({ "platform": "apns_sandbox", "token": "dev", "key_id": "k1", "payload": "AAAA", "kind": "silent", "collapse_id": "read" });
+    let body = json!({ "platform": "apns_sandbox", "token": hex_token("dev"), "key_id": "k1", "payload": "AAAA", "kind": "silent", "collapse_id": "read" });
     assert_eq!(r.push(&token, body).await.status(), 204);
     let sent = r.sandbox.sent();
     assert_eq!(sent.len(), 1);
@@ -146,13 +154,16 @@ async fn android_gets_a_data_message_with_the_key_id_and_the_content() {
 }
 
 #[tokio::test]
-async fn a_challenge_not_answered_with_the_nonce_is_refused() {
+async fn a_challenge_not_answered_with_the_nonce_is_refused_without_saying_why() {
     let r = relay().await;
     let (url, _) = honest_server().await; // knows no nonce: 404
     assert_eq!(error_code(r.register_raw(&url, "nonce-0123456789abcdef").await).await, (403, "challenge_failed".into()));
     let echo_other = bije_server(|_| (StatusCode::OK, "something else".into())).await;
     assert_eq!(error_code(r.register_raw(&echo_other, "nonce-0123456789abcdef").await).await, (403, "challenge_failed".into()));
-    assert_eq!(error_code(r.register_raw("http://127.0.0.1:1", "nonce-0123456789abcdef").await).await, (403, "challenge_failed".into()));
+    let resp = r.register_raw("http://127.0.0.1:1", "nonce-0123456789abcdef").await;
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["error"], "challenge_failed");
+    assert!(!body["message"].as_str().unwrap().contains("connect"), "no detail for the caller: {body}");
     assert_eq!(error_code(r.register_raw(&url, "short").await).await, (400, "bad_request".into()));
 }
 
@@ -162,6 +173,72 @@ async fn an_https_address_is_required_outside_the_tests() {
     let (url, pending) = honest_server().await;
     pending.lock().unwrap().insert("nonce-0123456789abcdef".into());
     assert_eq!(error_code(r.register_raw(&url, "nonce-0123456789abcdef").await).await, (400, "bad_request".into()));
+}
+
+#[tokio::test]
+async fn outside_the_tests_the_relay_calls_no_private_address() {
+    let r = relay_with(|c, _| c.allow_http = false).await;
+    for url in ["https://127.0.0.1", "https://[::1]", "https://169.254.169.254", "https://10.0.0.1", "https://[::ffff:127.0.0.1]", "https://localhost"] {
+        assert_eq!(error_code(r.register_raw(url, "nonce-0123456789abcdef").await).await, (403, "challenge_failed".into()), "{url}");
+    }
+    for url in ["https://bije.example.org:8443", "https://bije.example.org/bije", "http://bije.example.org"] {
+        assert_eq!(error_code(r.register_raw(url, "nonce-0123456789abcdef").await).await, (400, "bad_request".into()), "{url}");
+    }
+}
+
+#[tokio::test]
+async fn registrations_are_limited_per_calling_address() {
+    let r = relay().await;
+    // Ten servers from one address: each answers, then the address has used its minute.
+    for _ in 0..10 {
+        r.register().await;
+    }
+    let (url, pending) = honest_server().await;
+    pending.lock().unwrap().insert("nonce-0123456789abcdef".into());
+    assert_eq!(error_code(r.register_raw(&url, "nonce-0123456789abcdef").await).await, (429, "rate_limited".into()));
+}
+
+#[tokio::test]
+async fn behind_a_trusted_proxy_the_forwarded_address_is_counted() {
+    let r = relay_with(|c, _| c.trust_proxy = true).await;
+    let register_from = |ip: &'static str| {
+        let r = &r;
+        async move {
+            let (url, pending) = honest_server().await;
+            pending.lock().unwrap().insert("nonce-0123456789abcdef".into());
+            let body = json!({ "public_url": url, "nonce": "nonce-0123456789abcdef" });
+            let resp = r.http.post(format!("{}/v1/servers", r.base)).header("x-forwarded-for", format!("6.6.6.6, {ip}")).json(&body).send().await.unwrap();
+            resp.status().as_u16()
+        }
+    };
+    for _ in 0..10 {
+        assert_eq!(register_from("1.2.3.4").await, 200);
+    }
+    assert_eq!(register_from("1.2.3.4").await, 429);
+    assert_eq!(register_from("5.6.7.8").await, 200, "another caller");
+}
+
+#[tokio::test]
+async fn device_tokens_have_their_platform_s_shape() {
+    let r = relay().await;
+    let (_, token) = r.register().await;
+    let mut body = apns_body("d");
+    body["token"] = json!("not-hex");
+    assert_eq!(error_code(r.push(&token, body.clone()).await).await, (400, "bad_request".into()));
+    body["token"] = json!("a".repeat(201));
+    assert_eq!(error_code(r.push(&token, body).await).await, (400, "bad_request".into()));
+    let fcm = json!({ "platform": "fcm", "token": "x".repeat(513), "key_id": "k", "payload": "AAAA" });
+    assert_eq!(error_code(r.push(&token, fcm).await).await, (400, "bad_request".into()));
+}
+
+#[tokio::test]
+async fn each_device_has_its_rate() {
+    let r = relay_with(|c, _| c.device_rate_per_minute = 2).await;
+    let (_, token) = r.register().await;
+    assert_eq!(r.push(&token, apns_body("a")).await.status(), 204);
+    assert_eq!(r.push(&token, apns_body("a")).await.status(), 204);
+    assert_eq!(error_code(r.push(&token, apns_body("a")).await).await, (429, "rate_limited".into()));
+    assert_eq!(r.push(&token, apns_body("b")).await.status(), 204, "another device is not slowed");
 }
 
 #[tokio::test]
@@ -181,7 +258,7 @@ async fn a_forged_or_missing_token_is_refused() {
 async fn an_invalid_device_token_comes_back_as_such() {
     let r = relay().await;
     let (_, token) = r.register().await;
-    r.apns.mark_invalid("gone");
+    r.apns.mark_invalid(&hex_token("gone"));
     assert_eq!(error_code(r.push(&token, apns_body("gone")).await).await, (410, "invalid_device_token".into()));
     r.fcm.mark_invalid("gone");
     let body = json!({ "platform": "fcm", "token": "gone", "key_id": "k", "payload": "AAAA" });

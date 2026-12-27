@@ -14,9 +14,15 @@ Erreurs : `{"error": "<code>", "message": "<texte>"}`.
 - `POST /v1/servers` `{"public_url": "https://bije.example.org", "nonce": "<16 à 128 caractères A-Z a-z 0-9 - _>"}` :
   le relais appelle `<public_url>/.well-known/bije-relay/<nonce>` (sans suivre de redirection, 10 s au plus), qui doit
   répondre 200 avec le nonce. Puis 200 `{"token", "server", "issued_at"}` : un jeton de serveur signé (HMAC-SHA256 avec
-  `RELAY_SECRET`, contenant `server` = `public_url` sans `/` final et la date), valable `RELAY_TOKEN_MAX_AGE_DAYS`.
-  Rien n'est stocké. Erreurs : 400 `bad_request` (adresse autre que `https://` simple, nonce invalide), 403
-  `challenge_failed`, 403 `server_denied`, 429 `rate_limited` (6 par minute et par serveur, 120 en tout).
+  `RELAY_SECRET`, contenant `server` = `public_url` normalisée et la date), valable `RELAY_TOKEN_MAX_AGE_DAYS`.
+  Rien n'est stocké. `public_url` : `https://<hôte>` seulement, port 443, sans chemin (un « / » final est toléré) ;
+  l'hôte est gardé en minuscules, sans point final. Erreurs : 400 `bad_request` (autre adresse, nonce invalide), 403
+  `challenge_failed` (message générique : la raison n'est que dans les journaux du relais), 403 `server_denied`, 429
+  `rate_limited` (10 par minute et par adresse IP de l'appelant, puis 120 en tout, puis 6 par serveur).
+- **Le défi n'appelle que des adresses publiques** : un résolveur DNS propre au relais écarte, au moment de la
+  connexion, les adresses de bouclage, privées, link-local (dont 169.254.169.254), ULA (`fc00::/7`), partagées
+  (CGNAT, `100.64.0.0/10`), multicast, de documentation et réservées, y compris une IPv4 dans une IPv6 (`::ffff:…`,
+  NAT64, 6to4) ; une adresse IP écrite telle quelle dans `public_url` est vérifiée de même. Aucun proxy n'est utilisé.
 - `POST /v1/push`, `Authorization: Bearer <jeton de serveur>` :
   `{"platform": "apns"|"apns_sandbox"|"fcm", "token": "<jeton de l'appareil>", "key_id": "<1 à 32 caractères>",
   "payload": "<boîte scellée, base64, 3072 caractères au plus>", "kind": "message"|"silent", "collapse_id": "<64 octets au plus>",
@@ -25,7 +31,9 @@ Erreurs : `{"error": "<code>", "message": "<texte>"}`.
   `invalid_server_token` (le serveur se réenregistre), 403 `server_denied`, 400 `bad_request`, 413 `payload_too_large`,
   429 `rate_limited`, 410 `invalid_device_token` (Apple `Unregistered` ou `BadDeviceToken`, Google `UNREGISTERED` : le
   serveur oublie le jeton), 502 `push_failed` (autre refus d'Apple ou de Google, raison dans `message`), 503
-  `platform_unavailable` (pas de clés pour cette plateforme).
+  `platform_unavailable` (pas de clés pour cette plateforme). `token` : 64 à 200 caractères hexadécimaux pour APNs,
+  1 à 512 caractères ASCII visibles pour FCM (sinon 400). 429 `rate_limited` aussi au-delà de
+  `RELAY_DEVICE_RATE_PER_MINUTE` notifications par minute pour un même jeton d'appareil.
 - `GET /health` : `{"status": "ok", "apns": bool, "apns_sandbox": bool, "fcm": bool, "version"}`.
 
 Ce que le relais construit :
@@ -46,11 +54,13 @@ Les journaux ne gardent que le serveur, la plateforme et le résultat : jamais u
 | `APNS_KEY` | Le contenu de la clé `.p8` d'Apple (ou `APNS_KEY_PATH` : son chemin). Les retours à la ligne peuvent s'écrire `\n`. |
 | `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID` | L'id de la clé, l'équipe, l'identifiant de l'app. Le relais sert la production et le bac à sable (`apns_sandbox`). |
 | `FCM_SERVICE_ACCOUNT` | Le JSON du compte de service Firebase (ou `FCM_SERVICE_ACCOUNT_PATH` : son chemin). |
-| `RELAY_DENY` | Serveurs refusés, séparés par des virgules : un hôte (`spam.example.org`) ou une adresse (`https://spam.example.org`). |
-| `RELAY_RATE_PER_MINUTE` | Notifications par minute et par serveur (défaut 600, autant d'un coup). |
+| `RELAY_DENY` | Serveurs refusés, séparés par des virgules : un hôte (`spam.example.org`) ou une adresse (`https://spam.example.org`, dont seul l'hôte compte). Comparé à l'hôte normalisé (minuscules, sans point final) ; ses sous-domaines sont refusés aussi. |
+| `RELAY_RATE_PER_MINUTE` | Notifications par minute et par serveur, compté par hôte normalisé (défaut 600, autant d'un coup). |
+| `RELAY_DEVICE_RATE_PER_MINUTE` | Notifications par minute pour un même jeton d'appareil, tous serveurs confondus (défaut 60). |
+| `RELAY_TRUST_PROXY` | `1` derrière un proxy (Railway) : l'adresse de l'appelant, pour la limite d'enregistrement, est le dernier saut de `X-Forwarded-For`. Sinon, l'adresse de la connexion TCP. |
 | `RELAY_TOKEN_MAX_AGE_DAYS` | Durée de validité d'un jeton de serveur (défaut 180). |
 | `PORT` | Port d'écoute (défaut 8080 ; Railway le donne). |
-| `RELAY_ALLOW_HTTP` | Essais en local seulement : accepte des serveurs en `http://`. |
+| `RELAY_ALLOW_HTTP` | Essais en local et tests seulement : accepte des serveurs en `http://`, sur tout port, et à une adresse privée ou de bouclage. Jamais en production. |
 | `RUST_LOG` | Niveau des journaux (défaut `info`). |
 
 Sans clés APNs ou FCM, le relais démarre quand même et répond 503 `platform_unavailable` pour cette plateforme.
@@ -65,7 +75,7 @@ Image Docker à part, construite depuis la racine du dépôt :
 
 Sur **Railway** : dans un projet (celui des serveurs ou un autre), « + New » › « GitHub Repo » › ce dépôt, puis dans
 les « Settings » du service, « Dockerfile Path » = `Dockerfile.relay` (ou la variable `RAILWAY_DOCKERFILE_PATH=Dockerfile.relay`),
-et « Healthcheck Path » = `/health`. Ajouter les variables ci-dessus, puis un domaine stable (« Networking » ›
+et « Healthcheck Path » = `/health`. Ajouter les variables ci-dessus (avec `RELAY_TRUST_PROXY=1`), puis un domaine stable (« Networking » ›
 domaine personnalisé, par exemple `push.<domaine>`) : cette adresse sera écrite dans chaque serveur comme valeur par
 défaut de `PUSH_RELAY_URL` (`DEFAULT_PUSH_RELAY_URL`, `server/src/config.rs`), la changer plus tard demande une mise à
 jour des serveurs. Un seul exemplaire suffit : la limite de débit est en mémoire, par instance.
