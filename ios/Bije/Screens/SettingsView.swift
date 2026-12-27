@@ -18,9 +18,6 @@ struct SettingsView: View {
     @State private var confirmLogout = false
     @State private var deletingAccount = false
     @State private var error: String?
-    /// « Inviter quelqu'un »: offered unless the server answered it has no invitations (spec
-    /// 2026-12-27-one-click-server-design.md).
-    @State private var invitesSupported = true
     /// False until the server answered `GET /quick-reactions` (and with an older server): no entry.
     @State private var quickReactionsSupported = false
     /// « Enregistrer les photos reçues » (the iPhone's), hidden until the server answered `GET /settings`.
@@ -56,15 +53,15 @@ struct SettingsView: View {
                     }
                 }
 
-                if invitesSupported {
-                    Section {
-                        NavigationLink {
-                            InviteView()
-                        } label: {
-                            Label(Invites.title, systemImage: "person.badge.plus")
-                        }
-                        .accessibilityIdentifier("settings.invite")
+                // « Inviter quelqu'un », always offered (spec 2026-12-27-one-click-server-design.md): on an
+                // older server, `InviteView` says so at its first call.
+                Section {
+                    NavigationLink {
+                        InviteView()
+                    } label: {
+                        Label(Invites.title, systemImage: "person.badge.plus")
                     }
+                    .accessibilityIdentifier("settings.invite")
                 }
 
                 Section("Mes messages") {
@@ -236,7 +233,6 @@ struct SettingsView: View {
                 }
             }
             .task { devices = (try? await live.devices()) ?? [] }
-            .task { invitesSupported = await live.invitesSupported() }
             .task {
                 let observation = ValueObservation.tracking { db in try Queries.quickReactionsSupported(db) }
                 do {

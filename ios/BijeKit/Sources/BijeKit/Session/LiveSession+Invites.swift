@@ -32,15 +32,4 @@ extension LiveSession {
             return
         }
     }
-
-    /// Whether « Réglages » offers « Inviter quelqu'un »: false only when the server answered that it has no
-    /// invitations (offline or any other failure: offered, the screen says what is wrong).
-    public func invitesSupported() async -> Bool {
-        do {
-            _ = try await api.invites()
-            return true
-        } catch {
-            return !Invites.isUnsupported(error)
-        }
-    }
 }

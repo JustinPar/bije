@@ -138,14 +138,10 @@ final class InviteSessionTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? InviteFailure, .unsupported)
         }
-        let supported = await live.invitesSupported()
-        XCTAssertFalse(supported)
     }
 
-    func testOfflineTheEntryStaysAndTheErrorIsTheNetworks() async throws {
+    func testOfflineTheErrorIsTheNetworks() async throws {
         api.invitesResult = .failure(APIError.transport(.notConnectedToInternet))
-        let supported = await live.invitesSupported()
-        XCTAssertTrue(supported, "offered: the screen says what is wrong")
         do {
             _ = try await live.loadInvites()
             XCTFail("offline")
@@ -159,8 +155,6 @@ final class InviteSessionTests: XCTestCase {
         api.invitesResult = .success(list)
         let loaded = try await live.loadInvites()
         XCTAssertEqual(loaded, list)
-        let supported = await live.invitesSupported()
-        XCTAssertTrue(supported)
         try await live.revokeInvite(code: "9f86d081884c7d65")
         XCTAssertTrue(api.calls.contains("revokeInvite:9f86d081884c7d65"))
         // Used up, expired or withdrawn elsewhere: gone all the same.
