@@ -32,6 +32,13 @@ final class AppStoreScreenshotTests: XCTestCase {
         capture("02-famille")
     }
 
+    /// Not for the App Store: the terms sheet shown at first launch (`-BijeUITestTermsPending`), to check its design.
+    func test99TermsSheetPreview() {
+        launch(["-BijeUITestTermsPending"])
+        XCTAssertTrue(app.buttons["terms.accept"].waitForExistence(timeout: 10), "terms sheet shown")
+        capture("preview-terms")
+    }
+
     /// The long press on ia's summary: the reaction bar and the actions.
     func test03MessageMenu() {
         launch(["-BijeUITestManyReactions", "-BijeUITestStyled", "-BijeUITestKing"])
