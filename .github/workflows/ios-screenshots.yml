@@ -6,6 +6,11 @@ name: ios-screenshots
 # - mac: the Debug app launched once per screen with -BijeUITestSnapshot, a 1440 × 900 window drawn at 2×.
 # Each job checks the sizes (ios/scripts/check-appstore-shots.sh) and uploads an artifact.
 on:
+  # Also on a PR that touches the screenshot tooling, so it can be tried before it reaches develop (a
+  # workflow_dispatch workflow can only be started by hand once it is on the default branch).
+  pull_request:
+    branches: [develop]
+    paths: [".github/workflows/ios-screenshots.yml", "ios/BijeUITests/AppStoreScreenshotTests.swift", "ios/scripts/check-appstore-shots.sh"]
   workflow_dispatch:
     inputs:
       device:
