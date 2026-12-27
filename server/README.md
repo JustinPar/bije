@@ -50,13 +50,24 @@ Tant qu'aucun compte n'existe (un serveur neuf), le serveur écrit au démarrage
 (`no account yet: open this first invitation…`, 1 inscription, 7 jours), la même à chaque redémarrage tant qu'elle n'a
 pas servi.
 
+Le code d'installation `SETUP_CODE` (au moins 12 caractères, sinon ignoré avec un `warn` au démarrage) vaut une
+invitation tant qu'aucun compte humain n'existe : `POST /auth/register` (et `/auth/web/register`) l'accepte comme
+`invite_code`, puis plus jamais. `GET /auth/setup` dit au site si le serveur est neuf et si un code est réglé. Spec :
+`docs/superpowers/specs/2026-12-27-one-click-server-design.md`.
+
+Chaque compte invite aussi depuis l'app (`POST /invites`, `GET /invites`, `DELETE /invites/{code}` : 1 à 20
+inscriptions, 1 à 30 jours, 20 invitations en cours au plus par personne). `users.invited_by` retient l'auteur de
+l'invitation utilisée ; un compte supprimé perd ses invitations en cours.
+
 ## Modération (signalements, blocages)
 
 Spec : `docs/superpowers/specs/2026-12-26-report-block-design.md` (#3). Pas de rôle d'administrateur dans l'app :
-l'exploitant agit par ces commandes.
+l'exploitant agit par ces commandes. Le premier compte humain d'un serveur sans groupe de modération reçoit un groupe
+« Modération » (lui seul, administrateur), choisi comme groupe de modération, où bije_app explique son rôle ; un
+échec est seulement écrit dans les logs.
 
     cargo run -- moderation-group "Modération"   # groupe où bije_app poste les signalements (sans argument : l'actuel ; off)
-    cargo run -- reports                          # signalements non traités, du plus ancien au plus récent
+    cargo run -- reports                          # signalements non traités, du plus ancien au plus récent (« invité par … »)
     cargo run -- delete-message <id>              # retire le message (« Message supprimé »), signalements traités
     cargo run -- remove-user <nom>                # supprime le compte comme DELETE /users/me, signalements traités
 

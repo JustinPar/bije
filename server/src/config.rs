@@ -100,6 +100,24 @@ pub struct Config {
     /// Their contact (`OPERATOR_CONTACT`): an e-mail address or a web address. None: the pages give no contact, and
     /// the server warns at startup.
     pub operator_contact: Option<String>,
+    /// The setup code (`SETUP_CODE`): an invitation as long as the server has no human account, so that the first one
+    /// is made from a browser. None: not set, or shorter than `MIN_SETUP_CODE_CHARS` (ignored, with a warning).
+    pub setup_code: Option<Secret>,
+    /// The first human account gets a « Modération » group, chosen as the moderation group when none is. On outside
+    /// the tests (no variable): most tests do not expect that group.
+    pub auto_moderation_group: bool,
+}
+
+/// A shorter `SETUP_CODE` is ignored: it could be guessed while the server waits for its first account.
+pub const MIN_SETUP_CODE_CHARS: usize = 12;
+
+/// `SETUP_CODE`, trimmed: `Ok(None)` when absent or blank, `Err(len)` when too short to be used.
+pub fn setup_code_from(raw: Option<&str>) -> Result<Option<Secret>, usize> {
+    match raw.map(str::trim).filter(|v| !v.is_empty()) {
+        None => Ok(None),
+        Some(code) if code.chars().count() < MIN_SETUP_CODE_CHARS => Err(code.chars().count()),
+        Some(code) => Ok(Some(Secret::new(code))),
+    }
 }
 
 pub const DEFAULT_WEB_PUSH_KEY_PATH: &str = "secrets/web-push-vapid.pem";
@@ -185,6 +203,10 @@ impl Config {
             tracing::warn!("{name} is set but no longer read from the environment (tests only): ignored");
         }
         let bind_addr = resolve_bind_addr(ip.as_deref(), port.as_deref(), env_nonempty("BIND_ADDR").as_deref())?;
+        let setup_code = setup_code_from(env_nonempty("SETUP_CODE").as_deref()).unwrap_or_else(|len| {
+            tracing::warn!("SETUP_CODE has {len} characters, at least {MIN_SETUP_CODE_CHARS} are needed: ignored");
+            None
+        });
         let config = Self {
             database_url,
             bind_addr,
@@ -224,6 +246,8 @@ impl Config {
             web_push_allow_any_endpoint: env_parse("WEB_PUSH_ALLOW_ANY_ENDPOINT", false)?,
             operator_name: env_nonempty("OPERATOR_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             operator_contact: env_nonempty("OPERATOR_CONTACT").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            setup_code,
+            auto_moderation_group: true,
         };
         config.check_test_only_switches()?;
         Ok(config)
@@ -296,6 +320,8 @@ impl Config {
             web_push_allow_any_endpoint: false,
             operator_name: None,
             operator_contact: None,
+            setup_code: None,
+            auto_moderation_group: false,
         }
     }
 }
@@ -373,6 +399,18 @@ mod tests {
         c.klipy_allow_private = true;
         c.web_push_allow_any_endpoint = true;
         assert!(c.check_test_only_switches().is_ok());
+    }
+
+    #[test]
+    fn setup_code_is_trimmed_and_ignored_when_too_short() {
+        assert_eq!(setup_code_from(None), Ok(None));
+        assert_eq!(setup_code_from(Some("   ")), Ok(None));
+        assert_eq!(setup_code_from(Some("short")), Err(5));
+        assert_eq!(setup_code_from(Some("12345678901")), Err(11));
+        assert_eq!(setup_code_from(Some(" 123456789012 ")).unwrap().unwrap().expose(), "123456789012");
+        let mut c = Config::for_tests("postgres://x".into(), PathBuf::from("/tmp"));
+        c.setup_code = Some(Secret::new("setup-very-secret"));
+        assert!(!format!("{c:?}").contains("setup-very-secret"));
     }
 
     #[test]

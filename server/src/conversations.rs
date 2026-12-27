@@ -277,7 +277,7 @@ pub async fn self_conversation(state: &AppState, user: Uuid) -> AppResult<Uuid> 
     Ok(find_or_create_direct(state, user, user).await?.1.id)
 }
 
-async fn create_group(state: &AppState, me: Uuid, title: Option<&str>, member_ids: &[Uuid], visibility: &str) -> AppResult<(StatusCode, Json<ConversationWithMembers>)> {
+pub(crate) async fn create_group(state: &AppState, me: Uuid, title: Option<&str>, member_ids: &[Uuid], visibility: &str) -> AppResult<(StatusCode, Json<ConversationWithMembers>)> {
     let title = validate_title(title)?;
     let mut tx = events::begin(&state.db).await?;
     let id = Uuid::new_v4();

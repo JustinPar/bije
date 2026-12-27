@@ -161,6 +161,36 @@ pub async fn warn_without_moderation_group(db: &PgPool) {
     }
 }
 
+/// What bije_app posts in the moderation group it creates for the first account.
+pub const WELCOME: &str = "Les messages signalés arrivent ici, à examiner sous 24\u{a0}h. N'ajoute à ce groupe que des personnes de \
+                           confiance\u{a0}: elles lisent les messages signalés.";
+
+/// The first account of a fresh server: when no moderation group is chosen, a private « Modération » group with this
+/// account alone (its owner and admin), chosen as the moderation group, where bije_app explains it. Returns the group
+/// when it made one. `server moderation-group` can change it later.
+pub async fn ensure_moderation_group(state: &AppState, owner: Uuid) -> AppResult<Option<Uuid>> {
+    if moderation_group(&state.db).await?.is_some() {
+        return Ok(None);
+    }
+    let (_, Json(created)) =
+        crate::conversations::create_group(state, owner, Some("Modération"), &[], "private").await?;
+    let id = created.conversation.id;
+    // Chosen meanwhile (`server moderation-group`): that choice stays, the new group is an ordinary one.
+    let chosen = sqlx::query("INSERT INTO server_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING")
+        .bind(SETTING)
+        .bind(id.to_string())
+        .execute(&state.db)
+        .await?
+        .rows_affected()
+        > 0;
+    if !chosen {
+        return Ok(None);
+    }
+    tracing::info!(conversation_id = %id, "moderation group created for the first account");
+    post_to_moderators(state, WELCOME.to_string()).await?;
+    Ok(Some(id))
+}
+
 /// `server moderation-group [<group name or id> | off]`: shows, chooses or removes the moderation group.
 pub async fn moderation_group_command(db: &PgPool, arg: Option<&str>) -> anyhow::Result<String> {
     group_setting::command(db, SETTING, "Modération", "moderation-group", arg).await
@@ -326,6 +356,7 @@ struct PendingReport {
     created: String,
     reporter: String,
     author: String,
+    inviter: Option<String>,
     title: Option<String>,
     reason: Option<String>,
     message_id: Uuid,
@@ -335,12 +366,13 @@ struct PendingReport {
 pub async fn reports_command(db: &PgPool) -> anyhow::Result<String> {
     let rows = sqlx::query_as::<_, PendingReport>(
         "SELECT to_char(r.created_at AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD HH24:MI') AS created,
-                rp.display_name AS reporter, a.display_name AS author,
+                rp.display_name AS reporter, a.display_name AS author, inv.display_name AS inviter,
                 CASE WHEN c.kind = 'group' THEN c.title END AS title, r.reason, r.message_id
          FROM reports r
          JOIN messages m ON m.id = r.message_id
          JOIN users rp ON rp.id = r.reporter_id
          JOIN users a ON a.id = m.author_id
+         LEFT JOIN users inv ON inv.id = a.invited_by
          JOIN conversations c ON c.id = m.conversation_id
          WHERE r.resolved_at IS NULL ORDER BY r.created_at, r.id",
     )
@@ -354,11 +386,14 @@ pub async fn reports_command(db: &PgPool) -> anyhow::Result<String> {
         let message = messages::load_message(db, r.message_id).await?;
         let place = r.title.map_or("conversation à deux".to_string(), |t| format!("«\u{a0}{t}\u{a0}»"));
         let reason = r.reason.map(|x| format!(" (raison\u{a0}: «\u{a0}{x}\u{a0}»)")).unwrap_or_default();
+        let author = match r.inviter {
+            Some(inviter) => format!("{} (invité par {inviter})", r.author),
+            None => r.author,
+        };
         lines.push(format!(
-            "{}  {} signale {} dans {place}\u{a0}: {}{reason}  message {}",
+            "{}  {} signale {author} dans {place}\u{a0}: {}{reason}  message {}",
             r.created,
             r.reporter,
-            r.author,
             excerpt(&message),
             r.message_id
         ));

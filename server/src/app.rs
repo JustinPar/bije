@@ -38,7 +38,8 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(auth_routes::register))
         .routes(routes!(auth_routes::login))
         .routes(routes!(auth_routes::web_register))
-        .routes(routes!(auth_routes::web_login));
+        .routes(routes!(auth_routes::web_login))
+        .routes(routes!(auth_routes::setup));
     if mcp_enabled {
         // The consent page checks a password, the registration writes a row: same budget as the sign-in.
         limited = limited
@@ -60,6 +61,8 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(auth_routes::list_devices))
         .routes(routes!(auth_routes::revoke_device))
         .routes(routes!(auth_routes::list_users))
+        .routes(routes!(crate::invites::create, crate::invites::list))
+        .routes(routes!(crate::invites::revoke))
         .routes(routes!(crate::commands::list))
         .routes(routes!(crate::commands::bijou_draft))
         .routes(routes!(crate::commands::remind::schedule))

@@ -426,6 +426,144 @@
         }
       }
     },
+    "/invites": {
+      "get": {
+        "tags": [
+          "Invites"
+        ],
+        "summary": "My invitations",
+        "description": "My active invitations (sign-ups left, not expired), the most recent first.",
+        "operationId": "listInvites",
+        "responses": {
+          "200": {
+            "description": "The list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteList"
+                },
+                "examples": {
+                  "invite_list": {
+                    "$ref": "#/components/examples/invite_list"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Invites"
+        ],
+        "summary": "Create an invitation",
+        "description": "A link to send to someone so they create their account. `uses`: sign-ups it allows, 1 to 20 (default 1); `days`: how long it lasts, 1 to 30 (default 7). At most 20 active invitations (sign-ups left, not expired) per person. The new account remembers who invited it (shown to the operator with the reports).",
+        "operationId": "createInvite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInviteReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteDto"
+                },
+                "examples": {
+                  "invite": {
+                    "$ref": "#/components/examples/invite"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`: `uses` or `days` out of bounds, or 20 active invitations already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invites/{code}": {
+      "delete": {
+        "tags": [
+          "Invites"
+        ],
+        "summary": "Withdraw an invitation",
+        "description": "The link stops working at once. The accounts already made with it stay.",
+        "operationId": "revokeInvite",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The invitation's code.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Withdrawn."
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no invitation of mine with this code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/commands": {
       "get": {
         "tags": [
@@ -5783,7 +5921,7 @@
           "Auth"
         ],
         "summary": "Sign up with an invitation",
-        "description": "Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).",
+        "description": "Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made in the apps (`POST /invites`) or on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. While the server has no human account, its setup code (`SETUP_CODE`, see `GET /auth/setup`) is accepted as `invite_code` too; the first account then gets a « Modération » group, chosen as the moderation group if none is. `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -6013,6 +6151,46 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`rate_limited`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/auth/setup": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Is this server new?",
+        "description": "Whether the server still waits for its first account, and whether a setup code (`SETUP_CODE`) is set: the site's sign-in screen then offers to create the first account with that code (`POST /auth/register` with it as `invite_code`), or else points to the first invitation written in the server's logs. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).",
+        "operationId": "getAuthSetup",
+        "responses": {
+          "200": {
+            "description": "The server's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSetupResp"
+                },
+                "examples": {
+                  "auth_setup": {
+                    "$ref": "#/components/examples/auth_setup"
+                  }
                 }
               }
             }
@@ -6342,6 +6520,24 @@
           },
           "model": {
             "type": "string"
+          }
+        }
+      },
+      "AuthSetupResp": {
+        "type": "object",
+        "description": "What the sign-in screen of a fresh server needs to know, and nothing more.",
+        "required": [
+          "needs_first_account",
+          "setup_code"
+        ],
+        "properties": {
+          "needs_first_account": {
+            "type": "boolean",
+            "description": "The server has no human account yet: the first one is to be created."
+          },
+          "setup_code": {
+            "type": "boolean",
+            "description": "A setup code (`SETUP_CODE`) is set on the server: while `needs_first_account`, it signs up as an `invite_code`."
           }
         }
       },
@@ -7447,6 +7643,27 @@
           }
         }
       },
+      "CreateInviteReq": {
+        "type": "object",
+        "properties": {
+          "uses": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Sign-ups it allows, 1 to 20; absent or `null`: 1."
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days it lasts, 1 to 30; absent or `null`: 7."
+          }
+        }
+      },
       "DeleteMeReq": {
         "type": "object",
         "required": [
@@ -8413,6 +8630,55 @@
           "animated": {
             "type": "boolean",
             "description": "Plays in a loop; false for a photo."
+          }
+        }
+      },
+      "InviteDto": {
+        "type": "object",
+        "description": "One of my invitations.",
+        "required": [
+          "code",
+          "link",
+          "uses_left",
+          "expires_at",
+          "created_at"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "16 hex characters: the `invite_code` of `POST /auth/register`."
+          },
+          "link": {
+            "type": "string",
+            "description": "`<PUBLIC_URL>/invite/<code>`: the link to send."
+          },
+          "uses_left": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sign-ups left."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InviteList": {
+        "type": "object",
+        "required": [
+          "invites"
+        ],
+        "properties": {
+          "invites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InviteDto"
+            },
+            "description": "My active invitations, the most recent first."
           }
         }
       },
@@ -11058,6 +11324,18 @@
         "summary": "A browser's session",
         "externalValue": "fixtures/web_session.json"
       },
+      "auth_setup": {
+        "summary": "A new server with a setup code",
+        "externalValue": "fixtures/auth_setup.json"
+      },
+      "invite": {
+        "summary": "An invitation for ten people",
+        "externalValue": "fixtures/invite.json"
+      },
+      "invite_list": {
+        "summary": "Two invitations",
+        "externalValue": "fixtures/invite_list.json"
+      },
       "web_push_key": {
         "summary": "The VAPID key",
         "externalValue": "fixtures/web_push_key.json"
@@ -11284,6 +11562,10 @@
     {
       "name": "Auth",
       "description": "Sign-up, sign-in, sign-out. Apps and scripts get a token; the browser, a cookie."
+    },
+    {
+      "name": "Invites",
+      "description": "Invitation links, made by anyone with an account."
     },
     {
       "name": "Devices",

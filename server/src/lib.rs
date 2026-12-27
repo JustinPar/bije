@@ -17,6 +17,7 @@ pub mod events;
 pub mod gifs;
 pub mod group_setting;
 pub mod health;
+pub mod invites;
 pub mod jobs;
 pub mod legal;
 pub mod link_preview;
