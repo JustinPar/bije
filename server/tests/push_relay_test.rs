@@ -426,7 +426,9 @@ async fn a_failed_registration_is_not_tried_again_for_a_minute_and_sends_go_dire
     app.send_text(&alice, conv, "2").await;
     app.send_text(&alice, conv, "3").await;
     let sent = app.push.wait_for(3, 2000).await;
-    assert_eq!(sent.iter().map(|n| n.alert.as_ref().unwrap().body.as_str()).collect::<Vec<_>>(), ["1", "2", "3"]);
+    let mut bodies: Vec<&str> = sent.iter().map(|n| n.alert.as_ref().unwrap().body.as_str()).collect();
+    bodies.sort();
+    assert_eq!(bodies, ["1", "2", "3"], "the fan-outs run in the background, in any order");
     assert_eq!(relay.0.lock().unwrap().registration_attempts, 1);
     assert!(relay.pushes().is_empty());
     let client = app.state.relay.clone().unwrap();
