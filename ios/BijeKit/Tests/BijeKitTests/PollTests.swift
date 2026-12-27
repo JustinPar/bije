@@ -150,6 +150,9 @@ final class PollTests: XCTestCase {
     func testReturnInTheQuestionMovesOn() {
         XCTAssertTrue(PollRules.typedQuestion("Où ?\n", after: "Où ?") == ("Où ?", true))
         XCTAssertTrue(PollRules.typedQuestion("Où\n ?", after: "Où ?") == ("Où ?", true))
+        // Return also accepts the keyboard's correction, or comes with the last keys typed: one change.
+        XCTAssertTrue(PollRules.typedQuestion("On part\n", after: "On prat") == ("On part", true))
+        XCTAssertTrue(PollRules.typedQuestion("On part\n", after: "On p") == ("On part", true))
         XCTAssertTrue(PollRules.typedQuestion("Où ?\nQuand ?", after: "") == ("Où ? Quand ?", false))
         XCTAssertTrue(PollRules.typedQuestion("Où ?", after: "Où ") == ("Où ?", false))
         XCTAssertEqual(PollRules.typedQuestion(String(repeating: "a", count: 301), after: "").text.count, 300)

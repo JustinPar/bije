@@ -108,13 +108,15 @@ object PollRules {
     fun typedOption(text: String): String = limited(text.replace(LINE_BREAKS, " "), MAX_OPTION_CHARS)
 
     /**
-     * The question field after a change from [old] to [text]: Return alone (a tall field takes it as a line break)
-     * means « on to the answers » (`done`); pasted line breaks become spaces.
+     * The question field after a change from [old] to [text]: Return (a tall field takes it as a line break) means
+     * « on to the answers » (`done`), alone anywhere or at the end of what changed: it also accepts the keyboard's
+     * correction, in one change. Other line breaks, pasted, become spaces.
      */
     fun typedQuestion(text: String, old: String): Typed {
         if (!text.contains(LINE_BREAKS)) return Typed(limited(text, MAX_QUESTION_CHARS), false)
         if (text.length == old.length + 1 && text.replace(LINE_BREAKS, "") == old) return Typed(old, true)
-        return Typed(limited(text.split(LINE_BREAKS).filter { it.isNotEmpty() }.joinToString(" "), MAX_QUESTION_CHARS), false)
+        val joined = text.split(LINE_BREAKS).filter { it.isNotEmpty() }.joinToString(" ")
+        return Typed(limited(joined, MAX_QUESTION_CHARS), LINE_BREAKS.matches(text.takeLast(1)))
     }
 
     data class Typed(val text: String, val done: Boolean)

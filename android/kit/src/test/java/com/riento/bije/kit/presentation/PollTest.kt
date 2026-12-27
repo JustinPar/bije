@@ -188,6 +188,9 @@ class PollTest {
     fun returnInTheQuestionMovesOn() {
         assertEquals(PollRules.Typed("Où ?", true), PollRules.typedQuestion("Où ?\n", "Où ?"))
         assertEquals(PollRules.Typed("Où ?", true), PollRules.typedQuestion("Où\n ?", "Où ?"))
+        // Return also accepts the keyboard's correction, or comes with the last keys typed: one change.
+        assertEquals(PollRules.Typed("On part", true), PollRules.typedQuestion("On part\n", "On prat"))
+        assertEquals(PollRules.Typed("On part", true), PollRules.typedQuestion("On part\n", "On p"))
         assertEquals(PollRules.Typed("Où ? Quand ?", false), PollRules.typedQuestion("Où ?\nQuand ?", ""))
         assertEquals(PollRules.Typed("Où ?", false), PollRules.typedQuestion("Où ?", "Où "))
         assertEquals(300, PollRules.typedQuestion("a".repeat(301), "").text.length)

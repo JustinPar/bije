@@ -46,7 +46,8 @@ final class PollTests: XCTestCase {
         let question = app.descendants(matching: .any).matching(identifier: "poll.question").firstMatch
         require(question, "the form")
         XCTAssertFalse(app.buttons["poll.send"].isEnabled, "nothing to send yet")
-        app.typeText("On part quand ?\nVendredi\nSamedi\n")
+        // Field by field: a person sees the cursor move before typing on.
+        for line in ["On part quand ?\n", "Vendredi\n", "Samedi\n"] { app.typeText(line) }
         XCTAssertEqual(question.value as? String, "On part quand ?", "Return left the question")
         XCTAssertEqual(app.textFields["poll.answer.1"].value as? String, "Vendredi")
         XCTAssertEqual(app.textFields["poll.answer.2"].value as? String, "Samedi")

@@ -114,13 +114,14 @@ public enum PollRules {
         return kept
     }
 
-    /// The question field after a change from `old` to `text`: Return alone (a tall field takes it as a line break)
-    /// means « on to the answers » (`done`); pasted line breaks become spaces.
+    /// The question field after a change from `old` to `text`: Return (a tall field takes it as a line break) means
+    /// « on to the answers » (`done`), alone anywhere or at the end of what changed: it also accepts the keyboard's
+    /// correction, in one change. Other line breaks, pasted, become spaces.
     public static func typedQuestion(_ text: String, after old: String) -> (text: String, done: Bool) {
         guard text.contains(where: \.isNewline) else { return (limited(text, to: maxQuestionChars), false) }
         if text.count == old.count + 1, text.filter({ !$0.isNewline }) == old { return (old, true) }
         let joined = text.split(whereSeparator: \.isNewline).joined(separator: " ")
-        return (limited(joined, to: maxQuestionChars), false)
+        return (limited(joined, to: maxQuestionChars), text.last?.isNewline == true)
     }
 
     /// « Se termine aujourd'hui à 21 h », « … demain à 9 h 30 », « … le 24/10 à 21 h » (local time).
