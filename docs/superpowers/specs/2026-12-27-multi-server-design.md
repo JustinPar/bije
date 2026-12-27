@@ -1,6 +1,6 @@
 # Plusieurs serveurs en même temps (multi-compte)
 
-Date : 2026-12-27. Statut : proposé. Issue #4. Livré avec le relais des notifications (#13), dans la même release.
+Date : 2026-12-27. Statut : décidé (maquettes validées : https://claude.ai/artifact/NrnEXPD3qf4uq2i72QDFv9, privées). Issue #4. Livré avec le relais des notifications (#13), dans la même release.
 Hors sujet : les groupes entre serveurs (#16).
 
 ## Objectif
