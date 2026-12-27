@@ -14,6 +14,12 @@ Règles :
   sortie (`## 2026-10-17`) et relit la liste.
 - 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
 
+## Prochaine version
+
+- Partage directement dans une conversation : tes groupes et tes messages directs apparaissent dans la feuille de partage
+  de ton téléphone, à côté des apps. Touche « Famille », puis « Envoyer ». Sur iPhone, envoie d'abord un message dans la
+  conversation : iOS choisit ensuite celles qu'il propose. Sur Android, il faut la version 10 ou plus.
+
 ## 2026-12-27
 
 - Signale un message qui te pose problème : appui long, puis « Signaler ». L'exploitant du serveur est prévenu et
