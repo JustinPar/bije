@@ -607,3 +607,23 @@ export interface BijouDraft {
   title: string
   starts_at: Timestamp | null
 }
+
+/** `GET /auth/setup`: the server still waits for its first account; a setup code (`SETUP_CODE`) is set. */
+export interface AuthSetup {
+  needs_first_account: boolean
+  setup_code: boolean
+}
+
+/** One of my invitations (`POST /invites`, `GET /invites`). */
+export interface Invite {
+  code: string
+  /** `<PUBLIC_URL>/invite/<code>`: the link to send. */
+  link: string
+  uses_left: number
+  expires_at: Timestamp
+  created_at: Timestamp
+}
+
+export interface InviteList {
+  invites: Invite[]
+}

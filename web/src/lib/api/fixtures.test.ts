@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import type {
-  AiMemory, AskAnswer, Bijou, BijouDraft, BijouPage, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Leaderboard, Member, Message, MyStats, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, Settings, SharedPage, SummaryResp, SyncResponse, TranslationLanguage, Upload, User, WebPushKey, WebSession,
+  AiMemory, AskAnswer, AuthSetup, Bijou, BijouDraft, BijouPage, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Invite, InviteList, Leaderboard, Member, Message, MyStats, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, Settings, SharedPage, SummaryResp, SyncResponse, TranslationLanguage, Upload, User, WebPushKey, WebSession,
 } from './types'
 import { BIJE_APP_USER_ID, isSystem } from '../logic/people'
 import { showOthersStylesIn } from '../logic/settings'
@@ -17,6 +17,15 @@ describe('contract fixtures', () => {
     const names = readdirSync(dir).filter((f) => f.endsWith('.json'))
     expect(names.length).toBeGreaterThan(15)
     for (const name of names) expect(() => JSON.parse(readFileSync(new URL(name, dir), 'utf8')), name).not.toThrow()
+  })
+
+  it('a new server and the invitations (spec 2026-12-27)', () => {
+    expect(read<AuthSetup>('auth_setup')).toEqual({ needs_first_account: true, setup_code: true })
+    const invite = read<Invite>('invite')
+    expect(invite.link).toBe(`https://bije.example.org/invite/${invite.code}`)
+    expect(typeof invite.uses_left).toBe('number')
+    expect(Number.isNaN(Date.parse(invite.expires_at))).toBe(false)
+    expect(read<InviteList>('invite_list').invites.map((i) => i.uses_left)).toEqual([10, 1])
   })
 
   it('the formats the web reads have the fields it uses', () => {
