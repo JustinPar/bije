@@ -221,6 +221,7 @@ class MessageNotifications(private val context: Context) {
      * without sound nor vibration.
      */
     fun refreshCount(total: Int) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         for (shown in manager.activeNotifications) {
             val notification = shown.notification
             if (!notification.extras.containsKey(EXTRA_SEQ) || notification.number == total) continue
