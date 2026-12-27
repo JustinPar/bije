@@ -1,0 +1,65 @@
+name: ios
+
+# Builds the iPhone and Mac app and runs BijeKit's tests on a GitHub-hosted macOS machine (Xcode 27), so that
+# Swift code written on Linux is compiled before it reaches main. No signing, no archive: Xcode Cloud still
+# builds what goes to TestFlight. UI tests need a running server and are not run here.
+on:
+  pull_request:
+    branches: [main, develop]
+    paths: ["ios/**", "contract/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bijekit:
+    name: BijeKit tests
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Xcode
+        run: xcodebuild -version
+      - name: swift test
+        working-directory: ios/BijeKit
+        run: |
+          cp ../ci_scripts/Package.resolved Package.resolved
+          swift test 2>&1 | tee ../../swift-test.log
+          exit "${PIPESTATUS[0]}"
+        shell: bash
+
+  app:
+    name: App build (${{ matrix.platform }})
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: iOS
+            destination: generic/platform=iOS Simulator
+          - platform: macOS
+            destination: generic/platform=macOS
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Generate the project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          cp ci_scripts/Package.resolved BijeKit/Package.resolved
+          mkdir -p Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp ci_scripts/Package.resolved Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+      - name: Build
+        working-directory: ios
+        # -quiet prints only warnings and errors. build-for-testing also compiles the test targets.
+        run: |
+          xcodebuild -project Bije.xcodeproj -scheme Bije -destination '${{ matrix.destination }}' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            build-for-testing -quiet
