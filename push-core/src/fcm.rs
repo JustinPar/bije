@@ -62,9 +62,10 @@ impl FcmClient {
         Self::new(&std::fs::read(path)?)
     }
 
-    /// `json`: the service account key's contents.
+    /// `json`: the service account key's contents. Raw line breaks inside its strings are accepted: some hosts
+    /// (Railway's variable editor) turn the `\n` of `private_key` into real line breaks.
     pub fn new(json: &[u8]) -> anyhow::Result<Self> {
-        let account: ServiceAccount = serde_json::from_slice(json)?;
+        let account: ServiceAccount = serde_json::from_slice(&escape_raw_controls(json))?;
         let key = RsaKeyPair::from_pkcs8(&pem_to_der(&account.private_key)?)
             .map_err(|e| anyhow::anyhow!("FCM private key: {e}"))?;
         let http = reqwest::Client::builder().timeout(Duration::from_secs(15)).build()?;
@@ -117,6 +118,36 @@ impl FcmClient {
 }
 
 /// The service account's `private_key` (PKCS#8 PEM) as DER.
+/// Escapes the control characters found raw inside JSON strings (`\n`, `\r`, `\t`), which JSON forbids there;
+/// whitespace between tokens is left alone. Valid JSON comes out unchanged.
+fn escape_raw_controls(json: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(json.len());
+    let (mut in_string, mut escaped) = (false, false);
+    for &b in json {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            } else if b < 0x20 {
+                match b {
+                    b'\n' => out.extend_from_slice(b"\\n"),
+                    b'\r' => out.extend_from_slice(b"\\r"),
+                    b'\t' => out.extend_from_slice(b"\\t"),
+                    _ => out.extend_from_slice(format!("\\u{b:04x}").as_bytes()),
+                }
+                continue;
+            }
+        } else if b == b'"' {
+            in_string = true;
+        }
+        out.push(b);
+    }
+    out
+}
+
 pub fn pem_to_der(pem: &str) -> anyhow::Result<Vec<u8>> {
     let body: String = pem.lines().filter(|line| !line.starts_with("-----")).collect();
     Ok(STANDARD.decode(body.trim())?)
@@ -195,6 +226,26 @@ mod tests {
         let bad_payload = json!({ "error": { "message": "Invalid JSON payload received", "details": [{ "errorCode": "INVALID_ARGUMENT" }] } });
         assert!(matches!(classify(400, &bad_payload), SendError::Other(_)));
         assert!(matches!(classify(503, &json!({})), SendError::Other(_)));
+    }
+
+    #[test]
+    fn raw_line_breaks_inside_strings_are_escaped() {
+        let pretty_with_raw_key = b"{\n  \"private_key\": \"-----BEGIN-----\nAAA\r\nBBB\t\n-----END-----\n\",\n  \"a\": \"q\\\"\\n\"\n}\n";
+        let fixed: Value = serde_json::from_slice(&escape_raw_controls(pretty_with_raw_key)).unwrap();
+        assert_eq!(fixed["private_key"], "-----BEGIN-----\nAAA\r\nBBB\t\n-----END-----\n");
+        assert_eq!(fixed["a"], "q\"\n", "escapes already there are kept");
+        let valid = br#"{ "k": "a\nb", "n": [1, 2] }"#;
+        assert_eq!(escape_raw_controls(valid), valid.to_vec());
+    }
+
+    #[test]
+    fn the_service_account_may_carry_its_key_with_raw_line_breaks() {
+        let pem = include_str!("../tests/fixtures/fcm_test_key.pem");
+        let json = format!(
+            "{{\n  \"project_id\": \"p\",\n  \"client_email\": \"bije@p.iam.gserviceaccount.com\",\n  \"private_key\": \"{pem}\",\n  \"token_uri\": \"https://oauth2.googleapis.com/token\"\n}}"
+        );
+        assert!(serde_json::from_str::<Value>(&json).is_err(), "the raw key makes it invalid JSON");
+        assert!(FcmClient::new(json.as_bytes()).is_ok());
     }
 
     #[test]
