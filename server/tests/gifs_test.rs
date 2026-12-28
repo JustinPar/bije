@@ -39,7 +39,7 @@ async fn trending_is_read_from_klipy_then_from_the_cache() {
     let calls = klipy.calls("trending");
     assert_eq!(calls.len(), 1);
     let p = &calls[0].params;
-    assert_eq!((p["page"].as_str(), p["per_page"].as_str(), p["locale"].as_str(), p["content_filter"].as_str()), ("1", "24", "fr", "off"));
+    assert_eq!((p["page"].as_str(), p["per_page"].as_str(), p["locale"].as_str(), p["content_filter"].as_str()), ("1", "24", "fr", "medium"));
     assert_eq!(p["format_filter"], "webp");
     assert!(!p.contains_key("customer_id"));
 
@@ -172,7 +172,7 @@ async fn an_id_out_of_the_cache_is_read_again_from_klipy() {
     assert_eq!(send_gif(&app, &lea, Some("direct-7")).await.status(), 201);
     let items = &klipy.calls("items")[0].params;
     assert_eq!(items["slugs"], "direct-7");
-    assert_eq!((items["format_filter"].as_str(), items["locale"].as_str(), items["content_filter"].as_str()), ("webp", "fr", "off"));
+    assert_eq!((items["format_filter"].as_str(), items["locale"].as_str(), items["content_filter"].as_str()), ("webp", "fr", "medium"));
     let k = &klipy;
     app.eventually("share sent to Klipy", || async move { !k.calls("share").is_empty() }).await;
     assert_eq!(klipy.calls("share")[0].body, Some(json!({})), "no search text known");
