@@ -75,6 +75,11 @@ Pour donner ou retirer le rôle d'administrateur, dans un terminal du serveur (s
 
     /app/server admin 'Nom de la personne' on     # off pour le retirer ; sans on/off : l'état
 
+Pour quelqu'un qui a oublié son mot de passe (affiché une seule fois, à lui transmettre en privé ; ses appareils
+déjà connectés le restent) :
+
+    /app/server reset-password 'Nom de la personne'
+
 ## Le groupe de modération
 
 Un message signalé dans l'app est posté par bije_app dans le groupe de modération, à examiner sous 24 h. Il est **créé
