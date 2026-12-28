@@ -77,18 +77,37 @@ Apple calcule l'âge minimum. La politique de confidentialité exclut les moins 
 
 ## 6. Captures d'écran
 
-- **iPhone** (obligatoire) : 3 à 10 captures en 6,9 pouces (1320 × 2868, iPhone 17 Pro Max). App Store
-  Connect réduit lui-même les captures pour les autres tailles. Pas d'iPad : l'app est iPhone seulement
-  (`TARGETED_DEVICE_FAMILY = 1`).
-- **Mac** (si l'app Mac est soumise en même temps) : 1 à 10 captures en 16:10, par exemple 2880 × 1800.
-- Suite proposée :
-  1. liste des conversations ;
-  2. un groupe avec photos et réactions ;
-  3. `@ia` qui répond ;
-  4. le résumé des non-lus ;
-  5. le style des bulles.
-- Ne montrer que des données de démonstration (fixtures des tests UI, `ios/Bije/App/UITestHooks.swift`), aucune
-  vraie conversation.
+- **iPhone** (obligatoire) : 3 à 10 captures en 6,9 pouces, portrait (1320 × 2868 ; Apple accepte aussi
+  1290 × 2796 et 1260 × 2736). App Store Connect réduit lui-même les captures pour les autres tailles. Pas
+  d'iPad : l'app est iPhone seulement (`TARGETED_DEVICE_FAMILY = 1`).
+- **Mac** (si l'app Mac est soumise en même temps) : 1 à 10 captures en 16:10 (2880 × 1800, 2560 × 1600,
+  1440 × 900 ou 1280 × 800).
+- PNG sans canal alpha. Ne montrer que des données de démonstration (fixtures des tests UI,
+  `ios/Bije/App/UITestHooks.swift`), aucune vraie conversation.
+
+### Les produire
+
+Workflow `ios-screenshots` (`.github/workflows/ios-screenshots.yml`), lancé à la main seulement : onglet
+**Actions › ios-screenshots › Run workflow**, choisir la branche (champ `device` facultatif : un nom exact de
+simulateur, par défaut le « Pro Max » le plus récent), ou `gh workflow run ios-screenshots.yml --ref <branche>`.
+À la fin, télécharger les artefacts du lancement (`gh run download <id>`) :
+
+- `appstore-screenshots-iphone-6.9` : `AppStoreScreenshotTests` (cible `BijeUITests`) sur un simulateur
+  « Pro Max », barre d'état propre (9:41, Wi-Fi, batterie pleine), mode clair, app en français :
+  1. `01-conversations` : la liste des conversations ;
+  2. `02-famille` : le groupe « Famille », bulles stylées de Léa et sa couronne, six réactions, une photo ;
+  3. `03-menu` : l'appui long sur un message (barre de réactions et actions) ;
+  4. `04-vocal` : des messages vocaux transcrits et résumés ;
+  5. `05-bijoux` : les Bijoux à venir ;
+  6. `06-stats` : « Mes stats » (Réglages).
+- `appstore-screenshots-mac` : l'app Mac de Debug lancée une fois par écran, fenêtre de 1056 × 660 points (l'écran de la machine GitHub est petit), rendue à 2,727× = 2880 × 1800
+  (`-BijeUITestSnapshot`) : `01-famille`, `02-vocal`, `03-bijou` (« Les 30 ans
+  de Rob » à côté de la liste des Bijoux), `04-bijoux-discussion` (les cartes de Bijou dans « Famille »).
+
+Les deux jobs passent sur `ios/scripts/check-appstore-shots.sh` : canal alpha retiré, taille vérifiée (une taille
+proche est recadrée au centre puis mise à l'échelle), tailles listées dans le résumé du lancement. L'option
+`-BijeUITestAppStore` des fixtures empêche le bandeau « Hors ligne » (pas de serveur) et remplace chaque photo par
+une image dessinée. Les heures des messages sont celles du lancement ; la barre d'état de l'iPhone dit 9:41.
 
 ## 7. Compte de démonstration pour Apple
 

@@ -172,6 +172,9 @@ puis une invitation (terminal 3 du test de fumée) et
 
 Sans la variable, le test est ignoré.
 
+`AppStoreScreenshotTests` produit les captures App Store de l'iPhone, sur les données de test (sans serveur) ; le
+workflow `ios-screenshots` (à la main) les lance avec celles du Mac : `docs/app-store/README.md`, section 6.
+
 ## Tests UI Mac
 
 Le schéma `BijeMac` (cible `BijeMacUITests`) teste ce qui est propre au Mac, sur les données de test

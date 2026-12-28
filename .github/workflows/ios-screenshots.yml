@@ -1,0 +1,255 @@
+name: ios-screenshots
+
+# The App Store screenshots, on the fixtures of the UI tests (no server, nothing real), run by hand only
+# (Actions › ios-screenshots › Run workflow; docs/app-store/README.md, section 6):
+# - iphone: AppStoreScreenshotTests on the newest « Pro Max » simulator (6.9 inches), clean status bar, light mode;
+# - mac: the Debug app launched once per screen with -BijeUITestSnapshot, a 1056 × 660 window (fits the runner's small screen) drawn at 2.727× = 2880 × 1800.
+# Each job checks the sizes (ios/scripts/check-appstore-shots.sh) and uploads an artifact.
+on:
+  # Also on a PR that touches the screenshot tooling, so it can be tried before it reaches develop (a
+  # workflow_dispatch workflow can only be started by hand once it is on the default branch).
+  pull_request:
+    branches: [develop]
+    paths: [".github/workflows/ios-screenshots.yml", "ios/BijeUITests/AppStoreScreenshotTests.swift", "ios/scripts/check-appstore-shots.sh"]
+  workflow_dispatch:
+    inputs:
+      device:
+        description: "Simulateur iPhone (nom exact, ex. « iPhone 17 Pro Max ») ; vide : le « Pro Max » le plus récent"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphone:
+    name: iPhone 6,9 pouces
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Xcode
+        run: |
+          xcodebuild -version
+          echo "SHOTS=$RUNNER_TEMP/shots" >> "$GITHUB_ENV"
+      - name: Available simulators
+        run: xcrun simctl list devices available
+      - name: Choose the simulator
+        id: sim
+        env:
+          DEVICE: ${{ inputs.device }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re, subprocess, sys
+
+          def simctl_list(*args):
+              return json.loads(subprocess.check_output(["xcrun", "simctl", "list", "-j", *args]))
+
+          def version(text):
+              return tuple(int(n) for n in re.findall(r"\d+", text))
+
+          runtimes = [r for r in simctl_list("runtimes", "available")["runtimes"]
+                      if r.get("platform") == "iOS" or r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS")]
+          if not runtimes:
+              sys.exit("no iOS runtime")
+          all_types = simctl_list("devicetypes")["devicetypes"]
+
+          def pro_max(device_type):
+              # « iPhone 17 Pro Max » ; any other « … Pro Max » iPhone ranks after the numbered ones.
+              name = device_type["name"]
+              if not (name.startswith("iPhone") and name.endswith("Pro Max")):
+                  return None
+              match = re.fullmatch(r"iPhone (\d+) Pro Max", name)
+              return int(match.group(1)) if match else 0
+
+          wanted = os.environ.get("DEVICE", "").strip()
+          runtime = device_type = None
+          # Newest iOS first; a brand-new runtime may not offer a Pro Max yet (seen with iOS 27.2): try the next one.
+          for candidate_runtime in sorted(runtimes, key=lambda r: version(r["version"]), reverse=True):
+              types = candidate_runtime.get("supportedDeviceTypes") or all_types
+              if wanted:
+                  found = [t for t in types if t["name"] == wanted]
+                  pick = found[0] if found else None
+              else:
+                  found = [t for t in types if pro_max(t) is not None]
+                  pick = max(found, key=pro_max) if found else None
+              print(f"{candidate_runtime['name']}: " + ", ".join(t["name"] for t in types if t["name"].startswith("iPhone")),
+                    file=sys.stderr)
+              if pick:
+                  runtime, device_type = candidate_runtime, pick
+                  break
+          if not device_type:
+              sys.exit(f"no {'« ' + wanted + ' »' if wanted else 'iPhone Pro Max'} in any iOS runtime")
+
+          devices = simctl_list("devices", "available")["devices"].get(runtime["identifier"], [])
+          existing = [d for d in devices if d.get("deviceTypeIdentifier") == device_type["identifier"]]
+          if existing:
+              udid = existing[0]["udid"]
+          else:
+              udid = subprocess.check_output(["xcrun", "simctl", "create", "Bije App Store",
+                                              device_type["identifier"], runtime["identifier"]], text=True).strip()
+          print(f"udid={udid}")
+          print(f"name={device_type['name']}")
+          print(f"runtime={runtime['name']}")
+          PY
+          cat "$GITHUB_OUTPUT"
+      - name: Boot, clean status bar, light mode
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -euo pipefail
+          echo "Simulateur : ${{ steps.sim.outputs.name }} (${{ steps.sim.outputs.runtime }}), $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+      - name: Generate the project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          cp ci_scripts/Package.resolved BijeKit/Package.resolved
+          mkdir -p Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp ci_scripts/Package.resolved Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+      - name: Screenshots (AppStoreScreenshotTests)
+        id: test
+        working-directory: ios
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        shell: bash
+        # No signing on the simulator. No parallel testing: a clone of the simulator would lose the status bar.
+        # A failed capture does not stop the others; the job fails at the end (« Test result »).
+        run: |
+          mkdir -p "$SHOTS"
+          set +e
+          TEST_RUNNER_BIJE_APPSTORE_SHOT_DIR="$SHOTS" xcodebuild -project Bije.xcodeproj -scheme Bije \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/shots.xcresult" \
+            -only-testing:BijeUITests/AppStoreScreenshotTests -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            test 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|Test Case|Executed|\*\* TEST"
+          echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Fall back on the attachments of the result bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          shots=("$SHOTS"/*.png)
+          if [ ${#shots[@]} -gt 0 ] || [ ! -d "$RUNNER_TEMP/shots.xcresult" ]; then exit 0; fi
+          echo "::warning::Le test n'a rien écrit dans $SHOTS : pièces jointes du .xcresult"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/shots.xcresult" --output-path "$RUNNER_TEMP/attachments"
+          python3 - "$RUNNER_TEMP/attachments" "$SHOTS" <<'PY'
+          import json, os, re, shutil, sys
+          source, target = sys.argv[1], sys.argv[2]
+          with open(os.path.join(source, "manifest.json")) as manifest:
+              tests = json.load(manifest)
+          for test in tests:
+              for attachment in test.get("attachments", []):
+                  exported = attachment.get("exportedFileName", "")
+                  name = attachment.get("suggestedHumanReadableName", exported)
+                  match = re.match(r"(\d\d-[a-z-]+)", name)
+                  if match and exported.lower().endswith(".png"):
+                      shutil.copy(os.path.join(source, exported), os.path.join(target, match.group(1) + ".png"))
+                      print(exported, "->", match.group(1) + ".png")
+          PY
+      - name: Check the sizes
+        run: |
+          ios/scripts/check-appstore-shots.sh "$SHOTS" "iPhone 6,9 pouces (${{ steps.sim.outputs.name }})" \
+            1320x2868 1320x2868 1290x2796 1260x2736
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: appstore-screenshots-iphone-6.9
+          path: ${{ env.SHOTS }}/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Test result
+        if: steps.test.outputs.status != '0'
+        run: |
+          tail -n 80 "$RUNNER_TEMP/xcodebuild.log"
+          echo "::error::AppStoreScreenshotTests a échoué (status ${{ steps.test.outputs.status }}) : voir le journal"
+          exit 1
+
+  mac:
+    name: Mac 16:10
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Xcode
+        run: |
+          xcodebuild -version
+          echo "SHOTS=$RUNNER_TEMP/shots-mac" >> "$GITHUB_ENV"
+      - name: Generate the project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          cp ci_scripts/Package.resolved BijeKit/Package.resolved
+          mkdir -p Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp ci_scripts/Package.resolved Bije.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+      - name: Build (Debug, unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -project Bije.xcodeproj -scheme Bije -configuration Debug -destination 'generic/platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            build -quiet
+      - name: Sign locally
+        # Ad hoc, without entitlements: the team's (push, associated domains) need a profile and would stop the launch.
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/dd/Build/Products/Debug/Bije.app"
+          test -x "$app/Contents/MacOS/Bije"
+          codesign --force --deep --sign - "$app"
+          echo "APP=$app" >> "$GITHUB_ENV"
+      - name: Screenshots
+        shell: bash
+        # One launch per screen; the app draws its window into the PNG after 8 s (UITestHooks.applyNavigation).
+        run: |
+          set -uo pipefail
+          mkdir -p "$SHOTS"
+          shoot() {
+            local name=$1
+            shift
+            local out="$SHOTS/$name.png"
+            pkill -x Bije || true
+            sleep 1
+            open -n "$APP" --args -BijeUITestFixtures -BijeUITestAppStore \
+              -AppleLanguages "(fr)" -AppleLocale fr_FR -ApplePersistenceIgnoreState YES \
+              -BijeUITestWindowSize 1056x660 -BijeUITestSnapshotScale 2.72727272727 -BijeUITestSnapshotDelay 8 \
+              -BijeUITestSnapshot "$out" "$@"
+            for _ in $(seq 1 40); do
+              [ -s "$out" ] && break
+              sleep 1
+            done
+            pkill -x Bije || true
+            if [ -s "$out" ]; then echo "$name: ok"; else echo "::warning::$name : pas de capture"; fi
+          }
+          shoot 01-famille -BijeUITestPhoto -BijeUITestManyReactions -BijeUITestStyled -BijeUITestKing \
+            -BijeUITestOpenConversation famille
+          shoot 02-vocal -BijeUITestVoice -BijeUITestStyled -BijeUITestOpenConversation famille
+          shoot 03-bijou -BijeUITestBijoux -BijeUITestOpenBijou rob
+          shoot 04-bijoux-discussion -BijeUITestBijoux -BijeUITestKing -BijeUITestStyled \
+            -BijeUITestOpenConversation famille
+          exit 0
+      - name: Check the sizes
+        run: ios/scripts/check-appstore-shots.sh "$SHOTS" "Mac 16:10" 2880x1800 2880x1800 2560x1600 1440x900 1280x800
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: appstore-screenshots-mac
+          path: ${{ env.SHOTS }}/*.png
+          if-no-files-found: warn
+          retention-days: 14
