@@ -26,6 +26,7 @@ import com.riento.bije.kit.presentation.ReactionSummary
 import com.riento.bije.kit.presentation.ReadBy
 import com.riento.bije.kit.presentation.ReadNotifications
 import com.riento.bije.kit.presentation.SearchContext
+import com.riento.bije.kit.presentation.ShareSuggestions
 import com.riento.bije.kit.presentation.Voice
 import com.riento.bije.kit.presentation.VideoRules
 import kotlinx.coroutines.flow.Flow
@@ -460,6 +461,17 @@ object Queries {
     /** The people I blocked (#3), from my stored settings; empty before the server answered and from an older one. */
     fun blockedUserIds(db: SQLiteDatabase): Set<String> = storedSettings(db)?.blocked.orEmpty()
 
+    /** My direct conversations with the people I blocked (#3): never offered in the system's share sheet. */
+    fun blockedDirectConversations(db: SQLiteDatabase, me: String): List<String> {
+        val blocked = blockedUserIds(db)
+        if (blocked.isEmpty()) return emptyList()
+        return db.all(
+            """SELECT c.id AS id, m.userId AS userId FROM conversations c JOIN members m ON m.conversationId = c.id
+               WHERE c.kind = 'direct' AND m.userId <> ? ORDER BY c.id""",
+            me,
+        ) { it.str("id") to it.str("userId") }.filter { it.second in blocked }.map { it.first }
+    }
+
     /**
      * For the search of the conversation list: the other human members of my conversations,
      * the people I have a direct conversation with, and the directory.
@@ -590,6 +602,10 @@ fun Store.readPositions(me: String): Map<String, ReadNotifications.Position> = d
 
 /** Emits after every sync or local read that moved a read position. */
 fun Store.observeReadPositions(me: String): Flow<Map<String, ReadNotifications.Position>> = db.observe { Queries.readPositions(it, me) }
+
+/** This account's conversations to offer in the system's share sheet, the most recent first. */
+fun Store.shareSuggestions(me: String): List<ConversationListItem> =
+    db.read { ShareSuggestions.offered(Queries.conversationList(it, me), Queries.blockedDirectConversations(it, me)) }
 
 fun Store.observeConversationList(me: String): Flow<List<ConversationListItem>> = db.observe { Queries.conversationList(it, me) }
 

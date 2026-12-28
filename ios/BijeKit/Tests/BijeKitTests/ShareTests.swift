@@ -46,9 +46,26 @@ final class ShareTests: XCTestCase {
             let messages: [Message]?
             let refusal: String?
         }
+        struct Suggested: Decodable {
+            let name: String
+            let conversations: [String]
+            let suggested: String?
+            let selected: String?
+            let order: [String]
+        }
+        struct Placeholder: Decodable {
+            let name: String
+            let group: Bool
+            let title: String
+            let emoji: String?
+            let initials: String?
+            let drawn_emoji: String?
+        }
         let initial_text: [Initial]
         let kinds: [Kind]
         let plans: [Plan]
+        let suggested: [Suggested]
+        let placeholders: [Placeholder]
     }
 
     private func cases() throws -> Cases {
@@ -126,6 +143,74 @@ final class ShareTests: XCTestCase {
         XCTAssertNil(ShareTargets.appGroup(in: []))
         // Unsigned test runner: no entitlement, no container (and macOS is never asked for access).
         XCTAssertNil(ShareTargets.containerURL)
+    }
+
+    // MARK: Conversations in the system's share sheet
+
+    private func target(_ id: String, kind: ConversationKind = .privateGroup) -> ShareTargets.Conversation {
+        ShareTargets.Conversation(id: id, kind: kind, title: id, avatarMediaId: nil)
+    }
+
+    func testTheSuggestedConversationMatchesTheSharedCases() throws {
+        let items = try cases().suggested
+        XCTAssertFalse(items.isEmpty)
+        for item in items {
+            let opening = ShareSuggestions.opening(item.conversations.map { target($0) }, on: item.suggested, conversationId: { $0.id })
+            XCTAssertEqual(opening.selected?.id, item.selected, item.name)
+            XCTAssertEqual(opening.rows.map(\.id), item.order, item.name)
+        }
+    }
+
+    func testPlaceholdersMatchTheSharedCases() throws {
+        let items = try cases().placeholders
+        XCTAssertFalse(items.isEmpty)
+        for item in items {
+            let conversation = ShareTargets.Conversation(id: "c", kind: item.group ? .publicGroup : .direct, title: item.title,
+                                                         avatarMediaId: nil, avatarEmoji: item.emoji)
+            let expected: ShareSuggestions.Placeholder = item.initials.map { .initials($0) } ?? item.drawn_emoji.map { .emoji($0) } ?? .group
+            XCTAssertEqual(ShareSuggestions.placeholder(for: conversation), expected, item.name)
+        }
+    }
+
+    func testAConversationLeftSinceIsForgotten() {
+        let server = URL(string: "https://bije.example")!
+        let old = ShareTargets(serverURL: server, me: Make.me, conversations: [target("a"), target("b"), target("c")])
+        let new = ShareTargets(serverURL: server, me: Make.me, conversations: [target("d"), target("b")])
+        XCTAssertEqual(ShareSuggestions.gone(from: old, to: new), ["a", "c"])
+        XCTAssertEqual(ShareSuggestions.gone(from: nil, to: new), [], "first list written")
+    }
+
+    /// What a send donates: the title and the photo or emoji of the list; nothing once the group is left.
+    func testOneConversationIsReadAsInTheList() throws {
+        let store = try Store(writer: DatabaseQueue())
+        var snapshot = Make.snapshot()
+        snapshot.conversations.append(Make.conversation("d", kind: "direct"))
+        snapshot.members += [Make.member("d", Make.me), Make.member("d", "tom")]
+        // A group I am not in.
+        snapshot.conversations.append(Make.conversation("x"))
+        snapshot.members.append(Make.member("x", "tom"))
+        try store.applySnapshot(snapshot, cursor: 1)
+        let listed = ShareTargets(serverURL: URL(string: "https://bije.example")!, me: Make.me,
+                                  items: try store.reader.read { try Queries.conversationList($0, me: Make.me) })
+        XCTAssertEqual(Set(listed.conversations.map(\.id)), ["g", "d"])
+        for conversation in listed.conversations {
+            XCTAssertEqual(try store.reader.read { try Queries.shareTarget($0, conversationId: conversation.id, me: Make.me) }, conversation)
+        }
+        XCTAssertEqual(try store.reader.read { try Queries.shareTarget($0, conversationId: "d", me: Make.me) }?.title, "Tom")
+        XCTAssertNil(try store.reader.read { try Queries.shareTarget($0, conversationId: "x", me: Make.me) })
+        XCTAssertNil(try store.reader.read { try Queries.shareTarget($0, conversationId: "nope", me: Make.me) })
+    }
+
+    /// Someone I blocked (#3) leaves the share sheet; the groups we share stay.
+    func testADirectConversationWithSomeoneBlockedIsNotOffered() throws {
+        let store = try Store(writer: DatabaseQueue())
+        var snapshot = Make.snapshot()
+        snapshot.conversations.append(Make.conversation("d", kind: "direct"))
+        snapshot.members += [Make.member("d", Make.me), Make.member("d", "tom")]
+        try store.applySnapshot(snapshot, cursor: 1)
+        XCTAssertEqual(try store.reader.read { try Queries.blockedDirectConversations($0, me: Make.me) }, [])
+        try store.setBlocked("tom", true)
+        XCTAssertEqual(try store.reader.read { try Queries.blockedDirectConversations($0, me: Make.me) }, ["d"])
     }
 
     // MARK: Sender

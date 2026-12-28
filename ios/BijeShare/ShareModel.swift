@@ -73,8 +73,28 @@ final class ShareModel {
             text = ShareText.initial(texts: read.texts, urls: read.urls)
             rows = Self.readRows()
             phase = rows.isEmpty && !Self.hasAnySession() ? .signedOut : .ready
+            #if os(iOS)
+            await applySuggestion()
+            #endif
         }
     }
+
+    #if os(iOS)
+    /// « Léa » tapped in the system's share sheet: the sheet opens with her conversation chosen, first in the list. The
+    /// iPhone only: macOS offers no conversation in its share menu.
+    private func applySuggestion() async {
+        let suggested = ShareSuggestions.conversationId(of: context())
+        let opening = ShareSuggestions.opening(rows, on: suggested, conversationId: { $0.conversation.id })
+        rows = opening.rows
+        selected = opening.selected?.id
+        // Logged out or left since: iOS must not offer it any more.
+        if phase == .signedOut {
+            await ShareSuggestions.forgetAll()
+        } else if let suggested, opening.selected == nil {
+            await ShareSuggestions.forget([suggested])
+        }
+    }
+    #endif
 
     /// The accounts the app listed (`Accounts.json`), else the single account of an older app; each with the list it
     /// left and its token. Merged by activity, like the app's list.
@@ -105,7 +125,7 @@ final class ShareModel {
         return accounts.contains { Self.tokens(for: $0.id).token() != nil }
     }
 
-    /// Most recent first; filtered by name, case and accents ignored.
+    /// Most recent first, after the one tapped in the system's share sheet; filtered by name, case and accents ignored.
     var conversations: [Row] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? rows : rows.filter { ConversationSearch.matches($0.conversation.title, query: trimmed) }
@@ -145,11 +165,22 @@ final class ShareModel {
         self.sender = sender
         let text = text
         let items = content.items
+        #if os(iOS)
+        let (conversation, serverURL, tokens) = (row.conversation, row.serverURL, row.tokens)
+        #endif
         Task {
             do {
+                #if os(iOS)
+                // Fetched during the send: the sheet does not wait for it after.
+                async let image = ShareSuggestions.image(for: conversation, serverURL: serverURL, tokens: tokens)
+                #endif
                 try await sender.send(text: text, items: items, to: conversationId) { fraction in
                     Task { @MainActor in self.progress = fraction < 1 ? fraction : nil }
                 }
+                #if os(iOS)
+                // Before the sheet closes: iOS may stop the extension right after.
+                await ShareSuggestions.donate(conversation, image: await image)
+                #endif
                 finish()
             } catch {
                 self.error = UserFacingError.message(for: error)

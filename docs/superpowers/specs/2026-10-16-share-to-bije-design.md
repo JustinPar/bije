@@ -30,9 +30,9 @@ Décisions :
    ordinateur, on glisse ou on colle déjà un fichier dans la conversation).
 
 Hors périmètre v1 : compression des vidéos (une vidéo de plus de 25 Mo est refusée : à 1080p, c'est 15 à 30 secondes)
-et lecture dans la bulle, plusieurs conversations à la fois, conversations proposées directement dans la feuille du
-système (« Direct Share » d'Android, suggestions de contacts d'iOS), envoi en arrière-plan quand l'iPhone n'a pas de
-réseau au moment du partage.
+et lecture dans la bulle, plusieurs conversations à la fois, envoi en arrière-plan quand l'iPhone n'a pas de réseau
+au moment du partage. Les conversations proposées directement dans la feuille du système, d'abord hors périmètre, sont
+livrées depuis le 27 décembre 2026 (section « Conversations dans la feuille du système »).
 
 ## Ce que voient les utilisateurs
 
@@ -182,12 +182,54 @@ L'hôte est un `NSViewController` qui contient la vue SwiftUI (`NSHostingView`).
   se fait avant que l'activité se ferme : l'accès aux `Uri` reçus ne dure pas au-delà.
 - Sans session : le refus 1 et « Ouvrir Bije » (`MainActivity`).
 
+## Conversations dans la feuille du système
+
+Décidé sur demande directe (« pouvoir partager directement dans des groupes depuis le sharing center d'iOS »). La
+feuille du système propose aussi des conversations de Bije, groupes et messages directs, à côté des apps : « Famille »
+avec sa photo et la pastille de Bije. Un toucher ouvre « Envoyer à… » avec cette conversation déjà choisie et en tête
+de la liste ; il reste à toucher « Envoyer » (rien ne part tout seul), et on peut encore en choisir une autre.
+
+Règles communes (cas partagés `suggested` et `placeholders`) :
+
+- une conversation proposée qui n'existe plus pour moi : la feuille s'ouvre sans choix, comme depuis l'icône de Bije ;
+- image : la photo de la conversation, sinon ses initiales, l'emoji du groupe ou le symbole « groupe » ;
+- le système ne reçoit que l'identifiant, le nom et l'image de la conversation, jamais un message, et tout reste sur
+  l'appareil ;
+- une conversation quittée ou supprimée, ou un message direct avec une personne bloquée (#3), n'est plus proposée ; à
+  la déconnexion d'un compte, plus aucune des siennes ;
+- plusieurs serveurs (`2026-12-27-multi-server-design.md`) : les conversations de tous les comptes sont proposées
+  ensemble. Un compte par serveur, donc l'identifiant de la conversation suffit à retrouver le sien. La feuille du
+  système ne montre pas la pastille du serveur ; « Envoyer à… » la montre avant l'envoi.
+
+C'est le système qui choisit lesquelles il montre, et dans quel ordre : Bije ne peut pas l'imposer.
+
+**iPhone** (`ShareSuggestions`, BijeKit) : iOS apprend les conversations par les messages envoyés. À chaque message
+accepté par le serveur, l'app (`LiveSession.onSent`) ou l'extension donne une `INInteraction` avec un
+`INSendMessageIntent` (nom, `conversationIdentifier`, image de 360 px). Une conversation n'apparaît donc qu'après un
+message envoyé depuis cet iPhone avec cette version, et l'historique ne compte pas. `IntentsSupported` dans
+l'`Info.plist` de l'extension ; elle lit le choix dans `extensionContext.intent`. Aucun droit Siri. Oubli :
+`INInteraction.delete(with:)` quand l'app réécrit la liste d'un compte (`ShareTargets.json`), à la déconnexion de ce
+compte, et par l'extension quand la conversation touchée n'existe plus ; `deleteAll()` quand il ne reste aucun compte.
+
+**Android** (`ShareShortcuts`, « Direct Share », Android 10 et plus) : un raccourci dynamique par conversation, relié à
+`ShareActivity` par `res/xml/shortcuts.xml`. Les 8 plus récentes, tous comptes confondus, sont publiées quand Bije quitte l'écran ; un message
+envoyé remonte la sienne (`pushDynamicShortcut`). `ShareActivity` lit le choix dans `EXTRA_SHORTCUT_ID`. Un appui long
+sur l'icône de Bije montre aussi ces conversations et les ouvre. Android 8 et 9 : seulement cet appui long (leur
+feuille demanderait la bibliothèque `androidx.sharetarget`).
+
+**Mac** : sans objet, macOS ne donne pas d'intention aux extensions de partage (`NSExtensionContext.intent` n'existe
+que sur iOS). **Web** : sans objet. **Serveur** : rien ne change.
+
 ## Tests
 
-- Cas partagés `contract/cases/share.json` (texte prérempli, sorte d'élément, messages et refus), lus par
+- Cas partagés `contract/cases/share.json` (texte prérempli, sorte d'élément, messages et refus, conversation proposée
+  et son image), lus par
   `BijeKitTests/ShareTests.swift` et `kit/…/presentation/ShareTest.kt`.
 - iPhone (BijeKit) : `ShareTargets` (écriture, lecture, effacement), `ShareSender` contre le faux `APIClient`
   (ordre, légende sur le premier, photo animée telle quelle, reprise après un échec). L'extension elle-même se
   vérifie à la main sur un iPhone (Safari : un lien ; Photos : deux photos et une vidéo ; Fichiers : un PDF).
 - Android (kit) : `SharedMessage.attachment` (photo, GIF animé, fichier, image illisible en fichier), `queueShared` (ordre dans
   la file). App : `ShareIntake` (lecture de l'intent, `Uri` refusés) sous Robolectric.
+- Conversations dans la feuille du système : ce que Bije publie et retire est testé (`ShareTests.swift`,
+  `ShareShortcutsTest.kt`) ; ce que le système en montre se vérifie à la main, sur un vrai téléphone (les README
+  d'`ios/` et d'`android/`).

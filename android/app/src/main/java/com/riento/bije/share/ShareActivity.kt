@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riento.bije.BijeApplication
 import com.riento.bije.MainActivity
 import com.riento.bije.kit.accounts.UnifiedList
+import com.riento.bije.kit.presentation.ShareSuggestions
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import com.riento.bije.kit.store.observeConversationList
@@ -61,7 +62,9 @@ class ShareActivity : ComponentActivity() {
         }
         val perAccount by listFlow.collectAsStateWithLifecycle(initialValue = null)
         val merged = perAccount?.let { UnifiedList.merge(it, lives.keys.toList()) }
-        val conversations = merged?.map { it.item }
+        // The conversation tapped in the system's share sheet first, and chosen as the sheet opens.
+        val conversations = merged?.map { it.item }?.let { ShareSuggestions.opening(it, model.suggested).conversations }
+        LaunchedEffect(conversations != null) { conversations?.let(model::open) }
         val accountOf = merged.orEmpty().associate { it.item.id to it.accountId }
         val current = model.selected?.let { accountOf[it] }?.let { lives[it] } ?: lives.values.singleOrNull()
         val sentTo = model.sentTo
