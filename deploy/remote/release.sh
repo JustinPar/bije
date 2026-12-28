@@ -60,7 +60,7 @@ activate() {
   # From shared/, the Service's working directory (its .env). Nothing to check when .env configures no AI.
   if [ -f "$ROOT/shared/.env" ]; then
     got="$(cd "$ROOT/shared" && "$dir/server" ai-check 2>&1)" ||
-      die "l'IA ne démarrerait pas : $got. Il faut Node.js 22.13 ou plus récent (AI_NODE dans shared/.env : son chemin) ; voir deploy/README.md, « Node.js »"
+      die "l'IA ne démarrerait pas : $got. Il faut Node.js 22.13 ou plus récent (NODEJS_VERSION=24 ou AI_NODE=<chemin> dans shared/.env) ; voir deploy/README.md, « Node.js »"
   fi
   prev="$(current_release)"
   [ "$prev" != "$rel" ] || die "$rel est déjà la release active"

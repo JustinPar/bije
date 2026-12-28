@@ -137,7 +137,7 @@ pub async fn update_once(state: &AppState, id: Uuid, until: Option<i64>) -> AppR
             Err(AiError::NotAllowed) => return Ok(Outcome::Off),
             // Too long, or against the provider's rules: a smaller block may pass, else it is skipped like one the
             // model never answers properly.
-            Err(error) if error.is_final() => String::new(),
+            Err(error) if error.is_about_the_content() => String::new(),
             Err(error) => {
                 // The kind only: a malformed answer's detail can quote the model, that is what people said.
                 tracing::warn!(error_kind = error.kind(), conversation = %id, "ai memory update failed");

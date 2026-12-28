@@ -242,14 +242,15 @@ uwsgi
 Toute l'IA passe par un petit programme Node.js que le serveur lance lui-même (`ai/README.md`). Il faut **Node.js 22.13 ou
 plus récent**, même avec Ollama.
 
-- Le choisir une fois dans l'admin alwaysdata (Environnement › Node.js, version 22 ou 24), ou donner son chemin complet
-  dans `~/bije/shared/.env` : `AI_NODE=/chemin/vers/node`.
+- Sur alwaysdata, le choisir avec `NODEJS_VERSION=24` dans `~/bije/shared/.env` (le réglage du compte, Environnement ›
+  Node.js, vaut pour tous ses programmes). Ailleurs, `AI_NODE=/chemin/vers/node` donne un autre Node.js que celui
+  du `PATH`.
 - Contrôle : `cd ~/bije/shared && ~/bije/current/server ai-check` répond `ok` (`verify-remote.sh` le fait aussi).
 - **Une release dont l'IA ne démarrerait pas est refusée** avant la bascule (`release.sh activate`) : l'ancienne reste en
   service et l'administrateur est prévenu. Une fois Node.js réglé, `rm ~/bije/autodeploy/last-tag` fait réessayer la
   même release au passage suivant.
-- Sans IA dans `.env` (`AI_PROVIDER=none`), rien n'est vérifié : un fournisseur choisi dans « Mon serveur » demande quand même
-  Node.js, et l'essai de cette page le dit.
+- Le contrôle porte sur l'IA en service : celle choisie dans « Mon serveur », sinon celle de `.env`. Sans aucune des deux,
+  rien n'est vérifié.
 - `~/bije/shared/secrets/ai-settings.key` ouvre la clé du fournisseur enregistrée dans la base. Perdu : ressaisir la clé.
 
 ## Tailscale (lien vers Ollama)

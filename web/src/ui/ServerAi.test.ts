@@ -69,6 +69,14 @@ describe('« L’IA du serveur »', () => {
     expect(setServerAi).not.toHaveBeenCalled()
   })
 
+  it('says who will be read before an outside service is saved, an address typed by hand included', async () => {
+    const compatible = { ...ENV.providers.find((p) => p.id === 'ollama')!, id: 'openai-compatible', name: 'Compatible OpenAI' }
+    await setup({ ...ENV, providers: [...ENV.providers, compatible] })
+    expect(screen.queryByTestId('server-ai-note')).toBeNull()
+    await pick('openai-compatible')
+    expect(screen.getByTestId('server-ai-note').textContent).toContain('jamais les discussions à deux')
+  })
+
   it('« Aucune IA » is saved without a try; back to the server’s variables after a question', async () => {
     const { setServerAi, testServerAi } = await setup(MISTRAL)
     await pick('none')

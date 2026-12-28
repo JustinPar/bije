@@ -59,11 +59,21 @@ async fn build_state(config: &Config, pool: sqlx::PgPool) -> anyhow::Result<AppS
     })
 }
 
-/// `server ai-check`: whether the AI process starts here. Nothing to check when the environment configures no AI.
+/// The AI chosen in « Mon serveur », else the environment's. A database without that table yet has no choice in it.
+async fn ai_in_use(config: &Config) -> bool {
+    let saved = async {
+        let pool = db::connect(&config.database_url).await.ok()?;
+        sqlx::query_scalar::<_, String>("SELECT provider FROM ai_settings").fetch_optional(&pool).await.ok()?
+    };
+    let saved = tokio::time::timeout(std::time::Duration::from_secs(5), saved).await.ok().flatten();
+    saved.as_deref().unwrap_or(&config.ai_provider) != "none"
+}
+
+/// `server ai-check`: whether the AI process starts here. Nothing to check on a server without AI.
 async fn ai_check(config: &Config) -> anyhow::Result<()> {
     use bijsender::ai::bridge::{Bridge, Engine};
-    if config.ai_provider == "none" {
-        println!("no AI in the environment");
+    if !ai_in_use(config).await {
+        println!("no AI on this server");
         return Ok(());
     }
     match Bridge::new(config.ai_node.clone(), config.ai_dir.clone()).ready().await {

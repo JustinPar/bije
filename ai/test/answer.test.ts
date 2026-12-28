@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanUrl, finalText, uniqueSources, withoutInlineCitations } from '../src/answer.ts';
+import { cleanUrl, finalText, uniqueSources, withoutInlineCitations, withoutThinking } from '../src/answer.ts';
 import { bareJson, strict } from '../src/schema.ts';
 
 test('finalText: after the last tool, else everything', () => {
@@ -39,4 +39,13 @@ test('bareJson finds the object in its wrapping', () => {
   assert.equal(bareJson('{"a":1}'), '{"a":1}');
   assert.equal(bareJson('Voici :\n```json\n{"a":1}\n```\nVoilà'), '{"a":1}');
   assert.equal(bareJson('rien'), 'rien');
+});
+
+test('withoutThinking: only the block at the start, once closed', () => {
+  assert.equal(withoutThinking('<think>\nhmm\n</think>\n\nSalut'), 'Salut');
+  assert.equal(withoutThinking('  <think>a</think>Salut'), 'Salut');
+  assert.equal(withoutThinking('Salut'), 'Salut');
+  assert.equal(withoutThinking('Salut <think>a</think> toi'), 'Salut <think>a</think> toi');
+  assert.equal(withoutThinking('<think>jamais fermé'), '<think>jamais fermé');
+  assert.equal(withoutThinking('<think>a</think>'), '');
 });

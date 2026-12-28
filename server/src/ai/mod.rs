@@ -51,6 +51,8 @@ pub struct AiRequest {
     /// The outside service (`Service::id`) that may read this request. `complete_logged` fills it from the
     /// conversation; None: only a self-hosted model may.
     pub consent: Option<String>,
+    /// The conversations whose messages it holds: `AiService` reads their consent again when it leaves the queue.
+    pub conversations: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -108,6 +110,11 @@ impl AiError {
             AiError::Malformed(_) | AiError::NotAllowed
                 | AiError::Provider(FailureKind::TooLong | FailureKind::Refused | FailureKind::Rejected)
         )
+    }
+
+    /// What the request holds is the cause, not the service nor its settings: a smaller one may pass.
+    pub fn is_about_the_content(&self) -> bool {
+        matches!(self, AiError::Provider(FailureKind::TooLong | FailureKind::Refused))
     }
 }
 
@@ -253,6 +260,7 @@ pub async fn complete_logged_with(
     let conversation_id: Option<Uuid> = conversation_id.into();
     if let (None, Some(conversation)) = (&req.consent, conversation_id) {
         req.consent = consent::of(db, provider, conversation).await?;
+        req.conversations = vec![conversation];
     }
     if let Err(refused) = service::check_consent(provider.service().as_ref(), &req) {
         // Nothing is sent, so nothing is logged.

@@ -380,9 +380,10 @@ fn permission_args(version: &str, dir: &Path) -> Result<Vec<String>, String> {
     Ok(args)
 }
 
-/// The few variables Node needs; never ours (`DATABASE_URL`, the keys).
+/// The few variables Node needs, or the host's `node` launcher to pick its version (`NODEJS_VERSION`: alwaysdata); never
+/// ours (`DATABASE_URL`, the keys).
 fn kept_env() -> impl Iterator<Item = (&'static str, std::ffi::OsString)> {
-    ["PATH", "TZ", "LANG", "NODE_EXTRA_CA_CERTS"].into_iter().filter_map(|name| Some((name, std::env::var_os(name)?)))
+    ["PATH", "TZ", "LANG", "NODEJS_VERSION", "NODE_EXTRA_CA_CERTS"].into_iter().filter_map(|name| Some((name, std::env::var_os(name)?)))
 }
 
 #[async_trait]

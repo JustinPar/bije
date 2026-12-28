@@ -78,7 +78,7 @@ async fn attempt(state: &AppState, job: &Job) -> anyhow::Result<(String, Option<
 async fn voice_summary_request(state: &AppState, message_id: Uuid, transcript: &str) -> AppResult<AiRequest> {
     let conversation: Uuid = sqlx::query_scalar("SELECT conversation_id FROM messages WHERE id = $1").bind(message_id).fetch_one(&state.db).await?;
     let consent = consent::of(&state.db, state.ai.as_ref(), conversation).await?;
-    Ok(AiRequest { consent, ..context::build_voice_summary_request(transcript) })
+    Ok(AiRequest { consent, conversations: vec![conversation], ..context::build_voice_summary_request(transcript) })
 }
 
 /// Stores the final state and emits `message.updated` (edited_at untouched). Does nothing when the

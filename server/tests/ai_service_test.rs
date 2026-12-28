@@ -310,3 +310,86 @@ async fn a_try_saves_nothing_and_gives_the_provider_s_own_words() {
     let settings = json_of(app.auth_get(&alice, "/server/ai").send().await.unwrap(), 200).await;
     assert_eq!((&settings["provider"], &settings["last_failure"], &settings["usage"]["month"]), (&json!("ollama"), &Value::Null, &json!(0)));
 }
+
+// ---------- What changes while a call waits ----------
+
+/// `call` waits behind the `filling` calls that hold every slot; `change` happens meanwhile.
+async fn while_waiting(app: &TestApp, busy: AiRequest, filling: usize, call: AiRequest, change: impl std::future::Future<Output = ()>) -> Result<(), AiError> {
+    app.ai_engine.set_delay(Duration::from_millis(600));
+    let ai = app.state.ai_service.clone();
+    let before = app.ai_engine.calls().len();
+    let first: Vec<_> = (0..filling)
+        .map(|_| {
+            let (ai, busy) = (ai.clone(), busy.clone());
+            tokio::spawn(async move { ai.complete(busy).await })
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let waiting = tokio::spawn(async move { ai.complete(call).await.map(|_| ()) });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(app.ai_engine.calls().len(), before + filling, "the call waits");
+    change.await;
+    for call in first {
+        call.await.unwrap().unwrap();
+    }
+    waiting.await.unwrap()
+}
+
+#[tokio::test]
+async fn a_consent_withdrawn_in_the_queue_keeps_the_messages_here() {
+    let app = TestApp::spawn_with(anthropic).await;
+    let alice = admin(&app).await;
+    let bob = app.register("Bob").await;
+    let group = app.create_group(&alice, "Famille", &[bob.user_id]).await;
+    let set = |service: Option<&'static str>| sqlx::query("UPDATE conversations SET ai_cloud_provider = $2 WHERE id = $1").bind(group).bind(service).execute(&app.db);
+    set(Some("anthropic")).await.unwrap();
+    let call = AiRequest { conversations: vec![group], ..allowed() };
+    while_waiting(&app, allowed(), 4, call.clone(), async {}).await.unwrap();
+    assert_eq!(app.ai_engine.calls().len(), 5, "still allowed: it leaves");
+
+    let withdraw = async {
+        set(None).await.unwrap();
+    };
+    let app_calls = app.ai_engine.calls().len();
+    assert_eq!(while_waiting(&app, allowed(), 4, call, withdraw).await.unwrap_err(), AiError::NotAllowed);
+    assert_eq!(app.ai_engine.calls().len(), app_calls + 4, "nothing left the server");
+}
+
+#[tokio::test]
+async fn a_provider_chosen_while_a_call_waits_gets_nothing_it_was_not_allowed() {
+    let app = TestApp::spawn_with_ai_service(ollama).await;
+    let alice = admin(&app).await;
+    let change = async {
+        json_of(app.auth_put(&alice, "/server/ai").json(&mistral(Some("sk"))).send().await.unwrap(), 200).await;
+    };
+    assert_eq!(while_waiting(&app, request(), 1, request(), change).await.unwrap_err(), AiError::NotAllowed);
+    assert_eq!(app.ai_engine.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn other_tools_for_the_same_model_keep_its_queue() {
+    let app = TestApp::spawn_with_ai_service(ollama).await;
+    let alice = admin(&app).await;
+    let same = json!({ "provider": "ollama", "model": "gemma4:31b", "base_url": "http://localhost:11434", "web": false, "code": false });
+    let change = async {
+        json_of(app.auth_put(&alice, "/server/ai").json(&same).send().await.unwrap(), 200).await;
+        // A new call, with the new settings, waits its turn as well.
+        app.state.ai_service.complete(request()).await.unwrap();
+    };
+    while_waiting(&app, request(), 1, request(), change).await.unwrap();
+    assert_eq!((app.ai_engine.calls().len(), app.ai_engine.most_running()), (3, 1));
+}
+
+#[tokio::test]
+async fn a_failure_of_the_former_provider_is_not_held_against_the_new_one() {
+    let app = TestApp::spawn_with_ai_service(ollama).await;
+    let alice = admin(&app).await;
+    app.ai_engine.set_answer(|_, _| fail(FailureKind::Overloaded));
+    app.ai_engine.set_delay(Duration::from_millis(400));
+    let ai = app.state.ai_service.clone();
+    let late = tokio::spawn(async move { ai.complete(request()).await });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    json_of(app.auth_put(&alice, "/server/ai").json(&mistral(Some("sk"))).send().await.unwrap(), 200).await;
+    late.await.unwrap().unwrap_err();
+    assert_eq!(app.state.ai_service.last_failure(), None);
+}

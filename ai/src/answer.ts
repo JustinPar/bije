@@ -21,6 +21,13 @@ export function finalText(content: readonly Part[]): string {
   return text(content.slice(lastTool + 1)) || text(content);
 }
 
+/** Without the reasoning some self-hosted models write before their answer, `<think>` … `</think>`. */
+export function withoutThinking(text: string): string {
+  const trimmed = text.trimStart();
+  const end = trimmed.startsWith('<think>') ? trimmed.indexOf('</think>') : -1;
+  return end < 0 ? text : trimmed.slice(end + '</think>'.length).trim();
+}
+
 const TRACKING = /^(utm_\w+|gclid|fbclid|msclkid)$/i;
 
 /** The address without its tracking parameters; undefined when it is not a web address. */

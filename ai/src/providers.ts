@@ -9,12 +9,13 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import type { LanguageModel, ToolSet } from 'ai';
 import { createOllama } from 'ai-sdk-ollama';
 import { createGuardedFetch } from 'guarded-fetch';
-import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { Agent, ProxyAgent, type Dispatcher, fetch as undiciFetch } from 'undici';
 import type { HttpFailure } from './errors.ts';
+import { PAGE_MAX_BYTES, pagesAsText } from './page.ts';
 import type { Config, Provider } from './protocol.ts';
 
 type Fetch = typeof globalThis.fetch;
-type ProviderOptions = Record<string, Record<string, string | boolean | number>>;
+type ProviderOptions = Record<string, Record<string, string | boolean | number | null>>;
 
 export interface Ready {
   model: LanguageModel;
@@ -27,6 +28,8 @@ export interface Wanted {
   code: boolean;
   /** The conversation holds a link: without one, a model that can only read pages has nothing to read. */
   hasLink: boolean;
+  /** Characters read from a page at once: what the model's context has room for. */
+  pageLength: number;
 }
 
 /** Runs on someone's own machine: no thinking room, no retry, JSON sizes enforced by the model itself. */
@@ -34,16 +37,21 @@ export const isOllama = (provider: Provider): boolean => provider === 'ollama';
 
 // --- Fetch ----------------------------------------------------------------------------------------------------------
 
-const proxies = new Map<string, ProxyAgent>();
+/**
+ * The server gives a call up by itself (`AI_TIMEOUT_SECS`): undici's own limit of five minutes would come first. Set on
+ * each request, because `ProxyAgent` does not hand its own options down.
+ */
+export const patient = (limits = { headersTimeout: 0, bodyTimeout: 0 }): Dispatcher.DispatcherComposeInterceptor =>
+  (dispatch) => (options, handler) => dispatch({ ...options, ...limits }, handler);
+const routes = new Map<string | undefined, Dispatcher>();
 
 /** `fetch` to the model, through `proxy` when set. The environment's HTTP_PROXY is ignored, as before. */
 export function plainFetch(proxy: string | undefined): Fetch {
-  if (!proxy) return globalThis.fetch;
-  let dispatcher = proxies.get(proxy);
+  let dispatcher = routes.get(proxy);
   if (!dispatcher) {
     // No CONNECT for plain http: Tailscale's proxy and the tests speak the classic form.
-    dispatcher = new ProxyAgent({ uri: proxy, proxyTunnel: false });
-    proxies.set(proxy, dispatcher);
+    dispatcher = (proxy ? new ProxyAgent({ uri: proxy, proxyTunnel: false }) : new Agent()).compose(patient());
+    routes.set(proxy, dispatcher);
   }
   return ((url: string | URL, init?: RequestInit) => undiciFetch(url, { ...(init as object), dispatcher })) as unknown as Fetch;
 }
@@ -65,7 +73,8 @@ export function recording(fetch: Fetch, onFailure: (failure: HttpFailure | undef
 }
 
 /** Page reading: public addresses only, checked when connecting (no private network, no cloud metadata). */
-const pageFetch = createGuardedFetch();
+const publicFetch = createGuardedFetch() as unknown as Fetch;
+const pageFetch = pagesAsText(publicFetch);
 
 // --- Mistral's code interpreter --------------------------------------------------------------------------------------
 
@@ -110,7 +119,7 @@ export function connect(config: Config, wanted: Wanted, signal: AbortSignal, onF
   /** Reads the pages linked in the conversation, and only those: an address the model made up could carry messages out. */
   const readPages = () => {
     if (wanted.web && wanted.hasLink) {
-      tools.read_page = createWebFetchTool({ requireUrlInUserMessage: true, maxLength: 12_000, timeout: 15_000, fetch: pageFetch as unknown as Fetch });
+      tools.read_page = createWebFetchTool({ requireUrlInUserMessage: true, maxLength: wanted.pageLength, maxBytes: PAGE_MAX_BYTES, timeout: 15_000, fetch: pageFetch });
     }
   };
 
@@ -130,8 +139,9 @@ export function connect(config: Config, wanted: Wanted, signal: AbortSignal, onF
       const openai = createOpenAI({ apiKey, baseURL, fetch });
       if (wanted.web) tools.search = openai.tools.webSearch({});
       if (wanted.code) tools.code = openai.tools.codeInterpreter({});
-      // By default OpenAI keeps every answer for 30 days.
-      providerOptions.openai = { store: false };
+      // By default OpenAI keeps every answer for 30 days, and the SDK asks for a summary of the reasoning, which OpenAI
+      // refuses to organizations it has not verified.
+      providerOptions.openai = { store: false, reasoningSummary: null };
       return { model: openai(model), tools, providerOptions };
     }
     case 'google': {
@@ -168,8 +178,10 @@ export function connect(config: Config, wanted: Wanted, signal: AbortSignal, onF
       const ollama = createOllama({ apiKey, baseURL, fetch });
       readPages();
       const options = { num_ctx: config.numCtx ?? 16_384 };
-      // `reliableToolCalling` runs the tools itself, out of our limits.
-      return { model: ollama(model, { think: false, keep_alive: '30m', options, reliableToolCalling: false }), tools, providerOptions };
+      // `reliableToolCalling` runs the tools itself, out of our limits; `reliableObjectGeneration` asks up to five times,
+      // then makes up an object that fits the schema.
+      const settings = { think: false, keep_alive: '30m', options, reliableToolCalling: false, reliableObjectGeneration: false };
+      return { model: ollama(model, settings), tools, providerOptions };
     }
   }
 }
@@ -177,7 +189,7 @@ export function connect(config: Config, wanted: Wanted, signal: AbortSignal, onF
 /** Where a Google citation really leads: its links go through a redirect of 300 characters. */
 export async function resolveRedirect(url: string): Promise<string | undefined> {
   try {
-    const response = await pageFetch(url, { redirect: 'manual', signal: AbortSignal.timeout(3000) });
+    const response = await publicFetch(url, { redirect: 'manual', signal: AbortSignal.timeout(3000) });
     await response.body?.cancel();
     const to = response.headers.get('location');
     return to && /^https?:\/\//.test(to) ? to : undefined;

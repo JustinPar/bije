@@ -150,6 +150,7 @@ async fn a_question_reads_only_the_groups_that_allowed_it() {
     assert_eq!((&some["answer"], &some["partial"]), (&json!("Le 12."), &json!(true)));
     let calls = app.ai.calls();
     let extracts = &calls.last().unwrap().messages[0].content;
+    assert_eq!(calls.last().unwrap().conversations, [conv], "its consent is read again when the request leaves");
     assert!(extracts.contains("Léa c'est le 12") && !extracts.contains("Zoé") && !extracts.contains("secret"), "{extracts}");
 
     let before = calls.len();
@@ -171,6 +172,24 @@ async fn the_memory_waits_for_the_consent_then_catches_up() {
     assert_eq!(app.memory_seq(conv).await, 0, "nothing is skipped");
     allow(&app, &lea, conv).await;
     assert!(matches!(job::update_once(&app.state, conv, None).await.unwrap(), Outcome::Updated { .. }));
+}
+
+/// A request the provider rejects for our settings (a model that takes no schema…), or an empty answer, says nothing of
+/// the messages: they are read later, never skipped.
+#[tokio::test]
+async fn a_wrong_setting_never_makes_the_memory_skip_messages() {
+    use bijsender::ai::bridge::FailureKind;
+    let (app, lea, tom, conv) = family().await;
+    allow(&app, &lea, conv).await;
+    app.seed_messages(conv, tom.user_id, 5, "message ").await;
+    app.enable_memory(conv, 0).await;
+    for error in [AiError::Provider(FailureKind::Rejected), AiError::Malformed("empty".into())] {
+        app.ai.set_responder(move |req| req.system.starts_with(prompt::UPDATE_INTRO).then(|| Err(error.clone())));
+        for _ in 0..10 {
+            assert_eq!(job::update_once(&app.state, conv, None).await.unwrap(), Outcome::Failed);
+        }
+    }
+    assert_eq!(app.memory_seq(conv).await, 0);
 }
 
 /// The provider's rules refuse a block again and again: it gets smaller, then the memory reads on.

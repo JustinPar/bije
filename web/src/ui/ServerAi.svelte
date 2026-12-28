@@ -144,7 +144,7 @@
               <label class="toggle"><input type="checkbox" bind:checked={form.code} onchange={edited} data-testid="server-ai-code" />{T.code}</label>
               <p class="hint">{T.codeHint}</p>
             {/if}
-            {#if provider.needs_key || settings.service}
+            {#if provider.needs_key || form.provider === 'openai-compatible' || settings.service}
               <p class="note" data-testid="server-ai-note">
                 Avec un service extérieur, l’IA ne lit que les groupes dont un admin l’a autorisée (infos du groupe), jamais les discussions à deux.
                 En changer demande un nouvel accord dans chaque groupe.

@@ -77,8 +77,9 @@ machine de l'exploitant n'en est pas un : pour lui, rien ne change.
 - Sans accord, `@ia` répond qu'un admin doit d'abord l'autoriser ; les demandes privées répondent 403 `ai_cloud_disabled`.
   Les tâches de fond (mémoire, Bijoux, vocaux) ne font rien. « Demander à l'IA » ne cherche que dans les groupes qui ont
   donné leur accord et dit quand des conversations ont été laissées de côté (`partial`).
-- Les lectures filtrent dans la requête SQL. `AiService` vérifie une seconde fois, sur les réglages mêmes de l'appel :
-  un changement de fournisseur entre les deux n'envoie rien.
+- Les lectures filtrent dans la requête SQL. `AiService` vérifie une seconde fois quand la demande sort de la file
+  d'attente : il relit les réglages et l'accord de chaque conversation citée. Un changement de fournisseur ou un accord
+  retiré pendant l'attente n'envoie rien.
 - La discussion d'un Bijou est un groupe : elle a son propre accord.
 
 Limite connue : c'est l'accord d'un admin, pas celui de chaque membre. La règle 5.1.2(i) de l'App Store demande une
@@ -131,7 +132,8 @@ après avoir choisi un fournisseur ici ramène l'IA des variables**.
 
 ## Mise en service
 
-`server ai-check` dit si le programme d'IA démarre. `release.sh` le lance avant de basculer : sur une machine sans Node
+`server ai-check` dit si le programme d'IA démarre ; il n'a rien à vérifier sur un serveur sans IA, ni dans « Mon
+serveur » ni dans les variables. `release.sh` le lance avant de basculer : sur une machine sans Node
 22.13, la nouvelle version est refusée et l'ancienne reste en service, plutôt que de rendre `@ia` muette.
 
 ## Tests

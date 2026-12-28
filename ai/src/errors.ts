@@ -93,5 +93,6 @@ export function readable(detail: string, apiKey: string | undefined): string {
   if (apiKey) text = text.split(apiKey).join('…');
   // Providers echo a masked key ("sk-ab***yz"): not even that much.
   text = text.replace(/\b(sk|key|AIza|vck|xai)[-_]?[\w*.…-]{6,}/gi, '…').replace(/\s+/g, ' ').trim();
-  return text.length > DETAIL_MAX ? `${text.slice(0, DETAIL_MAX)}…` : text;
+  // An emoji cut in two would make the whole line unreadable to the server.
+  return (text.length > DETAIL_MAX ? `${text.slice(0, DETAIL_MAX)}…` : text).toWellFormed();
 }

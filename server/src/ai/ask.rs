@@ -230,16 +230,16 @@ async fn answer(state: &AppState, user_id: Uuid, question: &str, conversation_id
     let service = state.ai.service().map(|s| s.id);
     let reader = service.as_deref().map_or(Reader::App, Reader::OutsideAi);
     let partial = conversation_id.is_none() && left_out(state, user_id, service.as_deref()).await?;
-    let sent = |request: AiRequest| match conversation_id {
+    let sent = |request: AiRequest, conversations: Vec<Uuid>| match conversation_id {
         // The conversation's own consent (`complete_logged_with`).
         Some(_) => request,
-        None => AiRequest { consent: service.clone(), ..request },
+        None => AiRequest { consent: service.clone(), conversations, ..request },
     };
     let (requester,): (String,) = sqlx::query_as("SELECT display_name FROM users WHERE id = $1").bind(user_id).fetch_one(&state.db).await?;
 
     // 1. The searches. An answer that cannot be read falls back to the question's words; an AI that is down stops here.
     let worded = complete_logged_with(
-        &state.db, state.ai.as_ref(), user_id, None, conversation_id, KIND, 0, 0, sent(queries_request(question)), Priority::Normal,
+        &state.db, state.ai.as_ref(), user_id, None, conversation_id, KIND, 0, 0, sent(queries_request(question), Vec::new()), Priority::Normal,
     )
     .await?;
     let queries = match worded {
@@ -272,8 +272,9 @@ async fn answer(state: &AppState, user_id: Uuid, question: &str, conversation_id
     // 3. The extracts, numbered, and the answer.
     let extracts = Extracts::load(state, user_id, &hits).await?;
     let request = answer_request(&requester, question, &extracts.text, OffsetDateTime::now_utc());
+    let quoted: HashSet<Uuid> = hits.iter().map(|m| m.conversation_id).collect();
     let text = complete_logged_with(
-        &state.db, state.ai.as_ref(), user_id, None, conversation_id, KIND, 0, 0, sent(request), Priority::Normal,
+        &state.db, state.ai.as_ref(), user_id, None, conversation_id, KIND, 0, 0, sent(request, quoted.into_iter().collect()), Priority::Normal,
     )
     .await??;
     let known = |n: i64| extracts.numbered.contains_key(&n);

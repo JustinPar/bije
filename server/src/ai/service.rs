@@ -10,11 +10,12 @@ use std::{
 use async_trait::async_trait;
 use sqlx::PgPool;
 use time::{macros::format_description, OffsetDateTime};
-use tokio::sync::{Semaphore, TryAcquireError};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 
 use super::{
     bridge::{Engine, Failure, FailureKind, Generated, ModelConfig, Tools},
     catalog::{self, Provider, Service, Web},
+    consent,
     vault::Vault,
     AiError, AiHealth, AiMessage, AiProvider, AiRequest, AiResponse, Priority, Role,
 };
@@ -167,13 +168,14 @@ pub struct LastFailure {
     pub at: OffsetDateTime,
 }
 
-/// Settings in use, with their own queue: a change leaves the calls under way to end with the old ones.
+/// Settings in use: a change leaves the calls under way to end with the old ones.
 pub struct Active {
     pub settings: Settings,
     /// Chosen in « Mon serveur »; false: from the environment.
     pub saved: bool,
     service: Option<Service>,
-    slots: Semaphore,
+    /// One queue per model, whatever its key or its tools: two would be one call too many for a single GPU.
+    slots: Arc<Semaphore>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, sqlx::FromRow)]
@@ -215,7 +217,7 @@ impl AiService {
             Some(row) => (read(row, &vault), true),
             None => (from_env, false),
         };
-        let active = RwLock::new(Arc::new(activate(settings, saved, &config)));
+        let active = RwLock::new(Arc::new(activate(settings, saved, &config, None)));
         Ok(Self { db, config, engine, vault, active, last_failure: Mutex::new(None), changing: Default::default() })
     }
 
@@ -229,6 +231,15 @@ impl AiService {
 
     fn set_last_failure(&self, failure: Option<LastFailure>) {
         *self.last_failure.lock().unwrap_or_else(|e| e.into_inner()) = failure;
+    }
+
+    /// How a call with `active` ended, unless the settings changed meanwhile: it says nothing of the new ones.
+    fn note(&self, active: &Arc<Active>, failure: Option<LastFailure>) {
+        // Under the lock: `switch` changes the settings, then clears this.
+        let mut last = self.last_failure.lock().unwrap_or_else(|e| e.into_inner());
+        if Arc::ptr_eq(active, &self.active()) {
+            *last = failure;
+        }
     }
 
     pub fn daily_limit(&self) -> i64 {
@@ -263,7 +274,8 @@ impl AiService {
             Some(s) => (s, true),
             None => (Settings::from_config(&self.config)?, false),
         };
-        *self.active.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(activate(settings, saved, &self.config));
+        let next = activate(settings, saved, &self.config, Some(&self.active()));
+        *self.active.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(next);
         self.set_last_failure(None);
         Ok(())
     }
@@ -331,26 +343,49 @@ impl AiService {
         }
     }
 
+    /// Waits for a turn, then returns the settings in use at that moment: they may have changed in the queue.
+    async fn turn(&self, req: &AiRequest, priority: Priority) -> Result<(Arc<Active>, OwnedSemaphorePermit), AiError> {
+        loop {
+            let active = self.active();
+            // Before the queue as well: what may not leave has no reason to wait.
+            check_consent(active.service.as_ref(), req)?;
+            let slots = Arc::clone(&active.slots);
+            let slot = match priority {
+                // Requests beyond the concurrency wait here, up to the queue timeout.
+                Priority::Normal => tokio::time::timeout(Duration::from_secs(self.config.ai_queue_timeout_secs), slots.acquire_owned())
+                    .await
+                    .map_err(|_| AiError::Busy)?
+                    .map_err(|_| AiError::Unavailable)?,
+                // tokio's semaphore is fair: a freed slot goes straight to a waiting call, so this never overtakes a mention.
+                Priority::Background => slots.try_acquire_owned().map_err(|e| match e {
+                    TryAcquireError::NoPermits => AiError::Busy,
+                    TryAcquireError::Closed => AiError::Unavailable,
+                })?,
+            };
+            if Arc::ptr_eq(&active, &self.active()) {
+                return Ok((active, slot));
+            }
+        }
+    }
+
     async fn run(&self, req: AiRequest, priority: Priority) -> Result<AiResponse, AiError> {
-        let active = self.active();
+        if self.active().settings.provider.is_none() {
+            return Err(AiError::Unavailable);
+        }
+        let (active, _slot) = self.turn(&req, priority).await?;
         let Some(provider) = active.settings.provider else { return Err(AiError::Unavailable) };
-        // The last door before the messages leave, on the very settings the call uses: a change of provider between the
-        // caller's own check and here sends nothing to a service the group did not allow.
-        check_consent(active.service.as_ref(), &req)?;
-        let _slot = match priority {
-            // Requests beyond the concurrency wait here, up to the queue timeout.
-            Priority::Normal => tokio::time::timeout(Duration::from_secs(self.config.ai_queue_timeout_secs), active.slots.acquire())
-                .await
-                .map_err(|_| AiError::Busy)?
-                .map_err(|_| AiError::Unavailable)?,
-            // tokio's semaphore is fair: a freed slot goes straight to a waiting call, so this never overtakes a mention.
-            Priority::Background => active.slots.try_acquire().map_err(|e| match e {
-                TryAcquireError::NoPermits => AiError::Busy,
-                TryAcquireError::Closed => AiError::Unavailable,
-            })?,
-        };
+        // The last door before the messages leave: an admin may have withdrawn the group's consent meanwhile.
+        if let Some(service) = &active.service {
+            let allowed = consent::all_allow(&self.db, &service.id, &req.conversations).await.map_err(|error| {
+                tracing::error!(%error, "ai consent not read");
+                AiError::Unavailable
+            })?;
+            if !allowed {
+                return Err(AiError::NotAllowed);
+            }
+        }
         if active.settings.key_lost {
-            return Err(self.failed(Failure::new(FailureKind::Auth)));
+            return Err(self.failed(&active, Failure::new(FailureKind::Auth)));
         }
         if active.service.is_some() {
             self.count().await?;
@@ -365,22 +400,22 @@ impl AiService {
         let call = self.engine.generate(&config, &req, tools.as_ref(), false);
         match tokio::time::timeout(timeout, call).await.unwrap_or(Err(Failure::new(FailureKind::Timeout))) {
             Ok(generated) => {
-                self.set_last_failure(None);
+                self.note(&active, None);
                 if active.service.is_some() {
                     self.count_tokens(&generated).await;
                 }
                 Ok(AiResponse { content: with_sources(&generated, crate::messages::MAX_BODY_CHARS) })
             }
-            Err(failure) => Err(self.failed(failure)),
+            Err(failure) => Err(self.failed(&active, failure)),
         }
     }
 
     /// Remembers the failure for « Mon serveur » and `/health`.
-    fn failed(&self, failure: Failure) -> AiError {
+    fn failed(&self, active: &Arc<Active>, failure: Failure) -> AiError {
         tracing::warn!(kind = ?failure.kind, status = failure.status, "ai call failed");
         // What one message caused says nothing of the service.
         if !matches!(failure.kind, FailureKind::Refused | FailureKind::TooLong | FailureKind::Malformed | FailureKind::Cancelled) {
-            self.set_last_failure(Some(LastFailure { kind: failure.kind, status: failure.status, at: OffsetDateTime::now_utc() }));
+            self.note(active, Some(LastFailure { kind: failure.kind, status: failure.status, at: OffsetDateTime::now_utc() }));
         }
         failure.into()
     }
@@ -399,10 +434,15 @@ pub(super) fn check_consent(service: Option<&Service>, req: &AiRequest) -> Resul
     }
 }
 
-fn activate(settings: Settings, saved: bool, config: &Config) -> Active {
+fn activate(settings: Settings, saved: bool, config: &Config, before: Option<&Active>) -> Active {
     let service = settings.service();
-    let concurrency = if service.is_some() { config.ai_concurrency.max(HOSTED_CONCURRENCY) } else { config.ai_concurrency.max(1) };
-    Active { settings, saved, service, slots: Semaphore::new(concurrency) }
+    let model = |s: &Settings| (s.provider, s.model.clone(), s.base_url.clone());
+    let slots = match before.filter(|b| model(&b.settings) == model(&settings)) {
+        Some(before) => Arc::clone(&before.slots),
+        None if service.is_some() => Arc::new(Semaphore::new(config.ai_concurrency.max(HOSTED_CONCURRENCY))),
+        None => Arc::new(Semaphore::new(config.ai_concurrency.max(1))),
+    };
+    Active { settings, saved, service, slots }
 }
 
 /// The saved row. A key that cannot be opened leaves the AI down until it is entered again: going back to the

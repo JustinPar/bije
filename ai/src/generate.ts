@@ -1,5 +1,5 @@
 import { APICallError, NoObjectGeneratedError, Output, generateText, isStepCount, jsonSchema, type ModelMessage } from 'ai';
-import { finalText, uniqueSources, withoutInlineCitations } from './answer.ts';
+import { finalText, uniqueSources, withoutInlineCitations, withoutThinking } from './answer.ts';
 import { classify, isTransient, type HttpFailure } from './errors.ts';
 import type { Config, Failure, GenerateRequest, GenerateResult, Source } from './protocol.ts';
 import { connect, isOllama, resolveRedirect } from './providers.ts';
@@ -14,6 +14,8 @@ const MAX_STEPS = 4;
 /** Pauses before the second and the third try of a passing failure. */
 const RETRY_AFTER_MS = [1_000, 4_000];
 const SOURCES_MAX = 3;
+const PAGE_LENGTH_MAX = 12_000;
+const CHARS_PER_TOKEN = 3;
 
 export class CallFailed extends Error {
   readonly failure: Failure;
@@ -58,6 +60,14 @@ export function forgetLearned(): void {
   learned.clear();
 }
 
+/** Ollama silently drops the start of a conversation that outgrows its context: the pages take what the messages leave. */
+function pageLength(config: Config, request: GenerateRequest): number {
+  if (!config.numCtx) return PAGE_LENGTH_MAX;
+  const prompt = request.system.length + request.messages.reduce((n, m) => n + m.content.length, 0);
+  const room = (config.numCtx - request.maxTokens) * CHARS_PER_TOKEN - prompt;
+  return Math.min(PAGE_LENGTH_MAX, Math.max(1_000, Math.floor(room / (MAX_STEPS - 1))));
+}
+
 function messagesOf(request: GenerateRequest): ModelMessage[] {
   return request.messages.map(({ role, content }) => ({ role, content }));
 }
@@ -65,7 +75,7 @@ function messagesOf(request: GenerateRequest): ModelMessage[] {
 async function once(config: Config, request: GenerateRequest, shape: Shape, signal: AbortSignal, onFailure: (f: HttpFailure | undefined) => void): Promise<GenerateResult> {
   const messages = messagesOf(request);
   const hasLink = request.messages.some((m) => m.role === 'user' && /https?:\/\//i.test(m.content));
-  const { model, tools, providerOptions } = connect(config, { web: shape.web, code: shape.code, hasLink }, signal, onFailure);
+  const { model, tools, providerOptions } = connect(config, { web: shape.web, code: shape.code, hasLink, pageLength: pageLength(config, request) }, signal, onFailure);
   const ollama = isOllama(config.provider);
   const toolNames = Object.keys(tools);
   // Mistral's code interpreter never shows among the tools.
@@ -87,8 +97,9 @@ async function once(config: Config, request: GenerateRequest, shape: Shape, sign
       tools,
       providerOptions,
       maxOutputTokens: request.maxTokens + room,
-      // The answers are short chat messages: thinking long would only cost time and money. `think: false` for Ollama.
-      ...(ollama ? {} : { reasoning: toolNames.length || code ? ('low' as const) : ('none' as const) }),
+      // The answers are short chat messages: thinking long would only cost time and money. `think: false` for Ollama; an
+      // OpenAI-compatible server may not know the word, and refuse it.
+      ...(ollama || config.provider === 'openai-compatible' ? {} : { reasoning: toolNames.length || code ? ('low' as const) : ('none' as const) }),
       ...(schema && shape.enforced ? { output: Output.object({ schema: jsonSchema(schema) }) } : {}),
       stopWhen: isStepCount(MAX_STEPS),
       // The last call must answer, not read one more page. Ollama knows no `toolChoice`: the tools themselves go.
@@ -100,7 +111,7 @@ async function once(config: Config, request: GenerateRequest, shape: Shape, sign
     // The server reads the JSON itself, and has its own words for a bad one.
     if (NoObjectGeneratedError.isInstance(error) && error.finishReason !== 'content-filter' && error.text) {
       const { inputTokens, outputTokens } = error.usage ?? {};
-      return { text: bareJson(error.text), sources: [], usage: { input: inputTokens ?? 0, output: outputTokens ?? 0 }, tools: { web, code } };
+      return { text: bareJson(withoutThinking(error.text)), sources: [], usage: { input: inputTokens ?? 0, output: outputTokens ?? 0 }, tools: { web, code } };
     }
     throw error;
   }
@@ -109,7 +120,7 @@ async function once(config: Config, request: GenerateRequest, shape: Shape, sign
   const usage = { input: result.totalUsage.inputTokens ?? 0, output: result.totalUsage.outputTokens ?? 0 };
   const steps = result.steps;
   const found = uniqueSources(steps.flatMap((s) => s.sources) as { url?: string; title?: string }[]);
-  let text = finalText(steps.at(-1)?.content ?? []);
+  let text = withoutThinking(finalText(steps.at(-1)?.content ?? []));
   if (request.format) text = bareJson(text);
   else text = withoutInlineCitations(text, found);
   if (!text) throw new CallFailed({ kind: 'malformed', detail: `empty answer (${result.finishReason})` });

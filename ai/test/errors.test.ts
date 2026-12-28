@@ -64,3 +64,8 @@ test('what the administrator reads: the provider’s sentence, never the key', (
   assert.equal(readable('{"error":{"message":"Incorrect API key provided: sk-ab***************yz. Find yours."}}', key), 'Incorrect API key provided: … Find yours.');
   assert.ok(readable('x'.repeat(1000), undefined).length <= 301);
 });
+
+test('an emoji cut in two stays readable JSON for the server', () => {
+  const cut = readable(`${'x'.repeat(299)}😀 et la suite`, undefined);
+  assert.ok(cut.isWellFormed(), cut);
+});

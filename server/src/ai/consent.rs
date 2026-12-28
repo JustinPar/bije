@@ -30,6 +30,18 @@ pub async fn of(db: &sqlx::PgPool, ai: &dyn AiProvider, conversation: Uuid) -> A
     Ok(given.then_some(service.id))
 }
 
+/// Whether every one of `conversations` allows `service`, as the database says now.
+pub(super) async fn all_allow(db: &sqlx::PgPool, service: &str, conversations: &[Uuid]) -> sqlx::Result<bool> {
+    sqlx::query_scalar(concat!(
+        "SELECT NOT EXISTS (SELECT 1 FROM unnest($1::uuid[]) AS read (id) LEFT JOIN conversations c ON c.id = read.id
+                            WHERE (", allowed_sql!("2"), ") IS NOT TRUE)"
+    ))
+    .bind(conversations)
+    .bind(service)
+    .fetch_one(db)
+    .await
+}
+
 /// Whether the AI may read `conversation` now: always when the model is self-hosted.
 pub async fn allows(db: &sqlx::PgPool, ai: &dyn AiProvider, conversation: Uuid) -> AppResult<bool> {
     Ok(ai.service().is_none() || of(db, ai, conversation).await?.is_some())

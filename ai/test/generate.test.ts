@@ -68,6 +68,7 @@ describe('web and code', () => {
     await generate(config('openai', api.url), ask({ tools: both }), never, NOW);
     assert.deepEqual(types(api.requests[0]).sort(), ['code_interpreter', 'web_search']);
     assert.equal(api.requests[0]!.body.store, false);
+    assert.equal(api.requests[0]!.body.reasoning?.summary, undefined, 'refused to organizations OpenAI has not verified');
   });
 
   test('Google gets search and code execution', async (t) => {
@@ -181,6 +182,23 @@ describe('Ollama, as before', () => {
     assert.deepEqual(body.format, format);
   });
 
+  test('an unusable JSON answer is asked for once, and never replaced by an invented one', async (t) => {
+    const format = { type: 'object', properties: { queries: { type: 'array', items: { type: 'string' } } }, required: ['queries'] };
+    for (const [content, text] of [['pas du JSON', 'pas du JSON'], ['<think>{a}</think>{"queries":["a"]}', '{"queries":["a"]}']]) {
+      const api = await fakeApi(t, () => ({ body: ollamaAnswer({ content }) }));
+      assert.equal((await generate(config('ollama', api.url), ask({ format }), never, NOW)).text, text);
+      assert.equal(api.requests.length, 1);
+    }
+    const empty = await fakeApi(t, () => ({ body: ollamaAnswer({ content: '' }) }));
+    assert.equal((await failure(generate(config('ollama', empty.url), ask({ format }), never, NOW))).kind, 'malformed');
+    assert.equal(empty.requests.length, 1);
+  });
+
+  test('the reasoning some models write first is left out', async (t) => {
+    const api = await fakeApi(t, () => ({ body: ollamaAnswer({ content: '<think>\nhmm\n</think>\n\nSalut' }) }));
+    assert.equal((await generate(config('ollama', api.url), ask(), never, NOW)).text, 'Salut');
+  });
+
   test('goes through the proxy when there is one, and only then', async (t) => {
     const proxy = await fakeApi(t, () => ({ body: ollamaAnswer({ content: 'par le proxy' }) }));
     const result = await generate(config('ollama', 'http://ollama.invalid:11434', { proxy: proxy.url }), ask(), never, NOW);
@@ -213,6 +231,12 @@ describe('JSON answers', () => {
     assert.equal(strict, true);
     assert.equal(schema.additionalProperties, false);
     assert.equal(schema.properties.lines.minItems, undefined);
+  });
+
+  test('an OpenAI-compatible server is not told how much to think: it may not know the word', async (t) => {
+    const api = await fakeApi(t, () => ({ body: chatAnswer('ok') }));
+    await generate(config('openai-compatible', api.url), ask(), never, NOW);
+    assert.equal(api.requests[0]!.body.reasoning_effort, undefined);
   });
 
   test('a model without structured outputs is asked in words, and remembered', async (t) => {
