@@ -486,6 +486,7 @@ async fn authorize(state: &AppState, media_id: Uuid, user_id: Uuid) -> AppResult
                         JOIN members mb ON mb.conversation_id = m.conversation_id
                         WHERE lp.image_media_id = md.id AND mb.user_id = $2)
              OR EXISTS (SELECT 1 FROM users u WHERE u.avatar_media_id = md.id)
+             OR EXISTS (SELECT 1 FROM server_appearance s WHERE s.icon_media_id = md.id)
              OR EXISTS (SELECT 1 FROM conversations c JOIN members mb ON mb.conversation_id = c.id
                         WHERE c.avatar_media_id = md.id AND mb.user_id = $2)
              OR EXISTS (SELECT 1 FROM conversations c WHERE c.avatar_media_id = md.id AND c.visibility = 'public')

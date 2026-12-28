@@ -42,9 +42,15 @@ describe('the texts shared with the iPhone and Android (#3)', () => {
     expect(REPORT_TEXT.done).toBe('Merci, le message a été signalé.')
     expect(alsoBlockLabel('Max')).toBe('Bloquer aussi Max')
     expect(TERMS_TEXT.title).toBe("Conditions d'utilisation")
-    expect(TERMS_TEXT.summary).toBe("Bije ne tolère aucun contenu haineux, violent, harcelant, sexuel non consenti ou illégal, ni aucun comportement abusif. Un message signalé est examiné sous 24 h : il peut être retiré et son auteur exclu. Tu peux à tout moment signaler un message ou bloquer une personne.")
+    expect(TERMS_TEXT.welcome).toBe('Bienvenue sur Bije')
+    expect(TERMS_TEXT.subtitle).toBe("Avant de commencer, trois règles pour que chacun s'y sente bien.")
+    expect(TERMS_TEXT.rules.map((r) => [r.title, r.detail])).toEqual([
+      ['Respecte les autres', 'Pas de haine, de harcèlement ni de menaces.'],
+      ["Rien d'illégal ni de choquant", 'Aucun contenu sexuel non consenti, violent ou illégal.'],
+      ['Signale, bloque', 'Un message signalé est examiné sous 24 h, et son auteur peut être exclu.'],
+    ])
     expect(TERMS_TEXT.read).toBe("Lire les conditions d'utilisation")
-    expect(TERMS_TEXT.accept).toBe("J'accepte")
+    expect(TERMS_TEXT.accept).toBe("J'accepte et je continue")
     expect(`${TERMS_TEXT.checkbox} ${TERMS_TEXT.checkboxLink}`).toBe("J'accepte les conditions d'utilisation")
   })
 })

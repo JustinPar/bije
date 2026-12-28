@@ -1,0 +1,88 @@
+{
+  "description": "Couleur d'un serveur sans couleur choisie : FNV-1a 32 bits sur les octets UTF-8 de l'adresse canonique, modulo 8, dans l'ordre de la palette. Adresse canonique : schéma et hôte en minuscules, sans « / » final, sans chemin, port retiré s'il est le port par défaut (443 en https, 80 en http). Identique sur le web, iOS et Android.",
+  "palette": [
+    "#2450ff",
+    "#0f9f6e",
+    "#e8710a",
+    "#7c3aed",
+    "#db2777",
+    "#0891b2",
+    "#ca8a04",
+    "#475569"
+  ],
+  "cases": [
+    {
+      "address": "a",
+      "hash": 3826002220,
+      "index": 4,
+      "color": "#db2777"
+    },
+    {
+      "address": "https://bije.example.fr",
+      "hash": 2935594136,
+      "index": 0,
+      "color": "#2450ff"
+    },
+    {
+      "address": "https://asso-quartier.up.railway.app",
+      "hash": 2463547149,
+      "index": 5,
+      "color": "#0891b2"
+    },
+    {
+      "address": "http://localhost:8080",
+      "hash": 2246314842,
+      "index": 2,
+      "color": "#e8710a"
+    },
+    {
+      "address": "https://bije-production.up.railway.app",
+      "hash": 2885210045,
+      "index": 5,
+      "color": "#0891b2"
+    },
+    {
+      "address": "https://rando.example.org",
+      "hash": 1336106830,
+      "index": 6,
+      "color": "#ca8a04"
+    }
+  ],
+  "names": [
+    "Bleu",
+    "Vert",
+    "Orange",
+    "Violet",
+    "Rose",
+    "Turquoise",
+    "Moutarde",
+    "Ardoise"
+  ],
+  "canonical": [
+    {
+      "input": "https://Bije.Example.FR/",
+      "canonical": "https://bije.example.fr",
+      "color": "#2450ff"
+    },
+    {
+      "input": "HTTPS://bije.example.fr:443",
+      "canonical": "https://bije.example.fr",
+      "color": "#2450ff"
+    },
+    {
+      "input": "https://bije.example.fr:8443/",
+      "canonical": "https://bije.example.fr:8443",
+      "color": "#7c3aed"
+    },
+    {
+      "input": "http://LocalHost:80",
+      "canonical": "http://localhost",
+      "color": "#db2777"
+    },
+    {
+      "input": "http://localhost:8080/",
+      "canonical": "http://localhost:8080",
+      "color": "#e8710a"
+    }
+  ]
+}

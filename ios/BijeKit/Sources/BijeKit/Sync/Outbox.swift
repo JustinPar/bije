@@ -10,6 +10,8 @@ public actor Outbox {
     private let backgroundActivity: BackgroundActivity?
     /// A message the server refused for good (a definitive 4xx), once marked failed.
     private let onRejected: @Sendable (_ item: OutboxRecord, _ error: APIError) -> Void
+    /// A message the server accepted, with its conversation.
+    private var onSent: @Sendable (_ conversationId: String) -> Void = { _ in }
     private var draining = false
     /// The store's generation when this outbox was made, for its session (#305): an answer that comes back after a
     /// logout throws `StoreError.wiped` (the drain stops) and writes nothing into the next account's store.
@@ -29,6 +31,10 @@ public actor Outbox {
         self.onProgress = onProgress
         self.backgroundActivity = backgroundActivity
         self.onRejected = onRejected
+    }
+
+    public func setOnSent(_ handler: @escaping @Sendable (_ conversationId: String) -> Void) {
+        onSent = handler
     }
 
     /// Returns when the queue is empty or blocked by a transient failure. A call made while a
@@ -93,6 +99,7 @@ public actor Outbox {
                     }
                     try store.completeOutbox(clientId: item.clientId, with: message, generation: generation)
                     if item.hasUpload { onProgress(item.clientId, nil) }
+                    onSent(item.conversationId)
                     break
                 }
             } catch let error as APIError where error.isDefinitive || (item.gifId != nil && error.code == "gifs_unavailable")

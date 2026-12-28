@@ -1,0 +1,20 @@
+[package]
+name = "bije-push"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Sends notifications to Apple (APNs) and Google (FCM): shared by the Bije server (direct sending) and the relay."
+
+[dependencies]
+a2 = { version = "0.10", default-features = false, features = ["ring"] }
+# FCM: the service account's OAuth assertion (RS256), already used through a2 and rustls.
+ring = "0.17"
+base64 = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time"] }
+async-trait = "0.1"
+thiserror = "2"
+anyhow = "1"
+

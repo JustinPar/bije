@@ -71,6 +71,22 @@ pub struct UserDto {
     pub deleted: bool,
 }
 
+/// Me, as only I see myself: my `UserDto` and what the others never see of me.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq, utoipa::ToSchema)]
+pub struct MeDto {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub user: UserDto,
+    /// I am the server's administrator: I choose its name, colour and icon (« Mon serveur », `PATCH /server/info`).
+    /// The first account of a server is; `server admin <name> on|off` changes it. A server older than 2026-12-27
+    /// omits it (read as false).
+    #[serde(default)]
+    pub server_admin: bool,
+}
+
+/// `MeDto`'s columns, for `SELECT … FROM users`.
+pub const ME_COLUMNS: &str = "id, display_name, avatar_media_id, kind, bubble_color, text_color, font, deleted_at IS NOT NULL AS deleted, server_admin";
+
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq, utoipa::ToSchema)]
 pub struct ConversationDto {
     pub id: Uuid,

@@ -19,6 +19,7 @@ robolectric = "4.17"
 androidxTestCore = "1.7.0"
 firebaseBom = "35.0.0"
 googleServices = "4.5.0"
+bouncycastle = "1.85"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -55,6 +56,8 @@ robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectr
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+# Push relay (#13): X25519, XSalsa20, Poly1305 and BLAKE2b of the sealed boxes, in plain JVM code.
+bouncycastle-prov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

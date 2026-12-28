@@ -122,3 +122,37 @@ async fn agents_migration_keeps_existing_devices_as_apps() {
         .bind(Uuid::new_v4()).bind(user).execute(&pool).await;
     assert!(bad.is_err());
 }
+
+/// `0045_server_admin_appearance.sql` on an existing instance: its oldest human account still there becomes the
+/// server's administrator; a deleted one, a bot, the younger ones do not.
+#[tokio::test]
+async fn server_admin_migration_picks_the_oldest_human_account_left() {
+    let (name, url) = common::create_fresh_database().await;
+    let _drop = common::DropDatabase(name);
+    let pool = PgPoolOptions::new().max_connections(2).connect(&url).await.unwrap();
+    let before = tempfile::tempdir().unwrap();
+    for entry in std::fs::read_dir("./migrations").unwrap() {
+        let path = entry.unwrap().path();
+        if path.file_name().unwrap().to_str().unwrap() < "0045" {
+            std::fs::copy(&path, before.path().join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    sqlx::migrate::Migrator::new(before.path()).await.unwrap().run(&pool).await.unwrap();
+
+    let [gone, first, second] = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+    // (id, name, days ago, deleted)
+    for (id, name, days, deleted) in [(gone, "Ancien", 30, true), (first, "Alice", 20, false), (second, "Bob", 10, false)] {
+        sqlx::query(
+            "INSERT INTO users (id, display_name, kind, created_at, deleted_at)
+             VALUES ($1, $2, 'human', now() - make_interval(days => $3), CASE WHEN $4 THEN now() END)",
+        )
+        .bind(id).bind(name).bind(days).bind(deleted).execute(&pool).await.unwrap();
+    }
+
+    db::migrate(&pool).await.unwrap();
+
+    let admins: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE server_admin").fetch_all(&pool).await.unwrap();
+    assert_eq!(admins, vec![first]);
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM server_appearance").fetch_one(&pool).await.unwrap();
+    assert_eq!(rows, 1, "one appearance row, every field to its default");
+}

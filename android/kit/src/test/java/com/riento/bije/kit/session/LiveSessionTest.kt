@@ -71,6 +71,17 @@ class LiveSessionTest {
         waitUntil("the session scope still runs") { stillRuns.get() }
     }
 
+    /** Android offers in its share sheet the conversations I write to. */
+    @Test
+    fun anAcceptedSendReportsItsConversation() {
+        api.sendHandler = { sent -> Make.message("s1", sent.conversationId, 13, Make.ME, sent.body ?: "", clientId = sent.clientId) }
+        val sent = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val collecting = live.scope.launch(start = CoroutineStart.UNDISPATCHED) { live.sentTo.collect { sent += it } }
+        live.sendText("Salut", "g", null)
+        waitUntil("the send is reported") { sent.toList() == listOf("g") }
+        collecting.cancel()
+    }
+
     @Test
     fun pokeAndReconnectTriggerSync() {
         live.start()

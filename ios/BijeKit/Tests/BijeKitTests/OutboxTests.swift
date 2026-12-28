@@ -54,6 +54,25 @@ final class OutboxTests: XCTestCase {
         XCTAssertEqual(try outboxCount(), 0)
     }
 
+    /// Only what the server accepted: the conversation is then offered in the share sheet.
+    func testEachAcceptedMessageIsReportedWithItsConversation() async throws {
+        let bad = try store.enqueueText(conversationId: "g", body: "refusé", replyToId: nil, authorId: Make.me)
+        _ = try store.enqueueText(conversationId: "g", body: "ok", replyToId: nil, authorId: Make.me)
+        let working = api.sendHandler!
+        api.sendHandler = { conversationId, request in
+            if request.clientId == bad { throw APIError.http(status: 403, code: "not_member", message: "") }
+            return try working(conversationId, request)
+        }
+        let reported = expectation(description: "one message accepted")
+        let outbox = Outbox(api: api, store: store)
+        await outbox.setOnSent { conversationId in
+            XCTAssertEqual(conversationId, "g")
+            reported.fulfill()
+        }
+        await outbox.flush()
+        await fulfillment(of: [reported], timeout: 1)
+    }
+
     func testTransientFailureStopsAndKeepsOrder() async throws {
         let a = try store.enqueueText(conversationId: "g", body: "un", replyToId: nil, authorId: Make.me)
         let b = try store.enqueueText(conversationId: "g", body: "deux", replyToId: nil, authorId: Make.me)

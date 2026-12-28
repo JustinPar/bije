@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import type {
-  AiMemory, AskAnswer, AuthSetup, Bijou, BijouDraft, BijouPage, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Invite, InviteList, Leaderboard, Member, Message, MyStats, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, Settings, SharedPage, SummaryResp, SyncResponse, TranslationLanguage, Upload, User, WebPushKey, WebSession,
+  AiMemory, AskAnswer, AuthSetup, ServerInfo, Bijou, BijouDraft, BijouPage, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Invite, InviteList, Leaderboard, Member, Message, MyStats, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, Settings, SharedPage, SummaryResp, SyncResponse, TranslationLanguage, Upload, User, WebPushKey, WebSession,
 } from './types'
 import { BIJE_APP_USER_ID, isSystem } from '../logic/people'
 import { showOthersStylesIn } from '../logic/settings'
@@ -26,6 +26,12 @@ describe('contract fixtures', () => {
     expect(typeof invite.uses_left).toBe('number')
     expect(Number.isNaN(Date.parse(invite.expires_at))).toBe(false)
     expect(read<InviteList>('invite_list').invites.map((i) => i.uses_left)).toEqual([10, 1])
+  })
+
+  it('the server’s appearance (multi-server spec 2026-12-27)', () => {
+    const info = read<ServerInfo>('server_info')
+    expect(info).toMatchObject({ name: 'Asso du quartier', short_name: 'Asso', color: '#7c3aed' })
+    expect(info.icon_url).toMatch(/^https:\/\/bije\.example\.org\/server\/icon\?v=/)
   })
 
   it('the formats the web reads have the fields it uses', () => {

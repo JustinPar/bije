@@ -20,6 +20,29 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertEqual(me.font, "rounded")
     }
 
+    /// `GET /users/me` (multi-server): my UserDto plus `server_admin`; register and login answer the same `user`.
+    func testMeAnswers() throws {
+        let me = try Fixture.decode(MeDTO.self, "user")
+        XCTAssertEqual(me.user.id, lea)
+        XCTAssertEqual(me.user.displayName, "Léa")
+        XCTAssertTrue(me.serverAdmin)
+        let session = try Fixture.decode(SessionResponse.self, "session")
+        XCTAssertEqual(session.user.id, lea, "the session's user still decodes as a UserDTO")
+        let older = try BijeJSON.decoder().decode(MeDTO.self, from: Data(#"{"id":"u","display_name":"Ana","kind":"human"}"#.utf8))
+        XCTAssertFalse(older.serverAdmin, "an older server omits it")
+    }
+
+    /// `GET /server/info`, `PATCH /server/info`, `PUT` and `DELETE /server/icon` (multi-server).
+    func testServerInfo() throws {
+        let info = try Fixture.decode(ServerInfoDTO.self, "server_info")
+        XCTAssertEqual(info.name, "Asso du quartier")
+        XCTAssertEqual(info.shortName, "Asso")
+        XCTAssertEqual(info.color, "#7c3aed")
+        XCTAssertEqual(info.iconUrl, "https://bije.example.org/server/icon?v=6f5e4d3c2b1a4f0e9d8c7b6a5f4e3d2c")
+        XCTAssertNotNil(info.updatedAt)
+        XCTAssertEqual(ServerPalette.normalized(info.color), "#7c3aed", "one of the palette")
+    }
+
     func testConversationAndMessageAnswers() throws {
         let created = try Fixture.decode(ConversationWithMembers.self, "conversation_with_members")
         XCTAssertEqual(created.conversation.title, "Voisins")
@@ -345,5 +368,12 @@ final class ContractFixturesTests: XCTestCase {
         XCTAssertEqual(list.map(\.code), ["9f86d081884c7d65", "2c26b46b68ffc68f"])
         XCTAssertEqual(list.map(\.usesLeft), [10, 1])
         XCTAssertEqual(list[1].expiresAt, Timestamp.parse("2027-01-02T18:40:12Z"))
+    }
+
+    /// « Rejoindre » (multi-server rule 11): `GET /auth/invite/{code}` (`invite_info`).
+    func testInviteInfoExample() throws {
+        XCTAssertEqual(try Fixture.decode(InviteCheckDTO.self, "invite_info"), InviteCheckDTO(valid: true, inviterName: "Léa"))
+        let invalid = try BijeJSON.decoder().decode(InviteCheckDTO.self, from: Data(#"{"valid":false,"inviter_name":null}"#.utf8))
+        XCTAssertEqual(invalid, InviteCheckDTO(valid: false, inviterName: nil))
     }
 }

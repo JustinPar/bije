@@ -25,6 +25,16 @@ public enum OnboardingError: Error, Equatable {
     case invalidServerURL
     /// No server (#5): a login, or a bare invite code, with the « Adresse du serveur » field empty.
     case missingServerURL
+    /// I already have an account on that server (multi-server rule 1), refused before any request.
+    case alreadyHaveAccount(serverName: String)
+    /// 8 accounts already (multi-server rule 11).
+    case accountLimit
+
+    public static let accountLimitText = "Tu as déjà 8 serveurs. Retires-en un pour en ajouter un autre."
+
+    public static func alreadyHaveAccountText(_ serverName: String) -> String {
+        "Tu as déjà un compte sur \(serverName)"
+    }
 }
 
 /// The server is older than the feature (mixed versions during a rollout).
@@ -81,6 +91,8 @@ public enum UserFacingError {
             case .invalidInvite: return "Colle le lien d'invitation complet ou le code de 16 caractères."
             case .invalidServerURL: return "Adresse du serveur invalide."
             case .missingServerURL: return "Indique l'adresse de ton serveur Bije."
+            case .alreadyHaveAccount(let name): return OnboardingError.alreadyHaveAccountText(name)
+            case .accountLimit: return OnboardingError.accountLimitText
             }
         }
         if let error = error as? ShareRefusal {

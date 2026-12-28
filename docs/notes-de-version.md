@@ -7,7 +7,35 @@ APK Android) et, au démarrage d'une nouvelle version du serveur, dans le groupe
 
 Règles :
 
-- Chaque PR qui change quelque chose de visible ajoute une ligne sous `## 2026-12-27
+- Chaque PR qui change quelque chose de visible ajoute une ligne sous `## Prochaine version` (la crée en haut si
+  elle manque). Écrire pour un utilisateur, en français, sans jargon : « Réagis d'un double tap sur un message »,
+  pas « feat(clients): double tap ».
+- Avant d'ouvrir la PR `develop → main`, une petite PR vers `develop` remplace `Prochaine version` par la date de
+  sortie (`## 2026-10-17`) et relit la liste.
+- 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
+
+## 2026-12-28
+
+- Plusieurs serveurs dans la même app : la famille, l'asso, le club… Toutes tes conversations sont dans une seule
+  liste, avec la pastille de leur serveur, et des filtres en haut pour n'en voir qu'un. Ajoute un serveur en ouvrant
+  son lien d'invitation, ou dans Réglages › « Ajouter un serveur ».
+- Les notifications disent de quel serveur vient le message (« Asso · Léa »), et la pastille de l'icône compte les
+  non-lus de tous tes serveurs.
+- Si tu administres un serveur : Réglages › « Mon serveur » pour choisir son nom, sa couleur et son logo, que tous ses
+  membres voient.
+- Tes notifications sont désormais chiffrées de bout en bout : ni le relais qui les transmet, ni Apple, ni Google ne
+  voient qui t'écrit ni ce qui est écrit.
+- Partage directement dans une conversation : tes groupes et tes messages directs apparaissent dans la feuille de partage
+  de ton téléphone, à côté des apps. Touche « Famille », puis « Envoyer ». Sur iPhone, envoie d'abord un message dans la
+  conversation : iOS choisit ensuite celles qu'il propose. Sur Android, il faut la version 10 ou plus.
+- Les sondages ont été refaits sur iPhone, Mac et Android. Ton vote s'affiche tout de suite, et tu peux cocher
+  plusieurs réponses d'affilée sans attendre.
+- Sur tes propres sondages, on voit enfin ce que tu as coché : c'était bleu sur bleu, sur le web aussi.
+- Qui a voté quoi : les visages sont à côté de chaque réponse, et « 3 votants » ouvre la liste complète.
+- Créer un sondage va plus vite : la touche Entrée passe au champ suivant, et une ligne vide t'attend toujours pour la
+  prochaine réponse.
+
+## 2026-12-27
 
 - Signale un message qui te pose problème : appui long, puis « Signaler ». L'exploitant du serveur est prévenu et
   l'examine sous 24 h.

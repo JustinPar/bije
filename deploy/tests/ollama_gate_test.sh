@@ -14,6 +14,9 @@ gate_test() {
   wh="$(free_port)"
   run="$DEPLOY_DIR/home/ollama-gate-run.sh"
   quiet() { "$@" >"$TMP/quiet.out" 2>&1; }
+  # A fake logs a body refused halfway only once the gate hangs up, maybe after curl has its 413. It serves one
+  # connection at a time: when it answers this one, every earlier request is in its log.
+  drain() { curl -s -o /dev/null -m 10 "http://127.0.0.1:$1/"; }
 
   # The runner refuses a missing or malformed secret: an empty one would let "Bearer " through.
   check_fails "lanceur : secret vide refusé" quiet env BIJE_AI_TOKEN= BIJE_GATE_ADDR=127.0.0.1 CADDY=true "$run"
@@ -48,6 +51,7 @@ gate_test() {
   code="$(head -c 6500000 /dev/zero | curl -s -o /dev/null -w '%{http_code}' -m 10 -H "Authorization: Bearer $token" -F "file=@-;filename=v.m4a" "http://127.0.0.1:$gate/whisper/inference")"
   check "porte : Whisper refuse plus de 6 Mo" eq "$code" 413
   # From here on, the fake Whisper log must hold only the authorized calls.
+  drain "$wh"
   : >"$TMP/whisper.log"
   code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H "Authorization: Bearer $token" -F "file=@$DEPLOY_DIR/../server/tests/fixtures/voice-2s.m4a" -F response_format=json "http://127.0.0.1:$gate/whisper/inference")"
   check "porte : POST /whisper/inference avec secret transmis" eq "$code" 200
@@ -61,6 +65,7 @@ gate_test() {
   check "porte : POST /whisper/health refusé" eq "$code" 403
   check "porte : Whisper reçoit /inference sans le secret" eq "$(cat "$TMP/whisper.log")" "POST /inference auth=None"
   # From here on, the fake Ollama log must hold only the one authorized chat.
+  drain "$up"
   : >"$TMP/upstream.log"
 
   code="$(curl -s -o /dev/null -w '%{http_code}' -m 5 -H "Authorization: Bearer $token" -d '{"model":"m"}' "http://127.0.0.1:$gate/api/chat")"

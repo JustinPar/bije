@@ -188,6 +188,50 @@ quand on touche à ces comportements.
 - XCUITest tape ⌘ + chiffre comme sur un clavier américain : sur un clavier français ce n'est pas le
   chiffre, d'où le test par le menu. Les touches se vérifient à la main.
 
+## Plusieurs serveurs (comptes)
+
+Spec `docs/superpowers/specs/2026-12-27-multi-server-design.md` (#4). Un compte = un serveur + mon utilisateur ; 8 au
+plus, tous connectés en même temps.
+
+- **BijeKit** : `Account`, `AccountList` (ordre, limite, doublon), `AccountsStore` (`Accounts.json` dans le groupe
+  d'apps, lu par les extensions), `AccountManager` (un `SessionController` par compte, avec sa base, son jeton et sa
+  `LiveSession` ; filtre de la liste ; pastille de l'icône = somme des non-lus), `ServerBadges` (image, logo, lettre ;
+  couleur dérivée FNV-1a de l'adresse, cas `contract/cases/server_color.json` ; anti-doublon), `UnifiedList` (liste
+  unifiée, filtres, compteurs).
+- **Bases** : le compte n° 1 garde `Application Support/bije.sqlite` et son jeton `session-token` ; les autres
+  `Application Support/Accounts/<id>/bije.sqlite` et `session-token-<id>`. **Migration** : à la première ouverture de
+  cette version, le compte unique devient le compte n° 1 (`AccountMigration`), sans rien re-télécharger.
+- **App** : `AppServices.accounts` ; un écran d'un compte reçoit sa session par `.accountScoped(id)` (conversation,
+  Bijou, réglages du compte) ; liste unifiée avec filtres et pastilles (`ConversationListView`), « Sur quel serveur ? »
+  (`AccountChoiceSheet`), agenda unique des Bijoux, Réglages › Comptes, « Sur cet appareil », « Mon serveur »
+  (administrateur), « Ajouter un serveur », « Rejoindre » pour un lien d'invitation d'un serveur inconnu
+  (`JoinServerView`).
+- **Extension de partage** : un fichier `ShareTargets-<id>.json` par compte (`ShareTargets.json` pour le n° 1), liste
+  unifiée avec la pastille, le compte suit la conversation choisie.
+
+Vérification à la main : ajouter un second serveur par Réglages › Comptes › « Ajouter un serveur » (ou un lien
+d'invitation touché dans un message) ; filtrer ; ouvrir une conversation de chaque compte (nom court sous le titre) ;
+recevoir une notification du second compte (« Asso · Léa ») et la toucher ; se déconnecter d'un des deux.
+
+## Extension de notification (`BijeNotifications`)
+
+Spec `docs/superpowers/specs/2026-12-27-push-relay-design.md` (#13). Cible `BijeNotifications` de `project.yml`
+(iPhone et Mac), embarquée dans l'app, même groupe d'apps et même groupe de trousseau que l'app.
+
+- L'app crée une paire X25519 par compte (`PushKeyPair`, CryptoKit), garde la clé secrète dans le trousseau
+  (`KeychainPushKeyStore`, par `key_id`) et envoie à chaque serveur `push_key`, `key_id`, `computes_badge: true` et
+  `apns_sandbox` (true en Debug).
+- L'extension ouvre la boîte scellée `p` (`SealedBox`, `crypto_box_seal_open` de libsodium : X25519 de CryptoKit,
+  HSalsa20, XSalsa20-Poly1305 et BLAKE2b écrits dans BijeKit, vérifiés par les vecteurs
+  `contract/cases/push_seal.json`), remplace le titre et le texte (préfixe « Nom court · » avec deux comptes ou plus),
+  met la pastille à la somme des comptes (`BadgeLedger`, `Badge.json` du groupe d'apps, tenu par l'app à chaque
+  synchronisation) ; échec : « Nouveau message sur Bije ».
+- Toucher une notification ouvre la conversation dans le compte de son `server`.
+
+Une fois, avec le compte de l'équipe : l'identifiant `com.riento.bije.notifications` doit avoir le groupe d'apps
+`group.com.riento.bije` (Signing & Capabilities de la cible, comme `BijeShare`) et un profil Mac
+(`-allowProvisioningUpdates`).
+
 ## Extension de partage (`BijeShare`)
 
 Bije dans la feuille de partage d'iOS (spec `docs/superpowers/specs/2026-10-16-share-to-bije-design.md`) : cible
@@ -208,6 +252,16 @@ arrière-plan pour qu'elle écrive la liste) :
 - Photos → deux photos et une vidéo courte → Bije : trois messages, la légende sur le premier ;
 - Fichiers → un PDF → Bije : un message fichier ; une vidéo de plus de 25 Mo est refusée avec son nom ;
 - après une déconnexion dans l'app : « Connecte-toi dans Bije pour partager. »
+
+Conversations proposées dans la feuille d'iOS (`ShareSuggestions`), sur un vrai iPhone (le simulateur ne les montre
+pas de façon fiable) :
+
+- envoyer quelques messages dans un groupe et dans un message direct, puis Photos → Partager : les deux finissent par
+  apparaître dans la rangée du haut, avec leur photo et la pastille de Bije ; un toucher ouvre « Envoyer à… » avec la
+  conversation déjà choisie ;
+- rien n'apparaît : vérifier que les suggestions lors du partage ne sont pas coupées dans les réglages Siri d'iOS ;
+- après un groupe quitté : plus proposé ; après la déconnexion d'un serveur : ses conversations disparaissent, celles des
+  autres serveurs restent.
 
 Pour déboguer : Product > Scheme > New Scheme… → cible `BijeShare`, « Run », puis choisir Safari ou Photos comme app
 hôte.
@@ -246,7 +300,8 @@ liste) :
 
 ## Push
 
-- Le serveur doit tourner avec `APNS_SANDBOX=true` pour une app lancée depuis Xcode, `false` pour TestFlight.
+- Par le relais (#13), l'app dit elle-même si son jeton est du bac à sable (`apns_sandbox`, Debug). Sans relais, le
+  serveur doit tourner avec `APNS_SANDBOX=true` pour une app lancée depuis Xcode, `false` pour TestFlight.
 - Le simulateur ne reçoit pas de vrais push APNs : tester sur un iPhone (voir « Manual checks » du plan).
 
 ## TestFlight

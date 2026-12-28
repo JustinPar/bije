@@ -154,7 +154,7 @@ fin (gagnant, égalité, aucun vote), libellés de pied (« 12 votants », « Se
 | | iPhone et Mac | web | Android |
 |---|---|---|---|
 | Menu « + » | entrée « Sondage » | entrée « Sondage » | entrée « Sondage » |
-| Création | feuille `PollComposer` | dialogue `PollComposer.svelte` | feuille `PollComposer` |
+| Création | feuille `PollComposerSheet` | dialogue `PollComposer.svelte` | écran `PollFormScreen` |
 | Bulle | `PollCard` | `PollCard.svelte` | `PollCard` |
 | Logique partagée | `BijeKit/Presentation/Poll.swift` | `lib/logic/poll.ts` | `kit/presentation/Poll.kt` |
 | Stockage | GRDB : colonne `poll` (JSON) sur `messages`, `my_votes` gardé à part au fil des événements | en mémoire et cache | base locale : colonne `poll` |
@@ -167,6 +167,29 @@ après celles de la PR #209 (`v17-via-agent`, version 13).
 
 La logique partagée (validation, texte des pieds, gagnants, proportions des barres) suit `contract/cases/polls.json`
 dans les trois kits.
+
+## Composants natifs (2026-12-27)
+
+La première version dessinait la même carte partout. Sur iPhone, Mac et Android, elle suit maintenant les composants et
+les gestes du système. Ce qui suit remplace « Créer » et « La bulle » pour ces clients ; les règles, l'API et le web (sauf
+la couleur, ci-dessous) ne changent pas.
+
+- **Couleur de mes réponses** : le blanc du texte sur ma bulle, la couleur du texte avec un style personnel, l'accent
+  sinon. En clair, l'accent est le bleu de ma bulle : ma réponse cochée y était invisible, sur les quatre clients.
+- **Vote** : la case, la barre et le total bougent au toucher, sans attendre le serveur (`PollRules.applying`, cas
+  `my_vote` de `polls.json`). Une seule requête à la fois, puis la dernière sélection (`PollVoting`) : plusieurs réponses
+  se cochent à la suite. Un refus remet les réponses enregistrées.
+- **Ligne** : 44 pt de haut sur iPhone, 32 sur Mac, 48 dp sur Android, et plus si le texte est long. iPhone et Mac : ligne
+  remplie jusqu'à sa part, survol sur Mac. Android : `RadioButton` ou `Checkbox`, et `LinearProgressIndicator` sous le
+  texte ; un appui long ouvre le menu du message. Un sondage terminé n'est pas grisé, il reste lisible. Icônes du système
+  au lieu de 📊 et 🏆.
+- **Votants** : trois visages au plus dans la ligne, au lieu des noms dessous. « 3 votants › » en pied ouvre « Votes »
+  (toutes les personnes, réponse par réponse, comme « Qui a lu »). Rien de tel en anonyme.
+- **« Ajouter une réponse »** : feuille sur iPhone et Mac, boîte de dialogue sur Android, au lieu d'un champ dans la bulle.
+- **Création** : Entrée (« Suivant » sur le clavier) passe au champ suivant. Un champ vide est toujours là pour la
+  prochaine réponse, jusqu'à 10 (`PollDraft`), sans bouton « Ajouter ». Mac : Entrée n'envoie jamais, ⌘↩ envoie. iPhone :
+  glisser pour supprimer. Android : un écran comme « Nouveau Bijou », et non plus un tiroir ; clôture dans un menu.
+- **VoiceOver et TalkBack** : chaque réponse est un élément à part, avec son état, ses votes et ses votants.
 
 ## Hors périmètre
 

@@ -12,6 +12,8 @@
   import FirstAccount from './FirstAccount.svelte'
   import { firstAccountMode, type FirstAccountMode } from '../lib/logic/setup'
   import { isPhone, thisScreen } from './phone'
+  import { loadPublicServer, publicServer } from './publicServer.svelte'
+  import { pageTitle } from '../lib/logic/serverInfo'
 
   const api = new Api()
   let session: Session | null = $state(null)
@@ -25,6 +27,8 @@
     if (phone) return
     session?.stop()
     const next = new Session(api, web.user, web.device_id)
+    // Shown at once in the header; the session reads it again when it starts.
+    next.serverInfo = publicServer.info
     next.onSignedOut = () => {
       session = null
       phase = 'signedOut'
@@ -54,6 +58,12 @@
     if (router.route.name !== 'invite') firstAccount = await firstAccountMode(() => api.authSetup())
     phase = 'signedOut'
   }
+
+  // The server's name and logo on the screens before signing in, and as the tab's title there.
+  void loadPublicServer(api)
+  $effect(() => {
+    if (phase !== 'signedIn') document.title = pageTitle(publicServer.info?.name ?? null, 0)
+  })
 
   // A phone gets the page that sends to the app: the site is for computers only.
   const phone = isPhone(thisScreen())

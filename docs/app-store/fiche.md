@@ -56,7 +56,7 @@ messagerie,chat,famille,amis,groupe,ia,résumé,privé,photos,invitation,discuss
 ```
 Bije is a private, invite-only messenger for a family and friends group. New accounts can only be created from an invitation link, so please use this demo account:
 
-Server: {{DEMO_SERVER}}
+Server: bije-production.up.railway.app
 Name: Apple Review
 Password: {{DEMO_PASSWORD}}
 
@@ -64,8 +64,8 @@ On the sign-in screen, choose "J'ai déjà un compte", enter the server address 
 
 What to try:
 - Open the group "Les copains": it opens on the first unread message.
-- Type "@ia" followed by a question: the AI member answers in the conversation after a few seconds.
 - Tap the summary button to get a private summary of unread messages.
+- Settings > "Inviter quelqu'un" creates an invitation link to share.
 - Settings > Supprimer mon compte deletes the account.
 - Long-press another person's message > "Signaler" reports it (optional reason, option to also block the author). Long-press > "Bloquer <name>", or the person in Conversation info, blocks a user: they can no longer write to you privately or add you to a group, and their group messages are hidden. Settings > "Personnes bloquées" lists and unblocks them.
 - Every user accepts the terms of use ("Conditions d'utilisation") when signing up, or once at next launch for older accounts: zero tolerance for objectionable content or abusive users.

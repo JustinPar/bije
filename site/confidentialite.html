@@ -6,22 +6,22 @@
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="Politique de confidentialité de l'app Bije : ce que tu saisis va au serveur Bije que tu choisis, sans publicité ni pistage.">
 <meta name="referrer" content="no-referrer">
-<link rel="icon" type="image/svg+xml" href="bije-logo.svg">
+<link rel="icon" type="image/png" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
 <link rel="stylesheet" href="style.css">
 <title>Bije · Confidentialité de l'app</title>
 </head>
 <body>
-<header class="site">
-  <a class="brand" href="./"><img src="bije-logo.svg" alt="Bije"></a>
-  <nav aria-label="Pages">
-    <a href="./">Accueil</a>
-    <a href="heberger.html">Héberger</a>
-    <a href="support.html">Assistance</a>
-    <a href="confidentialite.html" aria-current="page">Confidentialité</a>
-    <a href="conditions.html">Conditions</a>
-  </nav>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="img/icon.png" alt="">Bije</a>
+    <nav aria-label="Pages">
+      <a href="heberger.html">Héberger</a>
+      <a href="support.html">Aide</a>
+    </nav>
+  </div>
 </header>
-<main>
+<main class="doc">
 <h1>Politique de confidentialité de l'app Bije</h1>
 <p class="muted">Dernière mise à jour : 26 décembre 2026</p>
 
@@ -47,12 +47,24 @@ connectés sont stockés sur son serveur. Il publie sa propre politique de confi
 tes droits (accès, rectification, effacement), adresse-toi à lui.</p>
 
 <h2>Les notifications</h2>
-<p>Si tu acceptes les notifications, ton appareil reçoit un jeton de notification, que l'app envoie à ton serveur.
-Pour te prévenir d'un nouveau message, ton serveur passe par le service de notifications d'Apple (APNs) sur iPhone et
-Mac, et par celui de Google (Firebase Cloud Messaging) sur Android. La notification contient le nom de l'expéditeur,
-celui de la conversation et un aperçu du message : elle transite donc par Apple ou Google. Pour obtenir ce jeton,
-l'app Android enregistre l'appareil auprès de Google (Firebase). Si tu refuses les notifications, rien de tout cela
-n'a lieu.</p>
+<p>Si tu acceptes les notifications, ton appareil reçoit un jeton de notification. L'app l'envoie à chacun de tes
+serveurs, avec une <strong>clé publique</strong> créée sur ton appareil pour ce compte.</p>
+<p>Pour te prévenir d'un nouveau message, ton serveur confie la notification (nom de l'expéditeur, conversation,
+aperçu) au service d'Apple (APNs) sur iPhone et Mac, ou de Google (Firebase Cloud Messaging) sur Android, qui la
+transmet à ton appareil. Il le fait de l'une de deux façons :</p>
+<ul>
+  <li><strong>Par le relais des notifications</strong> du projet Bije, quand il est en service : ton serveur
+    <strong>chiffre</strong> d'abord la notification avec cette clé, que seul ton appareil peut ouvrir. Le relais voit
+    seulement quel serveur notifie quel jeton d'appareil, à quelle heure, et la taille du message chiffré ; il ne garde
+    rien. Apple et Google voient la même chose, plus un texte de repli identique pour tous (« Nouveau message »). Ton
+    appareil déchiffre la notification et l'affiche.</li>
+  <li><strong>Directement</strong>, quand le relais ne répond pas et que l'exploitant du serveur a ses propres clés
+    Apple et Google : la notification n'est alors pas chiffrée. Elle contient l'expéditeur, la conversation et un
+    aperçu, et transite par Apple ou Google. Un serveur sans relais ni clés n'envoie pas de notification aux
+    apps.</li>
+</ul>
+<p>Pour obtenir son jeton, l'app Android enregistre l'appareil auprès de Google (Firebase). Si tu refuses les
+notifications, ou que tu les coupes pour un serveur, rien de tout cela n'a lieu pour lui.</p>
 
 <h2>L'IA</h2>
 <ul>
@@ -97,14 +109,16 @@ immédiatement ; sa politique de confidentialité détaille ce qui est effacé.<
 messages : l'exploitant de ton serveur (voir sa page <code>&lt;serveur&gt;/support.html</code>).</p>
 </main>
 <footer class="site">
-  <nav aria-label="Liens">
-    <a href="heberger.html">Héberger ton serveur</a>
-    <a href="support.html">Assistance</a>
-    <a href="confidentialite.html">Confidentialité</a>
-    <a href="conditions.html">Conditions d'utilisation</a>
-    <a href="https://github.com/JustinPar/bije">Code source</a>
-  </nav>
-  <p>Bije est un logiciel libre (licence MIT), développé par les contributeurs du projet.</p>
+  <div class="wrap">
+    <nav aria-label="Liens">
+      <a href="heberger.html">Héberger un serveur</a>
+      <a href="support.html">Aide</a>
+      <a href="confidentialite.html">Confidentialité</a>
+      <a href="conditions.html">Conditions d'utilisation</a>
+      <a href="https://github.com/JustinPar/bije">Code source</a>
+    </nav>
+    <p>Bije, logiciel libre · <a href="mailto:bije@pariente.org">bije@pariente.org</a></p>
+  </div>
 </footer>
 </body>
 </html>

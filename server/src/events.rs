@@ -46,6 +46,10 @@ pub enum EventType {
     /// (`emit_private`). Empty payload: the apps read `GET /conversations/public` again.
     #[serde(rename = "public_groups.changed")]
     PublicGroupsChanged,
+    /// The server's name, short name, colour or icon changed (everyone). Empty payload: the apps read
+    /// `GET /server/info` again.
+    #[serde(rename = "server.updated")]
+    ServerUpdated,
 }
 
 impl EventType {
@@ -68,6 +72,7 @@ impl EventType {
             EventType::BijouChanged => "bijou.changed",
             EventType::BijouSuggestionChanged => "bijou_suggestion.changed",
             EventType::PublicGroupsChanged => "public_groups.changed",
+            EventType::ServerUpdated => "server.updated",
         }
     }
 }

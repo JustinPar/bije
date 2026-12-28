@@ -131,11 +131,8 @@ class BubbleActions(
     val onSeekVoice: (String, Double) -> Unit = { _, _ -> },
     /** File messages: download and open (media id, the file's name and type). */
     val onOpenFile: (String, FileDto?) -> Unit = { _, _ -> },
-    /** Polls: replace my answers, add an answer, and a voter's name (« Compte supprimé » when unknown). */
-    /** Replaces my answers; false when it failed (the error is shown). */
-    val onVotePoll: suspend (List<String>) -> Boolean = { false },
-    val onAddPollOption: (String) -> Unit = {},
-    val voterName: (String) -> String = { "Compte supprimé" },
+    /** Polls: vote, add an answer, see who voted, and who the faces are. */
+    val poll: PollActions = PollActions(),
     /** Bijou cards: answer, open, and who the faces are. */
     val bijou: BijouCardActions = BijouCardActions(),
 )
@@ -189,6 +186,7 @@ fun MessageBubble(
     val family = style?.typeface?.family()
     // A link or file card, as on the iPhone: raised on others' bubbles, darker on mine, a tint of a custom style.
     val cardSurface = customText?.copy(alpha = 0.12f) ?: if (row.isMine) Color.Black.copy(alpha = 0.16f) else palette.cardOnIncoming
+    val pollColors = PollColors(textColor, metaColor, tint = customText ?: if (row.isMine) palette.onBrand else palette.accent, onTint = fill)
     val haptics = LocalHapticFeedback.current
     val expiredAudio = LocalVoicePlayback.current.expired
     val spokenVoice = displayed.voice?.let { v -> if (message.mediaId in expiredAudio) v.copy(audioExpired = true) else v }
@@ -351,7 +349,7 @@ fun MessageBubble(
                     if (reply != null && !message.isDeleted) {
                         ReplyQuote(reply, row.isMine, customText, if (actions.onTapReply != null) Modifier.clickable { actions.onTapReply.invoke() } else Modifier)
                     }
-                    Content(shownRow, textColor, metaColor, cardSurface, palette.accent, mentionNames, family, upload, actions, playsAnimation, isSaved)
+                    Content(shownRow, textColor, metaColor, cardSurface, pollColors, palette.accent, mentionNames, family, upload, actions, playsAnimation, isSaved)
                     displayed.translation?.takeIf { !message.isDeleted }?.let { translation ->
                         TranslationMark(translation, showsOriginal, { showsOriginal = !showsOriginal }, metaColor, family, Modifier.align(Alignment.End))
                     }
@@ -436,7 +434,7 @@ private fun PrivateTranslationMark(
 
 @Composable
 private fun Content(
-    row: MessageRow, textColor: Color, metaColor: Color, cardSurface: Color, accent: Color, mentionNames: List<String>, family: FontFamily?,
+    row: MessageRow, textColor: Color, metaColor: Color, cardSurface: Color, pollColors: PollColors, accent: Color, mentionNames: List<String>, family: FontFamily?,
     upload: UploadProgress?, actions: BubbleActions, playsAnimation: Boolean, isSaved: Boolean,
 ) {
     val message = row.message
@@ -476,7 +474,7 @@ private fun Content(
         )
     }
     if (message.kind == "poll") {
-        message.poll?.let { PollCard(it, textColor, metaColor, family, actions) }
+        message.poll?.let { PollCard(it, pollColors, family, actions.poll, actions.onLongPress) }
     }
     val bijou = message.bijou.takeIf { message.kind == "bijou" }
     if (bijou != null) BijouCard(bijou, row.authorText, row.isMine, actions.bijou)

@@ -23,6 +23,8 @@ import SwiftUI
 ///   -BijeUITestPhoto (with fixtures): « Famille » ends with a photo from Tom.
 ///   -BijeUITestFile (with fixtures): « Famille » ends with two files: Tom's PDF with a caption, and my
 ///     spreadsheet without one.
+///   -BijeUITestPolls (with fixtures): « Famille » ends with three polls: Léa's, open, where I voted and may add an
+///     answer; mine, with several choices; Tom's, anonymous and closed. A vote is written straight to the store.
 ///   -BijeUITestAvatars (with fixtures): Léa and the « Famille » group have a profile photo (never
 ///     loaded: no server), Tom keeps his initials.
 ///   -BijeUITestCamera YES|NO: the « + » menu offers « Prendre une photo » as if the device had a camera,
@@ -62,6 +64,8 @@ import SwiftUI
 ///   -BijeUITestCommands (with fixtures): the « / » menu offers `commandsFixture` (the server's list of #267).
 ///   -BijeUITestOpenConversation <id>: that conversation opens once the session has started.
 ///   -BijeUITestDraft <text> (with fixtures): the composer of the first conversation opened starts with that text.
+///   -BijeUITestTermsPending (with fixtures): my settings say I have not accepted the terms, so the blocking
+///     « Bienvenue sur Bije » sheet shows at launch; « J'accepte et je continue » fails (no server) and shows its error.
 ///   With fixtures, a change to my own quick-reaction lists is written straight to the store.
 ///   With fixtures, the server has settings (the switches show), at their defaults unless said
 ///     otherwise above (others' styles hidden, no choice for any conversation); a change, general or
@@ -95,6 +99,7 @@ enum UITestHooks {
     }
     static var statsFixtures: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestStats") }
     static var publicGroupsFixtures: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestPublicGroups") }
+    static var termsPendingFixture: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestTermsPending") }
     /// In the server's order: the new groups first, then by name.
     static let publicGroupsFixture = [
         PublicConversationDTO(id: "voisins", title: "Voisins", description: "Entraide et apéros de l'immeuble, "
@@ -156,7 +161,8 @@ enum UITestHooks {
         let arguments = ProcessInfo.processInfo.arguments
         if ["-BijeUITestMarkdown", "-BijeUITestStyled", "-BijeUITestStyledMe", "-BijeUITestMentions", "-BijeUITestPhoto", "-BijeUITestVoice",
          "-BijeUITestFile", "-BijeUITestAvatars", "-BijeUITestManyReactions", "-BijeUITestKing", "-BijeUITestCrowd",
-         "-BijeUITestBacklog", "-BijeUITestPublicGroups", "-BijeUITestSystemAccount", "-BijeUITestBijoux"]
+         "-BijeUITestBacklog", "-BijeUITestPublicGroups", "-BijeUITestSystemAccount", "-BijeUITestBijoux",
+         "-BijeUITestPolls"]
             .contains(where: arguments.contains) {
             var snapshot = PreviewData.snapshot
             if arguments.contains("-BijeUITestBijoux") {
@@ -210,6 +216,7 @@ enum UITestHooks {
             if arguments.contains("-BijeUITestMarkdown") { snapshot.messages += markdownMessages }
             if arguments.contains("-BijeUITestVoice") { snapshot.messages += voiceMessages }
             if arguments.contains("-BijeUITestFile") { snapshot.messages += fileMessages }
+            if arguments.contains("-BijeUITestPolls") { snapshot.messages += pollMessages }
             if arguments.contains("-BijeUITestBacklog") {
                 // 30 more messages from Léa and Tom after my read position (4): 32 unread from others.
                 snapshot.messages += (1...30).map { n in
@@ -271,7 +278,7 @@ enum UITestHooks {
         if arguments.contains("-BijeUITestQuickReactions") {
             try! store.replaceQuickReactionPrefs(QuickReactionsResponse(global: quickReactionsFixture))
         }
-        try! store.replaceSettings(SettingsDTO())
+        try! store.replaceSettings(SettingsDTO(termsAccepted: !termsPendingFixture))
         if bijouxFixtures { try! store.save(bijoux: PreviewData.bijoux(now: bijouxNow)) }
         return store
     }
@@ -359,6 +366,45 @@ enum UITestHooks {
                                  mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")),
     ]
 
+    private static let pollMessages: [MessageDTO] = {
+        let me = PreviewData.me
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: PreviewData.now)!
+        let evening = Calendar.current.date(bySettingHour: 21, minute: 0, second: 0, of: tomorrow)!
+        let polls: [(id: String, author: String, poll: PollDTO)] = [
+            ("poll-lea", "lea", PollDTO(
+                question: "On dîne où samedi ?", allowAdd: true, closesAt: evening, voterCount: 3,
+                options: [PollOptionDTO(id: "pizza", text: "Pizza chez Marcello", votes: 2, voters: ["tom", me]),
+                          PollOptionDTO(id: "sushis", text: "Sushis", votes: 1, voters: ["lea"]),
+                          PollOptionDTO(id: "maison", text: "On cuisine à la maison", votes: 0, voters: [])],
+                myVotes: ["pizza"])),
+            ("poll-me", me, PollDTO(
+                question: "Quels jours vous vont ?", multiple: true, voterCount: 3,
+                options: [PollOptionDTO(id: "samedi", text: "Samedi", votes: 3, voters: ["lea", "tom", me]),
+                          PollOptionDTO(id: "dimanche", text: "Dimanche", votes: 1, voters: [me]),
+                          PollOptionDTO(id: "vendredi", text: "Vendredi soir", votes: 1, voters: ["lea"])],
+                myVotes: ["samedi", "dimanche"])),
+            ("poll-tom", "tom", PollDTO(
+                question: "Mer ou montagne ?", anonymous: true, closedAt: PreviewData.now, voterCount: 4,
+                options: [PollOptionDTO(id: "mer", text: "Mer", votes: 3, voters: nil),
+                          PollOptionDTO(id: "montagne", text: "Montagne", votes: 1, voters: nil)],
+                myVotes: ["mer"])),
+        ]
+        return polls.enumerated().map { index, item in
+            MessageDTO(id: item.id, conversationId: "famille", seq: Int64(9 + index), authorId: item.author, kind: "poll",
+                       body: "📊 Sondage : \(item.poll.question)",
+                       createdAt: PreviewData.now.addingTimeInterval(Double(index - 3) * 20), poll: item.poll)
+        }
+    }()
+
+    /// With fixtures, a vote is written straight to the store (as the server's answer would be).
+    static func votePollLocally(store: Store, me: String, messageId: String, optionIds: [String]) async throws {
+        try await store.writer.write { db in
+            guard var record = try MessageRecord.fetchOne(db, key: messageId), let poll = record.poll else { return }
+            record.poll = PollRules.applying(optionIds, to: poll, me: me)
+            try record.save(db)
+        }
+    }
+
     private static let markdownMessages: [MessageDTO] = [
         PreviewData.message("md1", seq: 7, author: "lea", body: """
             # Samedi
@@ -422,8 +468,9 @@ enum UITestHooks {
     /// The delay counts from the moment a conversation is open, so the test does not depend on
     /// how long the launch took.
     @MainActor
-    static func scheduleNotificationTap(on navigator: AppNavigator, session: SessionController) {
+    static func scheduleNotificationTap(on navigator: AppNavigator, accounts: AccountManager) {
         let defaults = UserDefaults.standard
+        let session = FirstSession(accounts: accounts)
         if let bijouId = defaults.string(forKey: "BijeUITestNotificationBijou") {
             Task { @MainActor in
                 while session.live == nil { try? await Task.sleep(for: .milliseconds(100)) }
@@ -457,6 +504,13 @@ enum UITestHooks {
             navigator.pendingConversationId = id
         }
     }
+}
+
+/// The first account's session, as the single session the UI test hooks wait for.
+@MainActor
+struct FirstSession {
+    let accounts: AccountManager
+    var live: LiveSession? { accounts.lives.first?.live }
 }
 
 /// A dot the fixtures show in place of the session's (`publicGroupsDot`).

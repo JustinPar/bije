@@ -28,6 +28,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.exifinterface)
+    // Opens the push relay's sealed boxes (#13), testable on the JVM.
+    implementation(libs.bouncycastle.prov)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

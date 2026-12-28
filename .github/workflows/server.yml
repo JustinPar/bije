@@ -5,11 +5,12 @@ on:
   # tested, published and deployed. Pushes to develop are not tested again: GitHub minutes are counted.
   push:
     branches: [main]
-    paths: ["server/**", "web/**", "deploy/**", ".github/workflows/server.yml"]
+    paths: ["server/**", "push-core/**", "web/**", "deploy/**", ".github/workflows/server.yml"]
   pull_request:
     branches: [main, develop]
-    # contract/ (API examples) is tested on PRs only: a push touching only contract/ must not release the server.
-    paths: ["server/**", "web/**", "deploy/**", "contract/**", ".github/workflows/server.yml"]
+    # contract/ (API examples) and relay/ (the push relay, released apart) are tested on PRs only: a push touching only
+    # them must not release the server.
+    paths: ["server/**", "push-core/**", "relay/**", "web/**", "deploy/**", "contract/**", ".github/workflows/server.yml", "Dockerfile", "Dockerfile.relay", ".dockerignore"]
   workflow_dispatch:
 
 permissions:
@@ -38,7 +39,9 @@ jobs:
       - run: rustup toolchain install 1.98.1 --profile minimal && rustup default 1.98.1
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: server
+          workspaces: |
+            server
+            relay
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
@@ -53,6 +56,11 @@ jobs:
           # The job context (the port Docker chose) is only available in steps.
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:${{ job.services.postgres.ports['5432'] }}/postgres
         run: cargo test --locked
+      # The push relay (#13) and the APNs and FCM sending it shares with the server (push-core/, a path dependency of
+      # both: its own tests run from relay/). No database. No release job yet.
+      - name: relay tests
+        working-directory: relay
+        run: cargo test --locked && cargo test --locked -p bije-push
       - name: Install Caddy (Ollama gate test)
         run: |
           v=2.11.7

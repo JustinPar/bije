@@ -102,6 +102,14 @@ fun SettingsScreen(
     onBlockedPeople: () -> Unit = {},
     /** « Inviter quelqu'un » (spec 2026-12-27-one-click-server-design.md). */
     onInvite: () -> Unit = {},
+    /** Multi-server: the title (the server's name for one account among several). */
+    title: String = "Réglages",
+    /** « Se déconnecter », or « Se déconnecter de <nom> » with several accounts. */
+    logoutLabel: String = "Se déconnecter",
+    /** Under the « Serveur » section: « Mon serveur », « Sur cet appareil », « Ajouter un serveur »… */
+    serverContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
+    /** « L'app » (rule 12): what lives only on this phone, for every server. */
+    appContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {},
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -158,7 +166,7 @@ fun SettingsScreen(
         perform { live.updateDisplayName(trimmed) }
     }
 
-    Scaffold(topBar = { if (onBack != null) BackBar("Réglages", onBack) else TabBar("Réglages") }) { padding ->
+    Scaffold(topBar = { if (onBack != null) BackBar(title, onBack) else TabBar(title) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).testTag("settings")) {
             SectionHeader("Profil")
             Row(Modifier.padding(horizontal = Spacing.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.l)) {
@@ -253,6 +261,7 @@ fun SettingsScreen(
             SectionHeader("Serveur")
             Text(live.serverUrl, Modifier.padding(horizontal = Spacing.l), color = palette.secondaryText)
             NavRow(Invites.TITLE, Icons.Filled.PersonAdd, tag = "settings.invite", onClick = onInvite)
+            serverContent()
 
             // Pages the server publishes (#88), opened in the browser.
             SectionHeader("Aide")
@@ -266,8 +275,10 @@ fun SettingsScreen(
                 runCatching { uriHandler.openUri(AppConfig.supportUrl(live.serverUrl)) }
             }
 
+            appContent()
+
             Spacer24()
-            NavRow("Se déconnecter", Icons.AutoMirrored.Filled.Logout, color = palette.failure, chevron = false, tag = "settings.logout") { confirmLogout = true }
+            NavRow(logoutLabel, Icons.AutoMirrored.Filled.Logout, color = palette.failure, chevron = false, tag = "settings.logout") { confirmLogout = true }
             NavRow("Supprimer mon compte", Icons.Filled.DeleteForever, color = palette.failure, tag = "settings.deleteAccount", onClick = onDeleteAccount)
             Spacer24()
         }
@@ -277,7 +288,7 @@ fun SettingsScreen(
             { confirmLogout = false },
             confirmButton = { TextButton({ confirmLogout = false; scope.launch { onLogout() } }) { Text("Se déconnecter", color = palette.failure) } },
             dismissButton = { TextButton({ confirmLogout = false }) { Text("Annuler") } },
-            title = { Text("Se déconnecter de Bije ?") },
+            title = { Text(if (logoutLabel == "Se déconnecter") "Se déconnecter de Bije ?" else "$logoutLabel ?") },
             text = { Text("Les messages en cache sur ce téléphone seront effacés.") },
         )
     }

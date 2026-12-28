@@ -440,6 +440,19 @@ final class LiveSessionTests: XCTestCase {
         XCTAssertEqual(api.sentRequests.first?.body, "Salut")
     }
 
+    /// The iPhone offers in its share sheet the conversations I write to.
+    func testAnAcceptedSendIsReportedToTheApp() async throws {
+        api.sendHandler = { conversationId, request in
+            Make.message("s1", in: conversationId, seq: 13, author: Make.me, body: request.body ?? "", clientId: request.clientId)
+        }
+        var sent: [String] = []
+        live.onSent = { sent.append($0) }
+        live.start()
+        await waitUntil("start sync") { self.api.syncSinces.count == 1 }
+        live.sendText("Salut", in: "g", replyTo: nil)
+        await waitUntil("reported") { sent == ["g"] }
+    }
+
     /// One Outbox app-wide: the flush after a send and the flush inside a sync coalesce, so a slow
     /// send is never started twice.
     func testSendAndSyncShareTheOutboxSoNothingIsSentTwice() async throws {
