@@ -462,6 +462,30 @@ public enum Queries {
         return items.sorted { $0.lastActivity > $1.lastActivity }
     }
 
+    /// One conversation as the share sheet offers it: the title and avatar of the list. Nil when it is not mine (any more).
+    public static func shareTarget(_ db: Database, conversationId: String, me: String) throws -> ShareTargets.Conversation? {
+        guard let conversation = try ConversationRecord.fetchOne(db, key: conversationId),
+              try MemberRecord.filter(Column("conversationId") == conversationId && Column("userId") == me).fetchCount(db) > 0
+        else { return nil }
+        let (title, avatar) = try titleAndAvatar(db, conversation, me: me)
+        return ShareTargets.Conversation(
+            id: conversation.id, kind: conversation.conversationKind, title: title, avatarMediaId: avatar,
+            avatarEmoji: AvatarViewer.conversationEmoji(isGroup: conversation.isGroup, groupPhoto: avatar,
+                                                        groupEmoji: conversation.avatarEmoji))
+    }
+
+    /// My direct conversations with the people I blocked (#3): never offered in the share sheet.
+    public static func blockedDirectConversations(_ db: Database, me: String) throws -> [String] {
+        let blocked = try blockedUserIds(db)
+        guard !blocked.isEmpty else { return [] }
+        return try Row.fetchAll(db, sql: """
+            SELECT c.id AS id, m.userId AS userId FROM conversations c JOIN members m ON m.conversationId = c.id
+            WHERE c.kind = 'direct' AND m.userId <> ? ORDER BY c.id
+            """, arguments: [me])
+            .filter { blocked.contains($0["userId"]) }
+            .map { $0["id"] }
+    }
+
     /// Newest first, `limit` rows: unacknowledged sends first (by local order), then by `seq`.
     /// The device clock (`createdAt` of pending rows) never decides the order.
     public static func messagePage(_ db: Database, conversationId: String, me: String, limit: Int) throws -> [MessageRow] {

@@ -5,16 +5,19 @@ import android.content.Intent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.riento.bije.kit.presentation.FileAttachment
 import com.riento.bije.kit.presentation.ShareKind
 import com.riento.bije.kit.presentation.SharePlan
+import com.riento.bije.kit.presentation.ShareSuggestions
 import com.riento.bije.kit.presentation.ShareText
 import com.riento.bije.kit.session.LiveSession
 import com.riento.bije.kit.session.ShareRefusal
 import com.riento.bije.kit.session.SharedMessage
 import com.riento.bije.kit.session.UserFacingError
+import com.riento.bije.kit.store.ConversationListItem
 import com.riento.bije.kit.presentation.VideoRules
 import com.riento.bije.ui.conversation.PendingFile
 import com.riento.bije.ui.conversation.PendingVideo
@@ -37,6 +40,9 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
     var text by mutableStateOf("")
     var query by mutableStateOf("")
     var selected by mutableStateOf<String?>(null)
+    /** The conversation tapped in the system's share sheet; null when Bije itself was. */
+    var suggested by mutableStateOf<String?>(null)
+        private set
     var sending by mutableStateOf(false)
         private set
     /** A shared video is being compressed (#356): « Préparation… » under the preview. */
@@ -55,16 +61,25 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
     private data class Progress(val conversationId: String, val text: String, val queued: Int)
     private var progress: Progress? = null
     private var loaded = false
+    private var opened = false
 
     fun load(intent: Intent) {
         if (loaded) return
         loaded = true
+        suggested = intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID)
         viewModelScope.launch {
             val read = withContext(Dispatchers.IO) { ShareIntake.read(getApplication(), intent) }
             // Links arrive as text on Android (Chrome puts the page's address in EXTRA_TEXT).
             text = ShareText.initial(read.texts, emptyList())
             content = read
         }
+    }
+
+    /** The conversations are known: the one tapped in the system's share sheet is chosen, once. */
+    fun open(conversations: List<ConversationListItem>) {
+        if (opened) return
+        opened = true
+        selected = ShareSuggestions.opening(conversations, suggested).selected
     }
 
     /** The first rule the share breaks, or null (`SharePlan.refusal`). */

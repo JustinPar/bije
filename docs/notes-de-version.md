@@ -25,6 +25,9 @@ Règles :
   membres voient.
 - Tes notifications sont désormais chiffrées de bout en bout : ni le relais qui les transmet, ni Apple, ni Google ne
   voient qui t'écrit ni ce qui est écrit.
+- Partage directement dans une conversation : tes groupes et tes messages directs apparaissent dans la feuille de partage
+  de ton téléphone, à côté des apps. Touche « Famille », puis « Envoyer ». Sur iPhone, envoie d'abord un message dans la
+  conversation : iOS choisit ensuite celles qu'il propose. Sur Android, il faut la version 10 ou plus.
 - Les sondages ont été refaits sur iPhone, Mac et Android. Ton vote s'affiche tout de suite, et tu peux cocher
   plusieurs réponses d'affilée sans attendre.
 - Sur tes propres sondages, on voit enfin ce que tu as coché : c'était bleu sur bleu, sur le web aussi.
