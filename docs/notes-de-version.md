@@ -23,6 +23,8 @@ Règles :
   non-lus de tous tes serveurs.
 - Si tu administres un serveur : Réglages › « Mon serveur » pour choisir son nom, sa couleur et son logo, que tous ses
   membres voient.
+- Tes notifications sont désormais chiffrées de bout en bout : ni le relais qui les transmet, ni Apple, ni Google ne
+  voient qui t'écrit ni ce qui est écrit.
 - Partage directement dans une conversation : tes groupes et tes messages directs apparaissent dans la feuille de partage
   de ton téléphone, à côté des apps. Touche « Famille », puis « Envoyer ». Sur iPhone, envoie d'abord un message dans la
   conversation : iOS choisit ensuite celles qu'il propose. Sur Android, il faut la version 10 ou plus.
