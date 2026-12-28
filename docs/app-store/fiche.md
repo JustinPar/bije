@@ -20,34 +20,44 @@ Tes conversations de famille et d'amis, sur invitation, sans pub ni pistage. Éc
 Bije est une messagerie privée pour ta famille et tes amis. On y entre uniquement sur invitation : pas d'inconnus, pas de publicité, pas de pistage.
 
 LES CONVERSATIONS
-• Conversations à deux et groupes, texte et photos
-• Réponses à un message, réactions avec n'importe quel emoji
-• Modifier ou supprimer ses messages
-• Accusés de lecture, « en train d'écrire », présence en ligne
-• Mentions @ et mise en forme (gras, italique)
+• Conversations à deux et groupes : texte, photos, vidéos, fichiers et GIF
+• Messages vocaux, transcrits et résumés automatiquement
+• Réponses, réactions avec n'importe quel emoji, mentions @
+• Accusés de lecture et « en train d'écrire »
+• Sondages à choix unique ou multiple
+• Traduction d'un message en un geste
 • Ouverture directe sur le premier message non lu
 • Fonctionne hors ligne : les messages partent au retour du réseau
 
+LES BIJOUX
+• Organise une sortie, un anniversaire, un apéro : date, lieu, qui vient
+• Chaque Bijou a sa discussion, et tu réponds en un geste
+
 UNE IA DANS LE GROUPE
 • Écris @ia dans un groupe : elle lit les derniers messages et répond dans la conversation
-• Résumé des non-lus : l'IA te résume, à toi seul, ce que tu as manqué, sujet par sujet
-• Si tu le veux, branche ton propre assistant (Claude, ChatGPT…) sur ton compte, et déconnecte-le quand tu veux
+• Résumé des non-lus : l'IA te résume, à toi seul, ce que tu as manqué
 
 À TON STYLE
-• Couleurs et police de tes bulles
-• Réactions rapides personnalisables, pour toi, une conversation ou tout un groupe
-• Tes statistiques et le classement du groupe
+• Couleurs et police de tes bulles, surnoms et titres dans les groupes
+• Réactions rapides personnalisables
+• Tes statistiques : tes fans, tes coups de cœur, ton message star
+
+EN TOUTE SÉRÉNITÉ
+• Signale un message ou bloque une personne en deux gestes
+• Supprime ton compte quand tu veux, depuis l'app
+
+TON PROPRE SERVEUR
+Chaque communauté a son propre serveur : ses comptes, ses messages, ses règles. Crée celui de ta famille, de tes amis ou de ton association en quelques clics sur Railway, sans savoir coder, puis invite tes proches depuis l'app. Le guide : chat.bije.dev/heberger
+Déjà invité ailleurs ? Bije se connecte à plusieurs serveurs à la fois, dans une seule liste.
 
 SUR TOUS TES APPAREILS
-Bije existe sur iPhone et sur Mac, et dans le navigateur.
-
-Bije fonctionne uniquement sur invitation : demande un lien à quelqu'un qui l'utilise déjà.
+iPhone, Mac et navigateur.
 ```
 
 ## Mots-clés (100 caractères, séparés par des virgules, sans espace)
 
 ```
-messagerie,chat,famille,amis,groupe,ia,résumé,privé,photos,invitation,discussion
+messagerie,chat,famille,amis,groupe,ia,résumé,privé,vocal,sortie,sondage,serveur,invitation
 ```
 
 ## Notes de relecture pour Apple (en anglais)
