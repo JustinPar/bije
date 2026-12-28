@@ -31,7 +31,6 @@ LES CONVERSATIONS
 UNE IA DANS LE GROUPE
 • Écris @ia dans un groupe : elle lit les derniers messages et répond dans la conversation
 • Résumé des non-lus : l'IA te résume, à toi seul, ce que tu as manqué, sujet par sujet
-• L'IA de Bije tourne sur un serveur privé : ce qu'elle lit n'est envoyé à aucun fournisseur d'IA
 • Si tu le veux, branche ton propre assistant (Claude, ChatGPT…) sur ton compte, et déconnecte-le quand tu veux
 
 À TON STYLE
@@ -72,7 +71,7 @@ What to try:
 
 Moderation: each report is posted at once to the server operator's private moderation group (push notification). The operator reviews it within 24 hours, removes the content and, if needed, removes the offending account. Objectionable content is also limited by design: accounts are invitation-only, and blocking hides a user's content.
 
-Bije's built-in AI runs on the server operator's own machine (self-hosted open-weight model): it sends no message to a third-party AI provider. Separately, a user may choose to connect their own AI assistant (Claude, ChatGPT...) to their account through the Model Context Protocol. This is opt-in, done outside the app (the assistant opens a web page of the server that asks for the user's password and shows what the assistant will be able to read and do), disclosed in the privacy policy, and the assistant then appears in Settings > Connected devices, where it can be disconnected. The app itself never sends data to a third-party AI.
+On this demo server, Bije's built-in AI uses no third-party AI provider. Separately, a user may choose to connect their own AI assistant (Claude, ChatGPT...) to their account through the Model Context Protocol. This is opt-in, done outside the app (the assistant opens a web page of the server that asks for the user's password and shows what the assistant will be able to read and do), disclosed in the privacy policy, and the assistant then appears in Settings > Connected devices, where it can be disconnected. The app itself never sends data to a third-party AI.
 
 Contact: bije@pariente.org
 ```
@@ -80,9 +79,11 @@ Contact: bije@pariente.org
 « Settings > Supprimer mon compte » correspond à #86. Les lignes « Signaler » / « Bloquer » et la modération
 décrivent #3, avec ses libellés réels.
 
-À relire avant la prochaine soumission (agents IA, 2026-10-14) : la règle 5.1.2(i) d'Apple sur le partage de données
-avec une IA tierce, et les étiquettes de confidentialité de la fiche. L'app ne partage rien elle-même ; c'est
-l'utilisateur qui branche son assistant, depuis cet assistant, avec son mot de passe.
+Décision du 2026-12-28 (version 1.0.0), règle 5.1.2(i) d'Apple sur le partage de données avec une IA tierce : la
+fiche ne parle pas des fournisseurs d'IA externes (choisis par l'administrateur d'un serveur, #34), et le serveur de
+démonstration n'en utilise aucun (`AI_PROVIDER` vide, `none` ou `ollama`, rien d'autre dans « Mon serveur »). La
+fiche n'affirme pas non plus qu'aucune IA tierce ne lit les messages : c'est faux sur un serveur qui en branche une.
+À revoir quand les apps demanderont le consentement de chaque membre (#31, #32, #33).
 
 ## Avant la prochaine soumission : la recherche de GIF (#13)
 
