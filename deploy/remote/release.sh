@@ -56,6 +56,12 @@ activate() {
   fi
   got="$("$dir/server" version 2>&1)" || die "le binaire ne démarre pas ici : $got"
   [ "$got" = "$want" ] || die "le binaire annonce « $got », attendu « $want »"
+  # @ia and everything else the AI does run through Node.js (ai/): a server whose AI worked must not lose it here.
+  # From shared/, the Service's working directory (its .env). Nothing to check when .env configures no AI.
+  if [ -f "$ROOT/shared/.env" ]; then
+    got="$(cd "$ROOT/shared" && "$dir/server" ai-check 2>&1)" ||
+      die "l'IA ne démarrerait pas : $got. Il faut Node.js 22.13 ou plus récent (AI_NODE dans shared/.env : son chemin) ; voir deploy/README.md, « Node.js »"
+  fi
   prev="$(current_release)"
   [ "$prev" != "$rel" ] || die "$rel est déjà la release active"
   if [ -n "$prev" ]; then printf '%s\n' "$prev" > "$ROOT/previous"; fi

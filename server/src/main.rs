@@ -59,6 +59,22 @@ async fn build_state(config: &Config, pool: sqlx::PgPool) -> anyhow::Result<AppS
     })
 }
 
+/// `server ai-check`: whether the AI process starts here. Nothing to check when the environment configures no AI.
+async fn ai_check(config: &Config) -> anyhow::Result<()> {
+    use bijsender::ai::bridge::{Bridge, Engine};
+    if config.ai_provider == "none" {
+        println!("no AI in the environment");
+        return Ok(());
+    }
+    match Bridge::new(config.ai_node.clone(), config.ai_dir.clone()).ready().await {
+        Ok(()) => {
+            println!("ok");
+            Ok(())
+        }
+        Err(f) => anyhow::bail!("the AI process does not start: {}", f.detail.unwrap_or_else(|| format!("{:?}", f.kind))),
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // Before anything else: deploy/remote/release.sh runs it to check a new binary on the server.
@@ -69,6 +85,10 @@ async fn main() -> anyhow::Result<()> {
     config::load_dotenv()?;
     init_tracing();
     let config = Config::from_env()?;
+    // Also run by release.sh, before the switch: without a usable Node.js, a server whose AI worked would lose it.
+    if std::env::args().nth(1).as_deref() == Some("ai-check") {
+        return ai_check(&config).await;
+    }
     let pool = db::connect(&config.database_url).await?;
     db::migrate(&pool).await?;
     bijsender::ai::personas::ensure_accounts(&pool).await?;

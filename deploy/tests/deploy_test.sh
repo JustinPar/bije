@@ -22,6 +22,8 @@ mkdir -p "$dist"
 printf '#!/bin/sh\n[ "$1" = version ] && echo %s\n' "${FAKE_VERSION:-$FAKE_BUILD_ID}" > "$dist/server"
 chmod +x "$dist/server"
 printf '%s\n' "$FAKE_BUILD_ID" > "$dist/BUILD_ID"
+mkdir -p "$dist/ai"
+echo '// ai' > "$dist/ai/bridge.mjs"
 echo "$FAKE_BUILD_ID" >> "$FAKE_LOG/builds"
 EOF
 chmod +x "$D/build.sh"
@@ -70,6 +72,7 @@ check "current = b1" eq "$(current_build)" b1
 check "health sert b1" eq "$(served_build)" b1
 check "envoi par sftp -b (pas de rsync)" grep -q '^put ".*/dist/server" ".*/releases/[^/]*-b1/server"$' "$TMP/sftp-calls"
 check "envoi : scripts distants inclus" grep -q '/release.sh"$' "$TMP/sftp-calls"
+check "envoi : programme d'IA à côté du binaire" test -f "$BIJE/current/ai/bridge.mjs"
 check "envoi : binaire en 750 (chmod par ssh)" eq "$(file_mode "$BIJE/current/server")" 750
 check "envoi : release.sh exécutable" test -x "$BIJE/current/release.sh"
 check "deuxième déploiement (b2)" run_deploy b2

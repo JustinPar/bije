@@ -10,6 +10,10 @@ mkdir -p "$PD/web/assets"
 echo '<!doctype html><title>Bije</title>' > "$PD/web/index.html"
 echo 'console.log(1)' > "$PD/web/assets/app-abc.js"
 
+check_fails "package : refuse un build sans le programme d'IA" env DIST="$PD" "$DEPLOY_DIR/package.sh"
+mkdir -p "$PD/ai"
+echo '// ai' > "$PD/ai/bridge.mjs"
+
 check "package : archive créée" env DIST="$PD" "$DEPLOY_DIR/package.sh"
 A="$PD/bije-server-0123456789ab.tar.gz"
 check "package : archive présente" test -f "$A"
@@ -23,6 +27,7 @@ done
 check "package : server exécutable" test -x "$TMP/x/server"
 check "package : site web dans l'archive" test -f "$TMP/x/web/index.html"
 check "package : fichiers du site dans l'archive" test -f "$TMP/x/web/assets/app-abc.js"
+check "package : programme d'IA dans l'archive" test -f "$TMP/x/ai/bridge.mjs"
 check "package : autodeploy.sh exécutable" test -x "$TMP/x/autodeploy.sh"
 check "package : pas de fichier ._ (métadonnées macOS)" test -z "$(find "$TMP/x" -name '._*')"
 echo 0123456789ab-dirty > "$PD/BUILD_ID"
