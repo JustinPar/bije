@@ -14,8 +14,9 @@ Règles :
   sortie (`## 2026-10-17`) et relit la liste.
 - 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
 
-## Prochaine version
+## 2026-12-28 (3)
 
+- La recherche de GIF écarte désormais les contenus pour adultes.
 - Mot de passe oublié : l'exploitant du serveur peut t'en donner un nouveau (`server reset-password`), sans
   déconnecter tes appareils.
 
