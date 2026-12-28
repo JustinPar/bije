@@ -278,6 +278,7 @@ enum UITestHooks {
                     return user
                 }
             }
+            if appStoreLook { appStoreDressing(&snapshot) }
             store = try! Store.inMemory()
             try! store.applySnapshot(snapshot, cursor: 1)
             try! store.setMeta(.meUserId, PreviewData.me)
@@ -291,6 +292,54 @@ enum UITestHooks {
         try! store.replaceSettings(SettingsDTO(termsAccepted: !termsPendingFixture))
         if bijouxFixtures { try! store.save(bijoux: PreviewData.bijoux(now: bijouxNow)) }
         return store
+    }
+
+    /// See `-BijeUITestAppStore`: the fixtures as an App Store screenshot shows them: a neutral name for me, no deleted
+    /// nor failed message, and a last message in every conversation of the list.
+    private static func appStoreDressing(_ snapshot: inout Snapshot) {
+        snapshot.users = snapshot.users.map { user in
+            var user = user
+            if user.id == PreviewData.me { user.displayName = "Camille" }
+            return user
+        }
+        snapshot.messages = snapshot.messages.compactMap { message in
+            if message.id == "v3" { return nil }
+            guard message.id == "m5" else { return message }
+            return PreviewData.message("m5", seq: 5, author: "lea", body: "Top ! J'apporte le fromage 🧀", minutesAgo: 20)
+        }
+        func line(_ id: String, in conversation: String, seq: Int64, author: String, body: String,
+                  minutesAgo: Double) -> MessageDTO {
+            MessageDTO(id: id, conversationId: conversation, seq: seq, authorId: author, kind: "text", body: body,
+                       createdAt: PreviewData.now.addingTimeInterval(-minutesAgo * 60))
+        }
+        let lines: [String: [MessageDTO]] = [
+            "direct-lea": [line("dl1", in: "direct-lea", seq: 1, author: "lea", body: "Tu as les clés de la maison ?", minutesAgo: 50),
+                           line("dl2", in: "direct-lea", seq: 2, author: PreviewData.me, body: "Oui, je te les passe ce soir 😊",
+                                minutesAgo: 45)],
+            "bijou-beer": [line("bb1", in: "bijou-beer", seq: 1, author: "tom", body: "Je réserve une table en terrasse 🍻",
+                                minutesAgo: 90)],
+            "copains": [line("cp1", in: "copains", seq: 1, author: "gabou", body: "Photos de la soirée dans l'album !",
+                             minutesAgo: 60 * 5),
+                        line("cp2", in: "copains", seq: 2, author: "rom1", body: "Trop bien, on remet ça quand ?",
+                             minutesAgo: 60 * 4)],
+        ]
+        let present = Set(snapshot.conversations.map(\.id))
+        for (conversation, messages) in lines where present.contains(conversation) {
+            snapshot.messages += messages
+            let last = Int64(messages.count)
+            snapshot.conversations = snapshot.conversations.map { item in
+                var item = item
+                if item.id == conversation { item.lastSeq = max(item.lastSeq, last) }
+                return item
+            }
+            // Read, except « Copains du lycée »: two new messages.
+            let read = conversation == "copains" ? 0 : last
+            snapshot.members = snapshot.members.map { member in
+                var member = member
+                if member.conversationId == conversation, member.userId == PreviewData.me { member.lastReadSeq = read }
+                return member
+            }
+        }
     }
 
     /// « Famille »'s cards under `-BijeUITestBijoux`: Léa created « Les 30 ans de Rob » there, Tom shared a private
