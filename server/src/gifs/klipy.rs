@@ -1,4 +1,4 @@
-//! Klipy (`https://api.klipy.com/api/v1/{key}/gifs/…`), behind `GifProvider`. No filter (`content_filter=off`),
+//! Klipy (`https://api.klipy.com/api/v1/{key}/gifs/…`), behind `GifProvider`. `content_filter=medium` (App Store age rating 12+),
 //! French (`locale=fr`), 24 per page, never a `customer_id`: Klipy sees the search text and the server's
 //! address, never the user.
 
@@ -15,8 +15,9 @@ pub const API_URL: &str = "https://api.klipy.com/api/v1";
 pub const FILE_HOST: &str = "static.klipy.com";
 pub const PER_PAGE: u32 = 24;
 pub const LOCALE: &str = "fr";
-/// No filter: the admin's choice (spec « Décisions »; App Store age rating to redo, `docs/app-store/fiche.md`).
-pub const CONTENT_FILTER: &str = "off";
+/// Klipy's `medium` filter: keeps the App Store age rating at 12+ (decided 2026-12-28, `docs/app-store/fiche.md`;
+/// it was `off` before).
+pub const CONTENT_FILTER: &str = "medium";
 /// Only WebP files are asked for.
 pub const FORMAT_FILTER: &str = "webp";
 /// `md` is sent unless it is larger than this; then `sm`.

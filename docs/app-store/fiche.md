@@ -84,10 +84,10 @@ décrivent #3, avec ses libellés réels.
 avec une IA tierce, et les étiquettes de confidentialité de la fiche. L'app ne partage rien elle-même ; c'est
 l'utilisateur qui branche son assistant, depuis cet assistant, avec son mot de passe.
 
-## Avant la prochaine soumission : la recherche de GIF (#13)
+## La recherche de GIF (#13) et la classification par âge
 
-La recherche de GIF (Klipy) n'a aucun filtre de contenu (`content_filter=off`, voulu par l'admin) : elle peut
-montrer du contenu pour adultes. Avant de soumettre la première version qui la contient :
+Depuis le 2026-12-28, la recherche de GIF (Klipy) passe par le filtre `content_filter=medium` (`server/src/gifs/klipy.rs`) :
+pas de contenu pour adultes. Questionnaire d'âge : contenus sensibles « Aucun », messagerie et contenu des
+utilisateurs « Oui », navigateur sans restriction « Non » (classement attendu : 12+).
 
-- refaire le questionnaire de classification d'âge dans App Store Connect (probablement 17+ ou 18+) ;
 - relire la règle 1.2 des App Review Guidelines (contenu venant de tiers), qui rejoint #87 (signaler et bloquer).
