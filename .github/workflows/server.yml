@@ -10,7 +10,7 @@ on:
     branches: [main, develop]
     # contract/ (API examples) and relay/ (the push relay, released apart) are tested on PRs only: a push touching only
     # them must not release the server.
-    paths: ["server/**", "push-core/**", "relay/**", "web/**", "deploy/**", "contract/**", ".github/workflows/server.yml", "Dockerfile.relay"]
+    paths: ["server/**", "push-core/**", "relay/**", "web/**", "deploy/**", "contract/**", ".github/workflows/server.yml", "Dockerfile", "Dockerfile.relay", ".dockerignore"]
   workflow_dispatch:
 
 permissions:
