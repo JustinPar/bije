@@ -1,33 +1,40 @@
 package com.riento.bije.ui.conversation
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,192 +43,218 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.riento.bije.kit.coroutines.suspendRunCatching
 import com.riento.bije.kit.model.PollDto
+import com.riento.bije.kit.model.PollOptionDto
 import com.riento.bije.kit.presentation.PollRules
-import com.riento.bije.ui.theme.Bije
+import com.riento.bije.kit.presentation.PollVoting
+import com.riento.bije.kit.store.UserRecord
+import com.riento.bije.ui.components.Avatar
+import com.riento.bije.ui.theme.Sizes
 import com.riento.bije.ui.theme.Spacing
-import java.time.Instant
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/**
- * A poll in its bubble (docs/superpowers/specs/2026-10-17-polls-design.md): one row per answer with its bar
- * and count, my answers checked; touching an answer votes at once (online).
- */
-@Composable
-fun PollCard(poll: PollDto, textColor: Color, metaColor: Color, family: FontFamily?, actions: BubbleActions) {
-    val closed = PollRules.isClosed(poll)
-    val results = PollRules.results(poll.options.map { it.votes }, poll.closedAt != null)
-    val scope = rememberCoroutineScope()
-    // My answers as last touched, shown at once and kept until the stored poll catches up.
-    var pendingVotes by remember { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(poll.myVotes) { pendingVotes = null }
-    // A vote on its way: the rows wait for it, since the server replaces all my answers and a second touch must
-    // start from the first one's.
-    var voting by remember { mutableStateOf(false) }
-    val mine = pendingVotes ?: poll.myVotes.orEmpty()
-    var adding by remember { mutableStateOf(false) }
-    var newOption by remember { mutableStateOf("") }
-    var shownVoters by remember { mutableStateOf<String?>(null) }
-    val accent = Bije.palette.accent
-    Column(Modifier.widthIn(min = 220.dp, max = 320.dp).testTag("poll.card"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        val header = "📊 Sondage" + (if (poll.anonymous) " · anonyme" else "") + (if (poll.multiple) " · plusieurs choix" else "")
-        Text(header, color = metaColor, fontSize = 12.sp, fontFamily = family)
-        Text(poll.question, color = textColor, fontWeight = FontWeight.Bold, fontFamily = family)
-        poll.options.forEachIndexed { index, option ->
-            val chosen = option.id in mine
-            val winner = index in results.winners
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).border(1.dp, textColor.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
-                    .clickable(enabled = !closed && !voting) {
-                        val votes = PollRules.toggled(mine, option.id, poll.multiple)
-                        pendingVotes = votes
-                        voting = true
-                        scope.launch {
-                            // A failure shows the stored answers again.
-                            if (!actions.onVotePoll(votes)) pendingVotes = null
-                            voting = false
-                        }
-                    }
-                    .semantics { contentDescription = "${option.text}, ${option.votes} vote${if (option.votes > 1) "s" else ""}" },
-            ) {
-                Box(
-                    Modifier.fillMaxWidth(results.widths[index].toFloat()).height(40.dp)
-                        .background(if (chosen) accent.copy(alpha = 0.3f) else textColor.copy(alpha = 0.12f)),
-                )
-                Row(
-                    Modifier.fillMaxWidth().height(40.dp).padding(horizontal = Spacing.s),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-                ) {
-                    if (poll.multiple) Checkbox(chosen, null, enabled = !closed) else RadioButton(chosen, null, enabled = !closed)
-                    Text(
-                        (if (winner) "🏆 " else "") + option.text, Modifier.weight(1f), color = textColor, fontFamily = family,
-                        fontWeight = if (winner) FontWeight.Bold else FontWeight.Normal, maxLines = 2,
-                    )
-                    Text("${option.votes}", color = textColor, fontFamily = family)
-                }
-            }
-            val voters = option.voters
-            if (!voters.isNullOrEmpty()) {
-                val all = shownVoters == option.id
-                val shown = if (all) voters else voters.take(5)
-                val rest = voters.size - shown.size
-                Text(
-                    shown.joinToString(", ") { actions.voterName(it) } + if (rest > 0) " +$rest" else "",
-                    Modifier.padding(start = Spacing.l).clickable { shownVoters = if (all) null else option.id },
-                    color = metaColor, fontSize = 12.sp, fontFamily = family,
-                )
-            }
-        }
-        if (poll.allowAdd && !closed) {
-            if (adding) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    OutlinedTextField(newOption, { newOption = it.take(PollRules.MAX_OPTION_CHARS) }, Modifier.weight(1f), singleLine = true,
-                        placeholder = { Text("Nouvelle réponse") })
-                    TextButton({
-                        actions.onAddPollOption(newOption.trim())
-                        newOption = ""
-                        adding = false
-                    }, enabled = PollRules.canAdd(newOption, poll)) { Text("Ajouter") }
-                }
-            } else {
-                Text("+ Ajouter une réponse", Modifier.clickable { adding = true }, color = textColor, fontSize = 13.sp, fontFamily = family)
-            }
-        }
-        val footer = PollRules.votersLabel(poll.voterCount) + when {
-            closed -> " · Terminé"
-            poll.closesAt != null -> " · " + PollRules.closesLabel(poll.closesAt!!)
-            else -> ""
-        }
-        Text(footer, color = metaColor, fontSize = 12.sp, fontFamily = family)
-    }
-}
-
-/** What « Envoyer » of the poll composer sends. */
-data class NewPoll(
-    val question: String, val options: List<String>, val multiple: Boolean, val anonymous: Boolean, val allowAdd: Boolean, val closesAt: Instant?,
+/** What a poll card can do, given by the conversation; [vote] null in previews (an inert card). */
+class PollActions(
+    val me: String = "",
+    /** Replaces my answers; false when it failed (the error is shown). */
+    val vote: (suspend (List<String>) -> Boolean)? = null,
+    /** Opens « Ajouter une réponse ». */
+    val addOption: () -> Unit = {},
+    /** Opens « Votes »: who chose what. */
+    val showVotes: () -> Unit = {},
+    /** A voter, members who left included. */
+    val user: (String) -> UserRecord? = { null },
+    /** Their name in this conversation (« Compte supprimé » when unknown). */
+    val name: (String) -> String = { "Compte supprimé" },
 )
 
-/** « Sondage » of the « + » menu: question, 2 to 10 answers, the creator's choices and an optional closing date. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A poll's colours in its bubble. */
+@Immutable
+data class PollColors(
+    val text: Color,
+    val meta: Color,
+    /** My answers and the buttons: white on my bubble, whose blue is the accent itself in light mode. */
+    val tint: Color,
+    /** The check mark over [tint]: the bubble's own colour. */
+    val onTint: Color,
+)
+
+private const val MAX_FACES = 3
+private val rowShape = RoundedCornerShape(8.dp)
+
+/**
+ * A poll in its bubble (docs/superpowers/specs/2026-10-17-polls-design.md): one row per answer with its bar, the voters'
+ * faces and the count, my answers checked. Touching a row votes at once (online); a long press opens the message's menu.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PollComposerSheet(onSend: suspend (NewPoll) -> Unit, onDismiss: () -> Unit, initialQuestion: String = "") {
+fun PollCard(poll: PollDto, colors: PollColors, family: FontFamily?, actions: PollActions, onLongPress: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
-    // « /sondage On mange où ? » (#267) opens the sheet with its question written.
-    var question by remember { mutableStateOf(initialQuestion) }
-    val options = remember { mutableStateListOf("", "") }
-    var multiple by remember { mutableStateOf(false) }
-    var anonymous by remember { mutableStateOf(false) }
-    var allowAdd by remember { mutableStateOf(false) }
-    val presets = remember { PollRules.closePresets() }
-    var closing by remember { mutableStateOf(0) }
-    var sending by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val kept = PollRules.validate(question, options)
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.s),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-        ) {
-            Text("Sondage", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            OutlinedTextField(question, { question = it.take(PollRules.MAX_QUESTION_CHARS) }, Modifier.fillMaxWidth().testTag("poll.question"),
-                label = { Text("Question") })
-            options.forEachIndexed { index, text ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(text, { options[index] = it.take(PollRules.MAX_OPTION_CHARS) }, Modifier.weight(1f), singleLine = true,
-                        label = { Text("Réponse ${index + 1}") })
-                    if (options.size > 2) TextButton({ options.removeAt(index) }) { Text("✕") }
+    val haptics = LocalHapticFeedback.current
+    var voting by remember { mutableStateOf(PollVoting()) }
+    // The whole poll, not my answers alone: another change must not leave my last touch on screen.
+    LaunchedEffect(poll) { voting = voting.stored(poll.myVotes) }
+    val shown = voting.shown(poll, actions.me)
+    val closed = PollRules.isClosed(poll)
+    val canVote = !closed && actions.vote != null
+    val results = PollRules.results(shown.options.map { it.votes }, shown.closedAt != null)
+
+    fun vote(optionId: String) {
+        val send = actions.vote ?: return
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        val step = voting.touched(optionId, poll)
+        voting = step.voting
+        // Null: a request is on its way, its loop sends this touch after it.
+        val first = step.send ?: return
+        scope.launch {
+            // The card may scroll away before the answer: the vote still goes.
+            withContext(NonCancellable) {
+                var next: List<String>? = first
+                while (next != null) {
+                    // Read after the answer: I may have touched more meanwhile.
+                    val ok = send(next)
+                    val done = voting.finished(ok)
+                    voting = done.voting
+                    next = done.send
                 }
             }
-            if (options.size < PollRules.MAX_OPTIONS) TextButton({ options.add("") }) { Text("+ Ajouter une réponse") }
-            SwitchRow("Plusieurs réponses possibles", multiple) { multiple = it }
-            SwitchRow("Vote anonyme", anonymous) { anonymous = it }
-            if (anonymous) Text("Personne ne verra qui a voté quoi, seulement les totaux.", fontSize = 13.sp, color = Bije.palette.secondaryText)
-            SwitchRow("Les membres peuvent ajouter des réponses", allowAdd) { allowAdd = it }
-            Text("Clôture", fontWeight = FontWeight.Bold)
-            presets.forEachIndexed { index, preset ->
-                Row(Modifier.fillMaxWidth().clickable { closing = index }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(closing == index, { closing = index })
-                    Text(preset.label)
-                }
+        }
+    }
+
+    Column(Modifier.widthIn(min = 220.dp, max = maxCardWidth).testTag("poll.card")) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Icon(Icons.Filled.BarChart, null, Modifier.size(16.dp), tint = colors.meta)
+            val header = "Sondage" + (if (poll.anonymous) " · anonyme" else "") + (if (poll.multiple) " · plusieurs choix" else "")
+            Text(header, style = MaterialTheme.typography.labelMedium, color = colors.meta, fontFamily = family)
+        }
+        Text(
+            shown.question, Modifier.padding(top = Spacing.xxs, bottom = Spacing.xs),
+            style = MaterialTheme.typography.titleMedium, color = colors.text, fontFamily = family,
+        )
+        shown.options.forEachIndexed { index, option ->
+            AnswerRow(
+                option, shown.multiple, chosen = option.id in shown.myVotes.orEmpty(), winner = index in results.winners,
+                width = results.widths[index].toFloat(), canVote, colors, family, actions, onLongPress, Modifier.testTag("poll.option.$index"),
+            ) { vote(option.id) }
+        }
+        if (shown.allowAdd && !closed && shown.options.size < PollRules.MAX_TOTAL_OPTIONS) {
+            Row(
+                Modifier.fillMaxWidth().clip(rowShape).pollClickable(canVote, Role.Button, colors.text, onLongPress, onClick = actions.addOption)
+                    .heightIn(min = Sizes.minTapTarget).testTag("poll.add"),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+            ) {
+                Icon(Icons.Filled.Add, null, Modifier.size(24.dp), tint = colors.tint)
+                Text("Ajouter une réponse", style = MaterialTheme.typography.labelLarge, color = colors.tint, fontFamily = family)
             }
-            error?.let { Text(it, color = Color(0xFFC62828)) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onDismiss) { Text("Annuler") }
-                Button(
-                    {
-                        val answers = kept ?: return@Button
-                        sending = true
-                        error = null
-                        scope.launch {
-                            suspendRunCatching {
-                                // The presets are dated now, not when the sheet opened (« Dans 1 heure » stays an hour ahead).
-                                val chosen = presets[closing]
-                                val closesAt = (PollRules.closePresets().firstOrNull { it.label == chosen.label } ?: chosen).at
-                                onSend(NewPoll(question.trim(), answers, multiple, anonymous, allowAdd, closesAt))
-                            }.onSuccess { onDismiss() }.onFailure { error = "Envoi du sondage impossible" }
-                            sending = false
-                        }
-                    },
-                    Modifier.testTag("poll.send"),
-                    enabled = kept != null && !sending,
-                ) { Text("Envoyer") }
+        }
+        FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            val meta = MaterialTheme.typography.labelMedium.copy(color = colors.meta, fontFamily = family)
+            if (shown.voterCount > 0 && !shown.anonymous) {
+                Row(
+                    Modifier.clip(rowShape)
+                        .pollClickable(actions.vote != null, Role.Button, colors.text, onLongPress, "Voir qui a voté quoi", actions.showVotes)
+                        .heightIn(min = Sizes.minTapTarget).testTag("poll.votes"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(PollRules.votersLabel(shown.voterCount), style = meta, color = colors.tint, fontWeight = FontWeight.Bold)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = colors.tint)
+                }
+            } else {
+                Text(PollRules.votersLabel(shown.voterCount), Modifier.padding(vertical = Spacing.s), style = meta)
+            }
+            when {
+                closed -> Text("· Terminé", style = meta)
+                shown.closesAt != null -> Text("· " + PollRules.closesLabel(shown.closesAt!!), style = meta)
             }
         }
     }
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked, onChange)
+private fun AnswerRow(
+    option: PollOptionDto, multiple: Boolean, chosen: Boolean, winner: Boolean, width: Float, canVote: Boolean, colors: PollColors,
+    family: FontFamily?, actions: PollActions, onLongPress: (() -> Unit)?, modifier: Modifier, onVote: () -> Unit,
+) {
+    val share by animateFloatAsState(width, label = "poll.share")
+    val bar by animateColorAsState(if (chosen) colors.tint else colors.text.copy(alpha = 0.45f), label = "poll.bar")
+    // « Pizza, 2 votes, Léa, toi, gagnant »; checked or not is said by the row's own state.
+    val spoken = remember(option, winner, actions.me) {
+        buildList {
+            add(option.text)
+            add(PollRules.votesLabel(option.votes))
+            option.voters?.forEach { add(if (it == actions.me) "toi" else actions.name(it)) }
+            if (winner) add("gagnant")
+        }.joinToString(", ")
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(rowShape)
+            .pollClickable(canVote, if (multiple) Role.Checkbox else Role.RadioButton, colors.text, onLongPress, onClick = onVote)
+            .then(modifier)
+            .semantics(mergeDescendants = true) {
+                contentDescription = spoken
+                if (multiple) toggleableState = ToggleableState(chosen) else selected = chosen
+            }
+            .heightIn(min = Sizes.minTapTarget).padding(vertical = Spacing.xs + Spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        // The colours of an enabled box even when it takes no touch: a closed poll stays readable.
+        if (multiple) {
+            Checkbox(
+                chosen, null, Modifier.clearAndSetSemantics {},
+                colors = CheckboxDefaults.colors(checkedColor = colors.tint, uncheckedColor = colors.meta, checkmarkColor = colors.onTint),
+            )
+        } else {
+            RadioButton(
+                chosen, null, Modifier.clearAndSetSemantics {},
+                colors = RadioButtonDefaults.colors(selectedColor = colors.tint, unselectedColor = colors.meta),
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                val weight = if (winner) FontWeight.Bold else FontWeight.Normal
+                Text(option.text, Modifier.weight(1f), color = colors.text, fontFamily = family, fontWeight = weight)
+                if (winner) Icon(Icons.Filled.EmojiEvents, null, Modifier.size(18.dp), tint = colors.tint)
+                option.voters?.takeIf { it.isNotEmpty() }?.let { Faces(it, actions) }
+                Text("${option.votes}", color = colors.text, fontFamily = family, fontWeight = weight)
+            }
+            LinearProgressIndicator(
+                { share }, Modifier.fillMaxWidth().height(6.dp).clearAndSetSemantics {},
+                color = bar, trackColor = colors.text.copy(alpha = 0.14f), gapSize = 0.dp, drawStopIndicator = {},
+            )
+        }
     }
 }
+
+/** The first voters, overlapping; all of them in « Votes ». */
+@Composable
+private fun Faces(voters: List<String>, actions: PollActions) {
+    val people = remember(voters) { voters.take(MAX_FACES).map(actions.user) }
+    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+        // Opaque under the face: initials sit on a translucent tint, unreadable on a coloured bubble.
+        people.forEach { Avatar(it, 20.dp, Modifier.background(MaterialTheme.colorScheme.surface, CircleShape).padding(1.dp)) }
+    }
+}
+
+/** A touch with the bubble's text colour as ripple, the long press left to the message's menu. */
+@Composable
+private fun Modifier.pollClickable(
+    enabled: Boolean, role: Role, color: Color, onLongPress: (() -> Unit)?, label: String? = null, onClick: () -> Unit,
+): Modifier = combinedClickable(
+    interactionSource = null, indication = ripple(color = color), enabled = enabled, role = role, onClickLabel = label,
+    onLongClick = onLongPress, onClick = onClick,
+)

@@ -101,6 +101,7 @@ import com.riento.bije.kit.store.observeConversationList
 import com.riento.bije.kit.store.observeSearchContext
 import com.riento.bije.ui.components.LocalMediaBaseUrl
 import com.riento.bije.ui.conversation.ConversationScreen
+import com.riento.bije.ui.conversation.PollFormScreen
 import com.riento.bije.kit.presentation.QuickReactions
 import com.riento.bije.ui.settings.DeleteAccountScreen
 import com.riento.bije.ui.settings.MessageStyleScreen
@@ -321,7 +322,20 @@ fun MainScreen(
                     onCreateBijouTitled = { title, startsAt ->
                         go(acct, "bijoux/new?origin=$id&title=${Uri.encode(title)}" + (startsAt?.let { "&starts=${it.toEpochMilli()}" } ?: ""))
                     },
+                    onCreatePoll = { question -> go(acct, "poll/new/$id?question=${Uri.encode(question)}") },
                     server = badgeOf(acct),
+                )
+            }
+            // « Sondage » of the « + » menu and « /sondage <question> » (#267): sent, the form closes back to the conversation.
+            scoped(
+                "poll/new/{id}?question={question}", livesState, nav,
+                listOf(navArgument("question") { type = NavType.StringType; defaultValue = "" }),
+            ) { _, live, entry ->
+                val id = entry.arguments?.getString("id") ?: return@scoped
+                PollFormScreen(
+                    entry.arguments?.getString("question").orEmpty(),
+                    onSend = { p -> live.sendPoll(id, p.question, p.options, p.multiple, p.anonymous, p.allowAdd, p.closesAt) },
+                    onDone = { nav.popBackStack() }, onDismiss = { nav.popBackStack() },
                 )
             }
             scoped("details/{id}", livesState, nav) { acct, live, entry ->

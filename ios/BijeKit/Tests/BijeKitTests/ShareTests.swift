@@ -193,7 +193,9 @@ final class ShareTests: XCTestCase {
         let listed = ShareTargets(serverURL: URL(string: "https://bije.example")!, me: Make.me,
                                   items: try store.reader.read { try Queries.conversationList($0, me: Make.me) })
         XCTAssertEqual(Set(listed.conversations.map(\.id)), ["g", "d"])
-        for conversation in listed.conversations {
+        for var conversation in listed.conversations {
+            // The list's order across accounts: of no use to a send, which leaves it out.
+            conversation.lastActivity = nil
             XCTAssertEqual(try store.reader.read { try Queries.shareTarget($0, conversationId: conversation.id, me: Make.me) }, conversation)
         }
         XCTAssertEqual(try store.reader.read { try Queries.shareTarget($0, conversationId: "d", me: Make.me) }?.title, "Tom")

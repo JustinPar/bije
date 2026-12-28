@@ -53,10 +53,13 @@ fun Avatar(kind: AvatarKind, mediaId: String? = null, size: Dp = Sizes.listAvata
             else -> {
                 Box(Modifier.size(size).background(palette.primary.copy(alpha = 0.15f)))
                 when {
-                    kind is AvatarKind.Person -> Text(
-                        ShareSuggestions.initials(kind.name), fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    // A line as tall as the letters keeps them centered, small avatars and large fonts included.
+                    kind is AvatarKind.Person -> (size.value * 0.4f).sp.let {
+                        Text(
+                            ShareSuggestions.initials(kind.name), fontSize = it, lineHeight = it, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     // A line as tall as the glyph keeps it centered in the circle; one line, since the server
                     // accepts up to 16 characters, not only one emoji (the circle clips the rest).
                     emoji != null -> (size.value * 0.55f).sp.let {

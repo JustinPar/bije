@@ -7,9 +7,15 @@ final class PollTests: XCTestCase {
         struct Validation: Decodable { let question: String; let options: [String]; let ok: Bool; let kept: [String]? }
         struct Voters: Decodable { let count: Int; let label: String }
         struct Result: Decodable { let votes: [Int]; let closed: Bool; let winners: [Int]; let widths: [Double] }
+        struct MyVote: Decodable {
+            let multiple: Bool
+            let votes: [Int], voters: [[String]]?, voterCount: Int, mine: [Int], wanted: [Int]
+            let votesAfter: [Int], votersAfter: [[String]]?, voterCountAfter: Int
+        }
         let validation: [Validation]
         let voters: [Voters]
         let results: [Result]
+        let myVote: [MyVote]
     }
 
     /// `QUESTION_n` and `OPTION_n` stand for n times « a ».
@@ -22,7 +28,9 @@ final class PollTests: XCTestCase {
 
     private func cases() throws -> Cases {
         let url = Fixture.directory.deletingLastPathComponent().appendingPathComponent("cases/polls.json")
-        return try JSONDecoder().decode(Cases.self, from: Data(contentsOf: url))
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(Cases.self, from: Data(contentsOf: url))
     }
 
     /// Shared cases (`contract/cases/polls.json`, read by the server and every client).
@@ -44,6 +52,112 @@ final class PollTests: XCTestCase {
         }
     }
 
+    /// A touch shows at once, with the totals the server will give (`my_vote`).
+    func testMyVoteShowsAtOnce() throws {
+        let cases = try cases().myVote
+        XCTAssertFalse(cases.isEmpty)
+        for item in cases {
+            let ids = item.votes.indices.map { "o\($0)" }
+            let poll = PollDTO(question: "Où ?", multiple: item.multiple, anonymous: item.voters == nil, voterCount: item.voterCount,
+                               options: ids.indices.map { PollOptionDTO(id: ids[$0], text: ids[$0], votes: item.votes[$0], voters: item.voters?[$0]) },
+                               myVotes: item.mine.map { ids[$0] })
+            let got = PollRules.applying(item.wanted.map { ids[$0] }, to: poll, me: "me")
+            XCTAssertEqual(got.options.map(\.votes), item.votesAfter)
+            for (option, voters) in zip(got.options, item.votersAfter ?? []) { XCTAssertEqual(option.voters, voters) }
+            if item.votersAfter == nil { XCTAssertTrue(got.options.allSatisfy { $0.voters == nil }) }
+            XCTAssertEqual(got.voterCount, item.voterCountAfter)
+            XCTAssertEqual(got.myVotes, item.wanted.map { ids[$0] })
+        }
+    }
+
+    private var openPoll: PollDTO {
+        PollDTO(question: "Où ?", multiple: true, anonymous: true, voterCount: 1,
+                options: ["a", "b", "c"].map { PollOptionDTO(id: $0, text: $0, votes: $0 == "a" ? 1 : 0, voters: nil) }, myVotes: [])
+    }
+
+    /// Two answers ticked before the first request ends: both show, the second goes out after the first.
+    func testTouchesDuringARequestAreSentAfterIt() {
+        var voting = PollVoting()
+        var stored = openPoll
+        XCTAssertEqual(voting.shown(stored, me: "me"), stored)
+        XCTAssertEqual(voting.touched("a", in: stored), ["a"])
+        XCTAssertNil(voting.touched("b", in: stored))
+        XCTAssertEqual(voting.shown(stored, me: "me").options.map(\.votes), [2, 1, 0])
+        XCTAssertEqual(voting.shown(stored, me: "me").voterCount, 2)
+        // The first answer is stored: the second touch stays on screen, counted once.
+        stored = PollRules.applying(["a"], to: stored, me: "me")
+        voting.stored(stored.myVotes)
+        XCTAssertEqual(voting.shown(stored, me: "me").options.map(\.votes), [2, 1, 0])
+        XCTAssertEqual(voting.finished(ok: true), ["a", "b"])
+        stored = PollRules.applying(["a", "b"], to: stored, me: "me")
+        voting.stored(["b", "a"])
+        XCTAssertNil(voting.finished(ok: true))
+        XCTAssertEqual(voting, PollVoting())
+        XCTAssertEqual(voting.shown(stored, me: "me"), stored)
+    }
+
+    /// The shared event brings the new totals before my own answers: I am not counted twice.
+    func testTotalsArrivingFirstDoNotCountMeTwice() {
+        var voting = PollVoting()
+        var stored = openPoll
+        XCTAssertEqual(voting.touched("a", in: stored), ["a"])
+        stored.options[0].votes = 2
+        stored.voterCount = 2
+        voting.stored(stored.myVotes)
+        XCTAssertEqual(voting.shown(stored, me: "me").options[0].votes, 2)
+        XCTAssertEqual(voting.shown(stored, me: "me").voterCount, 2)
+    }
+
+    func testARefusedVoteShowsTheStoredAnswersAgain() {
+        var voting = PollVoting()
+        XCTAssertEqual(voting.touched("a", in: openPoll), ["a"])
+        XCTAssertNil(voting.touched("b", in: openPoll))
+        XCTAssertNil(voting.finished(ok: false))
+        XCTAssertEqual(voting.shown(openPoll, me: "me"), openPoll)
+    }
+
+    /// The creation form: an empty field is always there for the next answer, up to ten.
+    func testDraftGrowsAsItIsTyped() {
+        var draft = PollDraft()
+        XCTAssertEqual(draft.options, ["", ""])
+        XCTAssertFalse(draft.canRemove(draft.answers[0].id))
+        let (first, second) = (draft.answers[0].id, draft.answers[1].id)
+        XCTAssertEqual(draft.next(after: first), second)
+        XCTAssertNil(draft.next(after: second))
+        draft.setText("Pizza", of: first)
+        draft.setText("Sushis", of: second)
+        draft.tidy()
+        XCTAssertEqual(draft.options, ["Pizza", "Sushis", ""])
+        XCTAssertFalse(draft.canRemove(draft.answers[2].id))
+        draft.setText("", of: second)
+        draft.tidy()
+        XCTAssertEqual(draft.options, ["Pizza", ""])
+        XCTAssertEqual(draft.answers[1].id, second, "the field being emptied keeps the focus")
+        draft.setText("pizza ", of: second)
+        draft.tidy()
+        XCTAssertTrue(draft.hasDuplicates)
+        draft.remove(first)
+        XCTAssertEqual(draft.options, ["pizza ", ""])
+        XCTAssertFalse(draft.hasDuplicates)
+        draft.setText(String(repeating: "é", count: 101), of: second)
+        draft.tidy()
+        XCTAssertEqual(draft.options[0].count, 100)
+        let full = PollDraft((1...10).map(String.init))
+        XCTAssertEqual(full.answers.count, 10)
+        XCTAssertTrue(full.isFull)
+    }
+
+    func testReturnInTheQuestionMovesOn() {
+        XCTAssertTrue(PollRules.typedQuestion("Où ?\n", after: "Où ?") == ("Où ?", true))
+        XCTAssertTrue(PollRules.typedQuestion("Où\n ?", after: "Où ?") == ("Où ?", true))
+        // Return also accepts the keyboard's correction, or comes with the last keys typed: one change.
+        XCTAssertTrue(PollRules.typedQuestion("On part\n", after: "On prat") == ("On part", true))
+        XCTAssertTrue(PollRules.typedQuestion("On part\n", after: "On p") == ("On part", true))
+        XCTAssertTrue(PollRules.typedQuestion("Où ?\nQuand ?", after: "") == ("Où ? Quand ?", false))
+        XCTAssertTrue(PollRules.typedQuestion("Où ?", after: "Où ") == ("Où ?", false))
+        XCTAssertEqual(PollRules.typedQuestion(String(repeating: "a", count: 301), after: "").text.count, 300)
+    }
+
     func testVotingAndClosing() {
         XCTAssertEqual(PollRules.toggled([], optionId: "a", multiple: false), ["a"])
         XCTAssertEqual(PollRules.toggled(["a"], optionId: "b", multiple: false), ["b"])
@@ -61,6 +175,10 @@ final class PollTests: XCTestCase {
         XCTAssertTrue(PollRules.isClosed(past, now: now))
         XCTAssertTrue(PollRules.canAdd(" Tacos ", to: open))
         XCTAssertFalse(PollRules.canAdd("pizza", to: open))
+        XCTAssertFalse(PollRules.canAdd("  ", to: open))
+        XCTAssertNil(PollRules.addProblem(" Tacos ", to: open))
+        XCTAssertEqual(PollRules.addProblem("pizza", to: open), "Cette réponse existe déjà.")
+        XCTAssertEqual(PollRules.addProblem(String(repeating: "a", count: 101), to: open), "100 caractères au maximum.")
     }
 
     /// Lengths in code points, like the server: 51 « é » written as « e » + accent are 102, too long for an answer.
