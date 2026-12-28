@@ -6,11 +6,10 @@
 //! it with their own account (`server moderation-group`).
 
 use axum::{extract::{Path, State}, http::StatusCode, Json};
-use rand::Rng;
 use uuid::Uuid;
 
 use crate::{
-    auth::{extractor::AuthUser, hash_password},
+    auth::{extractor::AuthUser, generate_password, hash_password},
     conversations::{self, CreateConversationReq},
     messages::{self, NewMessage, SendMessageReq},
     polls::{NewPollReq, VoteReq},
@@ -21,18 +20,6 @@ use crate::{
 pub const REVIEWER: &str = "Apple Review";
 pub const FRIENDS: [&str; 2] = ["Camille", "Hugo"];
 pub const GROUP_TITLE: &str = "Les copains";
-
-/// No look-alike characters (0/o, 1/l/i): read aloud or copied by hand into App Store Connect.
-const PASSWORD_ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
-
-/// Three groups of four (about 59 bits), e.g. `k7mq-x3vd-9tnp`.
-pub fn generate_password() -> String {
-    let mut rng = rand::thread_rng();
-    (0..3)
-        .map(|_| (0..4).map(|_| PASSWORD_ALPHABET[rng.gen_range(0..PASSWORD_ALPHABET.len())] as char).collect::<String>())
-        .collect::<Vec<_>>()
-        .join("-")
-}
 
 struct Account {
     id: Uuid,

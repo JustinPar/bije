@@ -75,6 +75,7 @@ l'exploitant agit par ces commandes. Le premier compte humain d'un serveur sans 
     cargo run -- reports                          # signalements non traités, du plus ancien au plus récent (« invité par … »)
     cargo run -- delete-message <id>              # retire le message (« Message supprimé »), signalements traités
     cargo run -- remove-user <nom>                # supprime le compte comme DELETE /users/me, signalements traités
+    cargo run -- reset-password <nom ou id>       # mot de passe oublié : en affiche un nouveau, appareils gardés
 
 Choisir le groupe de modération fait partie de l'installation. Ses membres lisent les messages signalés : il ne
 contient que l'exploitant (et ses éventuels modérateurs), jamais d'autres personnes. Aucun autre groupe ne le remplace

@@ -350,3 +350,25 @@ async fn an_unknown_stored_value_reads_as_the_fallback() {
     let users = snapshot["snapshot"]["users"].as_array().unwrap();
     assert_eq!(users.iter().find(|u| u["id"] == alice.user_id.to_string()).unwrap()["font"], "default");
 }
+
+#[tokio::test]
+async fn the_reset_password_command_gives_a_new_password_and_keeps_the_devices() {
+    let app = TestApp::spawn().await;
+    let alice = app.register("Alice Martin").await;
+    let out = bijsender::auth::reset_password_command(&app.db, "alice martin").await.unwrap();
+    let password = out.lines().next().unwrap().rsplit(' ').next().unwrap().to_string();
+    assert!(out.starts_with("Nouveau mot de passe de Alice Martin : "), "{out}");
+    assert_eq!(password.len(), 14, "{password}");
+
+    let login = |password: String| app.post("/auth/login").json(&json!({ "display_name": "Alice Martin", "password": password, "device_name": "new" }));
+    assert_error(login("correct horse".into()).send().await.unwrap(), 401, "invalid_credentials").await;
+    assert_eq!(login(password).send().await.unwrap().status(), 200);
+    // The device already signed in stays signed in.
+    assert_eq!(app.get("/users").bearer_auth(&alice.token).send().await.unwrap().status(), 200);
+
+    // By id too; a missing, ambiguous or non-human account is refused.
+    assert!(bijsender::auth::reset_password_command(&app.db, &alice.user_id.to_string()).await.unwrap().contains("Alice Martin"));
+    assert!(bijsender::auth::reset_password_command(&app.db, "Personne").await.is_err());
+    assert!(bijsender::auth::reset_password_command(&app.db, "  ").await.is_err());
+    assert!(bijsender::auth::reset_password_command(&app.db, "ia").await.is_err(), "only a human account");
+}
