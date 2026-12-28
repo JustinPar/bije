@@ -23,6 +23,8 @@ Règles :
 - Un service d'IA extérieur ne lit un groupe que si l'un de ses admins l'autorise, dans les infos du groupe sur le web, et
   une ligne prévient tout le monde. Il ne lit jamais tes messages directs.
 - Quand l'IA ne peut pas répondre, elle dit pourquoi : crédit épuisé, service en panne, discussion trop longue…
+- Agents IA branchés sur Bije (Claude, ChatGPT…) : la case « Écrire en ton nom » de la page de connexion est enfin
+  prise en compte. Si ton agent ne pouvait que lire, reconnecte-le pour qu'il puisse envoyer des messages en ton nom.
 
 ## 2026-12-28
 
