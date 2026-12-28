@@ -170,6 +170,9 @@ pub enum AiError { Unavailable, Timeout, Malformed(String) }
 
 Fournisseur choisi par configuration : `AI_PROVIDER=ollama`, `AI_URL`, `AI_MODEL`, `AI_CONCURRENCY`, `AI_TIMEOUT_SECS`. Ajouter Claude ou OpenAI = une nouvelle implémentation du trait et une variable d'environnement.
 
+> Remplacé le 2026-12-28 : tous les fournisseurs passent par l'AI SDK, et une mention peut chercher sur internet et
+> exécuter du code (`2026-12-28-ai-providers-design.md`).
+
 **`OllamaProvider`** : appelle `/api/chat` via `reqwest`. Timeout 120 s. Concurrence limitée par sémaphore (`AI_CONCURRENCY`, 1 par défaut), les autres attendent. Injoignable → `Unavailable` immédiat.
 
 **Chaque demande est une ligne `ai_requests`** créée en `pending`, puis `done` ou `failed`. Elle dit qui, quand, quel type, combien de temps et comment ça s'est terminé, jamais le texte envoyé ni la réponse (#301) : un prompt contient les messages des gens, qui ne doivent pas survivre à leur suppression. Effacée après 30 jours (`ai::REQUEST_RETENTION_DAYS`, rétention quotidienne).

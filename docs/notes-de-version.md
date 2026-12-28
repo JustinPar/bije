@@ -14,6 +14,16 @@ Règles :
   sortie (`## 2026-10-17`) et relit la liste.
 - 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
 
+## Prochaine version
+
+- `@ia` peut maintenant chercher sur internet et faire de vrais calculs, si le serveur utilise un fournisseur qui le
+  permet. Les pages consultées sont listées sous sa réponse.
+- Si tu administres un serveur : choisis son IA sur le web, dans Réglages › « Mon serveur ». Colle ta clé Anthropic,
+  OpenAI, Google, Mistral, OpenRouter ou Vercel, essaie-la, et c'est prêt. Ton propre Ollama marche toujours.
+- Un service d'IA extérieur ne lit un groupe que si l'un de ses admins l'autorise, dans les infos du groupe sur le web, et
+  une ligne prévient tout le monde. Il ne lit jamais tes messages directs.
+- Quand l'IA ne peut pas répondre, elle dit pourquoi : crédit épuisé, service en panne, discussion trop longue…
+
 ## 2026-12-28
 
 - Plusieurs serveurs dans la même app : la famille, l'asso, le club… Toutes tes conversations sont dans une seule

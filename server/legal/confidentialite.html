@@ -22,7 +22,7 @@
 <main>
 <img src="/bije-logo.svg" alt="">
 <h1>Politique de confidentialité de Bije</h1>
-<p class="muted">Dernière mise à jour : 26 décembre 2026</p>
+<p class="muted">Dernière mise à jour : 28 décembre 2026</p>
 
 <p>Bije est une messagerie privée, sur invitation, pour un cercle de famille et d'amis. Chaque serveur Bije a son
 exploitant, responsable du traitement de tes données{{#name}} : ce serveur est exploité par {{operator_name}}{{/name}}.{{#contact}}
@@ -44,9 +44,27 @@ vendues, ni utilisées à d'autres fins que de faire fonctionner la messagerie.<
 <h2>L'IA de Bije</h2>
 <p>Quand quelqu'un écrit <code>@ia</code> dans un groupe, jusqu'aux 40 derniers messages de la conversation sont envoyés
 au modèle d'IA pour qu'il réponde. Quand tu demandes un résumé, les messages non lus de la conversation lui sont
-envoyés. Le modèle d'IA tourne là où l'exploitant du serveur l'a installé, sur une machine qu'il gère ou qu'il loue :
-le logiciel Bije n'envoie ces messages à aucun autre service d'IA. Sans IA installée, rien n'est envoyé. Les demandes et les réponses de l'IA sont conservées dans
-un journal sur le serveur, pour corriger les erreurs.</p>
+envoyés. L'IA sert aussi à traduire, à répondre à « Demander à l'IA » dans la recherche, à résumer les longs messages
+vocaux, à repérer les sorties proposées et à tenir la mémoire d'un groupe : chaque fois, elle reçoit les messages
+nécessaires, et les noms de ceux qui les ont écrits.</p>
+{{^ai_service}}<p>Sur ce serveur, l'IA, s'il y en a une, tourne sur une machine que l'exploitant gère ou loue : Bije n'envoie ces messages à aucune entreprise
+d'IA. Sans IA installée, rien n'est envoyé. Si l'administrateur du serveur choisit un jour un service extérieur, cette page
+le nommera, et ce service ne lira un groupe qu'après l'accord d'un de ses admins.</p>{{/ai_service}}
+{{#ai_service}}<p>Sur ce serveur, l'IA passe par <strong>{{ai_service}}</strong>, un service extérieur choisi par l'administrateur du serveur :</p>
+<ul>
+  <li><strong>Un groupe n'est lu que si l'un de ses admins l'a autorisé</strong>, dans les infos du groupe. Une ligne dans la
+  conversation le dit à tous les membres, et un admin peut retirer cet accord à tout moment. L'accord vaut aussi pour les
+  messages déjà échangés.</li>
+  <li><strong>Une conversation à deux n'est jamais envoyée</strong> à ce service.</li>
+  <li>Ce que {{ai_service}} fait de ce qu'il reçoit (durée de conservation, pays, usage) dépend de ses propres règles et du
+  contrat de l'administrateur avec lui. Ce qui est déjà parti ne peut pas être rappelé : retirer l'accord vaut pour la
+  suite.</li>
+  <li>Tu ne veux pas qu'il lise tes messages dans un groupe ? Demande à un admin de retirer l'accord, ou quitte le groupe.</li>
+</ul>{{/ai_service}}
+<p>Quand on écrit <code>@ia</code>, elle peut chercher sur internet ou ouvrir une page dont l'adresse est dans la
+conversation : les mots de sa recherche partent alors vers le moteur de recherche, et la page est demandée à son site.
+Elle a pour consigne de n'y rien mettre de ce que les membres disent d'eux.</p>
+<p>Les demandes et les réponses de l'IA sont conservées dans un journal sur le serveur, pour corriger les erreurs.</p>
 
 <h2>Les agents IA que tu connectes toi-même</h2>
 <p>Tu peux brancher ton propre assistant (Claude, ChatGPT, Cursor…) sur ton compte, en ajoutant l'adresse
@@ -73,7 +91,7 @@ le demande, jusqu'aux 2 000 derniers messages déjà échangés) et retient en q
 des membres, sujets en cours, ambiance du groupe. Elle a pour consigne de ne jamais noter la santé, les opinions politiques
 ou religieuses d'une personne, l'orientation sexuelle, des coordonnées, des mots de passe ou des codes. Tous les membres
 du groupe voient ce qu'elle retient, dans les infos du groupe ; personne ne peut le modifier à la main. La mémoire est
-stockée sur le serveur, comme les messages, et n'est envoyée qu'au modèle d'IA de Bije, jamais à un service tiers.</p>
+stockée sur le serveur, comme les messages, et n'est envoyée qu'à l'IA de Bije décrite plus haut{{#ai_service}} ({{ai_service}}, si le groupe l'a autorisé){{/ai_service}}.</p>
 <p>Pour lui faire oublier quelque chose, écris-lui dans le groupe, par exemple « @ia oublie que je pars au Japon » : un
 souvenir sur une personne ne s'oublie qu'à la demande de cette personne ou d'un admin. L'oubli est définitif, et l'IA ne
 réapprend pas ce souvenir en relisant les mêmes messages : quand l'IA traite ta demande d'oubli, ta demande et sa réponse ne sont plus lues par la mémoire (si l'IA ne répond pas, par exemple quand la limite de réponses de l'IA du groupe est atteinte, rien n'est oublié et ta demande n'est pas écartée).

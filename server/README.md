@@ -229,32 +229,55 @@ migration `0027_bijoux.sql`, code dans `server/src/bijoux/`). Contrat : section 
 
 ## IA
 
-`AI_PROVIDER=none` : messagerie complète, l'IA répond « indisponible » (résumé : 503).
+Spec : `docs/superpowers/specs/2026-12-28-ai-providers-design.md`. Toutes les demandes d'IA passent par l'AI SDK de
+Vercel, dans un processus Node que le serveur lance et relance seul (`ai/README.md`). Il faut **Node 22.13 ou plus**, et
+en développement une construction : `cd ai && npm ci && npm run build`, avec `AI_DIR=../ai/dist` dans `.env`.
+`server ai-check` dit si ce programme démarre.
 
-`AI_PROVIDER=ollama` : Ollama via `/api/chat`. Réglages :
+L'administrateur du serveur choisit le fournisseur, le modèle et la clé dans **Réglages › Mon serveur** sur le web ; ce
+choix l'emporte sur les variables ci-dessous et ne demande pas de redémarrage. Sans IA (`AI_PROVIDER=none`, le défaut), la
+messagerie est complète et l'IA répond « indisponible » (résumé : 503).
 
-- `AI_URL` (défaut `http://localhost:11434`) : l'Ollama à joindre. En production, c'est la porte filtrante de tourllm (`http://100.64.0.10:11435`), jointe via Tailscale.
-- `AI_PROXY` (vide par défaut) : proxy HTTP utilisé **seulement** par le client Ollama. En production,
-  `http://127.0.0.1:8301`, le proxy du Service Tailscale. Les variables `HTTP_PROXY` / `ALL_PROXY` de
+| `AI_PROVIDER` | Clé | Internet | Code |
+|---|---|---|---|
+| `anthropic`, `openai`, `google`, `mistral` | `AI_API_KEY` | recherche | oui, dans le bac à sable du fournisseur |
+| `openrouter`, `gateway` (Vercel AI Gateway) | `AI_API_KEY` | recherche | non |
+| `ollama` | `AI_TOKEN`, facultatif | lit les pages dont on donne le lien | non |
+| `openai-compatible` | `AI_API_KEY`, facultatif | lit les pages dont on donne le lien | non |
+
+**Un service extérieur ne lit un groupe que si l'un de ses admins l'a autorisé**, dans les infos du groupe sur le web, et
+jamais une conversation à deux. Un modèle sur une machine à soi (`ollama`, ou `openai-compatible` sur un réseau privé)
+n'est pas concerné. Les modèles « cloud » d'Ollama sont un service extérieur.
+
+- `AI_MODEL` (défaut : le premier modèle proposé pour le fournisseur ; `llama3.1:8b` avec Ollama, `gemma4:31b` en
+  production) : avec Ollama, le modèle doit être déjà présent.
+- `AI_URL` (défaut `http://localhost:11434`) : `ollama` et `openai-compatible` (avec son `/v1`). En production, la porte
+  filtrante de tourllm (`http://100.64.0.10:11435`), jointe via Tailscale.
+- `AI_PROXY` (vide par défaut) : proxy HTTP utilisé **seulement** vers `AI_URL`, jamais vers un service extérieur. En
+  production, `http://127.0.0.1:8301`, le proxy du Service Tailscale. Les variables `HTTP_PROXY` / `ALL_PROXY` de
   l'environnement sont ignorées ; APNs ne passe jamais par un proxy.
-- `AI_TOKEN` (vide par défaut) : secret de la porte devant Ollama (`deploy/home/`), envoyé en
-  `Authorization: Bearer`. En production, `AI_URL` vise la porte (port 11435) et ce secret est
-  obligatoire ; sans lui, rien n'est envoyé (Ollama local en direct). Il n'apparaît jamais dans les logs.
-- `AI_MODEL` (défaut `llama3.1:8b`, `gemma4:31b` en production) : le modèle doit être déjà présent côté Ollama.
-- `AI_NUM_CTX` (défaut 16384) : taille de contexte en tokens. Le défaut d'Ollama (4096) tronque les prompts longs sans prévenir.
+- `AI_TOKEN` (vide par défaut) : secret de la porte devant Ollama (`deploy/home/`), envoyé en `Authorization: Bearer`.
+  En production, `AI_URL` vise la porte (port 11435) et ce secret est obligatoire. Il n'apparaît jamais dans les logs.
+- `AI_WEB`, `AI_CODE` (défaut `true`) : l'accès à internet et l'exécution de code de `@ia`.
+- `AI_DAILY_REQUESTS` (défaut 1000, 0 : sans limite) : demandes par jour (UTC) à un service extérieur. Un garde-fou contre
+  une boucle : régler aussi un plafond de dépense chez le fournisseur.
+- `AI_SETTINGS_KEY_PATH` (défaut `secrets/ai-settings.key`) : le fichier, créé au premier besoin (droits 600), qui ouvre la
+  clé enregistrée dans « Mon serveur ». À sauvegarder à part de la base ; perdu, il faut ressaisir la clé.
+- `AI_DIR` (défaut `ai/` à côté du binaire), `AI_NODE` (défaut `node`) : le programme, et le Node qui le lance.
+- `AI_NUM_CTX` (défaut 16384) : taille de contexte en tokens, pour Ollama. Son défaut (4096) tronque les prompts longs sans prévenir.
   Avec la mémoire de l'IA, 32 768 est recommandé : les 40 derniers messages tiennent à côté d'une mémoire pleine, et un
   bloc de mise à jour porte au plus 24 000 caractères de messages (moins si le contexte est plus petit). Mesuré le 2026-10-15 sur la 4090 :
   gemma4:31b occupe 23,8 Go à 32 768, 100 % sur le GPU. À vérifier de nouveau si le modèle change.
 - `AI_TIMEOUT_SECS` (défaut 120) : à augmenter pour un gros modèle sur une machine lente.
-- `AI_CONCURRENCY` (défaut 1) : nombre de requêtes IA simultanées.
-- `AI_QUEUE_TIMEOUT_SECS` (défaut 60) : attente maximale d'une place quand `AI_CONCURRENCY` requêtes tournent déjà.
+- `AI_CONCURRENCY` (défaut 1) : nombre de requêtes IA simultanées ; au moins 4 vers un service extérieur.
+- `AI_QUEUE_TIMEOUT_SECS` (défaut 60) : attente maximale d'une place quand toutes sont prises.
   Au-delà, une mention reçoit « Trop de demandes en même temps, réessaie plus tard. » et un résumé une erreur 504 `ai_timeout`.
 - « Demander à l'IA » (`POST /search/ask`) fait deux appels, chacun jusqu'à `AI_QUEUE_TIMEOUT_SECS` + `AI_TIMEOUT_SECS`
   (360 s au pire avec les défauts), et les apps attendent la réponse 400 s. Relever ces deux variables au-delà de
   2 × (60 + 120) s fera abandonner les apps avant que le serveur réponde : relever aussi le délai des clients.
 
-Le provider envoie `think: false` (pas de raisonnement, réponse seule) et `keep_alive: "30m"`
-(le modèle reste chargé en mémoire entre deux requêtes).
+Avec Ollama, le raisonnement est coupé (`think: false`, réponse seule) et le modèle reste chargé 30 minutes
+(`keep_alive`).
 
 ## Messages vocaux
 

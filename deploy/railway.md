@@ -108,7 +108,10 @@ Toutes les variables sont décrites dans `server/README.md`. Celles qu'une commu
 
 | Variable | Pour |
 |---|---|
-| `AI_PROVIDER=ollama`, `AI_URL`, `AI_MODEL` | Brancher une IA : un Ollama joignable depuis Railway, ou sur une machine de son tailnet (section suivante). Sans elle (`AI_PROVIDER=none`, le défaut de l'image), tout marche sauf l'IA : résumés, `@IA`, traductions. |
+| Aucune : Réglages › **Mon serveur** sur le web | Brancher une IA avec la clé d'un fournisseur (Anthropic, OpenAI, Google, Mistral, OpenRouter, Vercel AI Gateway) : l'administrateur la colle, l'essaie et l'enregistre, sans redéployer. Chaque groupe doit ensuite l'autoriser. Sans IA (le défaut), tout marche sauf les résumés, `@ia` et les traductions. |
+| `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL` | La même chose par des variables ; ce qui est choisi dans « Mon serveur » l'emporte. |
+| `AI_PROVIDER=ollama`, `AI_URL`, `AI_MODEL` | Brancher un Ollama joignable depuis Railway, ou sur une machine de son tailnet (section suivante). |
+| `AI_DAILY_REQUESTS` | Demandes par jour à un fournisseur (défaut 1000). Régler aussi un plafond de dépense chez lui. |
 | `AI_TOKEN` | Le secret d'une porte filtrante devant cet Ollama (`deploy/README.md`). |
 | `WHISPER_URL` | Transcrire les vocaux. Sans elle, les vocaux marchent, sans transcription. |
 | `KLIPY_API_KEY` | La recherche de GIF. |

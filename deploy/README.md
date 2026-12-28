@@ -6,7 +6,7 @@ L'IA (Ollama, `gemma4:31b`) tourne sur le serveur de la maison et se joint par T
 
 ```
 iPhone ──HTTPS──▶ proxy alwaysdata ──HTTP──▶ 127.0.0.1:8300   Service « bije » (~/bije/current/server)
-                                                  │  AI_PROXY (Ollama seulement)
+                                                  │  par ai/bridge.mjs (Node.js), AI_PROXY (Ollama seulement)
                                                   ▼
                                      127.0.0.1:8301   Service « tailscaled » (userspace)
                                                   │  tailnet
@@ -21,7 +21,7 @@ Exemple avec le compte actuel (`/home/moncompte`) ; ailleurs, remplacer par `$HO
 
 ```
 /home/moncompte/bije/
-  releases/<date>-<build>/   server, BUILD_ID, scripts (release.sh, verify-remote.sh, …)
+  releases/<date>-<build>/   server, ai/ (programme d'IA), web/, BUILD_ID, scripts (release.sh, verify-remote.sh, …)
   current -> releases/…      release servie
   previous                   release précédente (retour arrière)
   shared/.env                configuration de production (chmod 600, jamais commitée)
@@ -29,6 +29,7 @@ Exemple avec le compte actuel (`/home/moncompte`) ; ailleurs, remplacer par `$HO
   shared/secrets/AuthKey_S52CQLGGRK.p8   clé APNs (chmod 600)
   shared/secrets/fcm-service-account.json   clé du compte de service Firebase, push Android (chmod 600)
   shared/secrets/web-push-vapid.pem   clé VAPID des notifications web (Web Push), créée par le serveur (chmod 600)
+  shared/secrets/ai-settings.key   ouvre la clé du fournisseur d'IA enregistrée dans « Mon serveur », créée par le serveur (chmod 600)
   tailscale/                 binaires Tailscale, état (state/), socket
 ```
 
@@ -235,6 +236,21 @@ uwsgi
 --- corps de 20 Mio
 {"received": 20971520}
 ```
+
+## Node.js (programme d'IA)
+
+Toute l'IA passe par un petit programme Node.js que le serveur lance lui-même (`ai/README.md`). Il faut **Node.js 22.13 ou
+plus récent**, même avec Ollama.
+
+- Le choisir une fois dans l'admin alwaysdata (Environnement › Node.js, version 22 ou 24), ou donner son chemin complet
+  dans `~/bije/shared/.env` : `AI_NODE=/chemin/vers/node`.
+- Contrôle : `cd ~/bije/shared && ~/bije/current/server ai-check` répond `ok` (`verify-remote.sh` le fait aussi).
+- **Une release dont l'IA ne démarrerait pas est refusée** avant la bascule (`release.sh activate`) : l'ancienne reste en
+  service et l'administrateur est prévenu. Une fois Node.js réglé, `rm ~/bije/autodeploy/last-tag` fait réessayer la
+  même release au passage suivant.
+- Sans IA dans `.env` (`AI_PROVIDER=none`), rien n'est vérifié : un fournisseur choisi dans « Mon serveur » demande quand même
+  Node.js, et l'essai de cette page le dit.
+- `~/bije/shared/secrets/ai-settings.key` ouvre la clé du fournisseur enregistrée dans la base. Perdu : ressaisir la clé.
 
 ## Tailscale (lien vers Ollama)
 
@@ -603,7 +619,7 @@ Le seuil est `DISK_ALERT_GB` (en Go, 10⁹ octets), à régler à environ 80 % 
 
 alwaysdata sauvegarde chaque nuit les fichiers du compte et les bases, conservées 30 jours dans un autre
 centre de données (hors quota). Tout Bije est dans le home : `~/bije/shared/media` (photos),
-`~/bije/shared/.env`, la clé APNs et la clé VAPID (`shared/secrets/`). Les sauvegardes se lisent dans `~/admin/backup/<date>/`
+`~/bije/shared/.env`, la clé APNs, la clé VAPID et celle des réglages de l'IA (`shared/secrets/`). Les sauvegardes se lisent dans `~/admin/backup/<date>/`
 (`crons/`, `files/`, `mails/`, `postgresql/`, plus `latest`) : le dump est
 `postgresql/moncompte_bije.sql.zst`, les fichiers reprennent l'arborescence du home sous `files/`
 (`files/bije/shared/media/…`).
