@@ -198,7 +198,7 @@ pub fn build_update(group: &Group, lines: &[Line], block: &Block) -> AiRequest {
         block.last_seq,
         block.lines.join("\n")
     );
-    AiRequest { system, messages: user(content), max_tokens: MEMORY_MAX_TOKENS, format: Some(ops::update_schema(group.members.len())) }
+    AiRequest { system, messages: user(content), max_tokens: MEMORY_MAX_TOKENS, format: Some(ops::update_schema(group.members.len())), ..Default::default() }
 }
 
 /// A line of a purge, with the date of its newest source message.
@@ -237,7 +237,7 @@ pub fn build_purge(group: &Group, category: Category, person: Option<&str>, line
         })
         .collect::<Vec<_>>()
         .join("\n");
-    AiRequest { system, messages: user(format!("Lignes :\n{list}")), max_tokens: PURGE_MAX_TOKENS, format: Some(ops::purge_schema()) }
+    AiRequest { system, messages: user(format!("Lignes :\n{list}")), max_tokens: PURGE_MAX_TOKENS, format: Some(ops::purge_schema()), ..Default::default() }
 }
 
 /// « @ia oublie… »: the numbers of the lines the message asks to forget (`ops::forget_schema`).
@@ -250,7 +250,7 @@ pub fn build_forget(title: &str, lines: &[Line], members: &[(Uuid, String)], req
          Réponds seulement en JSON : {{\"lines\": [numéros]}}."
     );
     let content = format!("Groupe « {title} ».\nSouvenirs :\n{}\n\nMessage de {requester} : {message}", numbered_list(lines, members));
-    AiRequest { system, messages: user(content), max_tokens: FORGET_MAX_TOKENS, format: Some(ops::forget_schema()) }
+    AiRequest { system, messages: user(content), max_tokens: FORGET_MAX_TOKENS, format: Some(ops::forget_schema()), ..Default::default() }
 }
 
 /// « Ce que tu sais du groupe : » in a mention prompt: people by person, then topics, then dynamics (`lines` in

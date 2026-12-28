@@ -4,8 +4,9 @@
 //! never a template another version left on disk.
 //!
 //! Template syntax: `{{operator_name}}`, `{{operator_contact}}` (a link), `{{server_url}}` (`PUBLIC_URL`);
-//! `{{#name}}…{{/name}}` and `{{#contact}}…{{/contact}}` are kept only with the variable set, `{{^contact}}…{{/contact}}`
-//! only without it.
+//! `{{ai_service}}`, the outside AI service in use; `{{#name}}…{{/name}}`, `{{#contact}}…{{/contact}}` and
+//! `{{#ai_service}}…{{/ai_service}}` are kept only with the variable set, `{{^contact}}…{{/contact}}` and
+//! `{{^ai_service}}…{{/ai_service}}` only without it.
 
 use axum::{
     extract::State,
@@ -33,14 +34,17 @@ pub struct Operator<'a> {
     pub name: Option<&'a str>,
     pub contact: Option<&'a str>,
     pub server_url: &'a str,
+    /// The company that reads what the AI is asked; None: a self-hosted model, or no AI.
+    pub ai_service: Option<&'a str>,
 }
 
 impl<'a> Operator<'a> {
-    pub fn from_config(config: &'a Config) -> Self {
+    pub fn new(config: &'a Config, ai_service: Option<&'a str>) -> Self {
         Self {
             name: config.operator_name.as_deref(),
             contact: config.operator_contact.as_deref(),
             server_url: config.public_url.trim_end_matches('/'),
+            ai_service,
         }
     }
 }
@@ -105,7 +109,10 @@ pub fn render(template: &str, operator: &Operator) -> String {
     let page = sections(template, "{{#name}}", "{{/name}}", name.is_some());
     let page = sections(&page, "{{#contact}}", "{{/contact}}", contact.is_some());
     let page = sections(&page, "{{^contact}}", "{{/contact}}", contact.is_none());
+    let page = sections(&page, "{{#ai_service}}", "{{/ai_service}}", operator.ai_service.is_some());
+    let page = sections(&page, "{{^ai_service}}", "{{/ai_service}}", operator.ai_service.is_none());
     let values = [
+        ("{{ai_service}}", operator.ai_service.map(escape_html).unwrap_or_default()),
         ("{{operator_name}}", escape_html(name.unwrap_or(DEFAULT_OPERATOR_NAME))),
         ("{{operator_contact}}", contact.map(contact_html).unwrap_or_default()),
         ("{{server_url}}", escape_html(operator.server_url)),
@@ -147,7 +154,8 @@ pub fn warn_without_operator(config: &Config) {
 }
 
 fn page(state: &AppState, template: &str) -> Response {
-    let mut resp = render(template, &Operator::from_config(&state.config)).into_response();
+    let ai_service = state.ai_service.active().settings.service().map(|s| s.name);
+    let mut resp = render(template, &Operator::new(&state.config, ai_service.as_deref())).into_response();
     let headers = resp.headers_mut();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
@@ -239,7 +247,7 @@ mod tests {
     const ALL: [(&str, &str); 3] = [("confidentialite", PRIVACY), ("support", SUPPORT), ("conditions", TERMS)];
 
     fn operator<'a>(name: Option<&'a str>, contact: Option<&'a str>) -> Operator<'a> {
-        Operator { name, contact, server_url: "https://chat.example.com" }
+        Operator { name, contact, server_url: "https://chat.example.com", ai_service: None }
     }
 
     #[test]
@@ -248,6 +256,8 @@ mod tests {
             for (name, contact) in [(None, None), (Some("Asso"), None), (None, Some("a@b.fr")), (Some("Asso"), Some("https://x.fr"))] {
                 let html = render(template, &operator(name, contact));
                 assert!(!html.contains("{{") && !html.contains("}}"), "{page} {name:?} {contact:?}");
+                let html = render(template, &Operator { ai_service: Some("Mistral"), ..operator(name, contact) });
+                assert!(!html.contains("{{") && !html.contains("}}"), "{page} {name:?} {contact:?}, outside AI");
             }
         }
     }
@@ -268,6 +278,15 @@ mod tests {
         assert!(html.contains(r#"<a href="mailto:contact@amis.fr">contact@amis.fr</a>"#));
         assert!(html.contains("<code>https://chat.example.com/mcp</code>"));
         assert!(!html.contains("en t'adressant à"), "the fallback sentence goes with a contact");
+    }
+
+    #[test]
+    fn the_privacy_page_names_the_company_that_reads_the_messages() {
+        let outside = render(PRIVACY, &Operator { ai_service: Some("A & B"), ..operator(None, None) });
+        assert!(outside.contains("<strong>A &amp; B</strong>, un service extérieur"), "{outside}");
+        assert!(!outside.contains("n'envoie ces messages à aucune entreprise"));
+        let own = render(PRIVACY, &operator(None, None));
+        assert!(own.contains("n'envoie ces messages à aucune entreprise") && !own.contains("un service extérieur au serveur"), "{own}");
     }
 
     #[test]
@@ -293,7 +312,7 @@ mod tests {
 
     #[test]
     fn a_value_holding_a_marker_is_not_read_again() {
-        let op = Operator { name: Some("{{server_url}}"), contact: Some("{{operator_name}}"), server_url: "{{operator_contact}}" };
+        let op = Operator { name: Some("{{server_url}}"), contact: Some("{{operator_name}}"), server_url: "{{operator_contact}}", ai_service: None };
         let html = render("{{operator_name}}|{{operator_contact}}|{{server_url}}|{{other}}", &op);
         assert_eq!(html, "{{server_url}}|{{operator_name}}|{{operator_contact}}|{{other}}");
     }

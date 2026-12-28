@@ -90,6 +90,9 @@ class ContractFixturesTest {
         "invite_list" to { BijeJson.decodeFromString<InvitesResponse>(it) },
         // A new server's state, read by the web only: the apps send the setup code as an invite code.
         "auth_setup" to { _: String -> null },
+        // The server's AI, chosen on the web only for now (https://github.com/JustinPar/bije/issues/33).
+        "server_ai" to { _: String -> null },
+        "server_ai_test" to { _: String -> null },
         "server_info" to { BijeJson.decodeFromString<ServerInfoDto>(it) },
         "invite_info" to { BijeJson.decodeFromString<InviteInfoDto>(it) },
     )

@@ -51,6 +51,15 @@ if [ -f "$vapid" ]; then
 else
   echo "--   clé Web Push absente ($vapid) : le serveur la crée à son démarrage"
 fi
+# The key that seals the AI provider's (« Mon serveur »): created when the first one is saved.
+aikey="$(get AI_SETTINGS_KEY_PATH)"; aikey="${aikey:-secrets/ai-settings.key}"
+case "$aikey" in /*) ;; *) aikey="$ROOT/shared/$aikey" ;; esac
+if [ -f "$aikey" ]; then
+  [ "$(stat -c %a "$aikey")" = 600 ] && pass "clé des réglages de l'IA présente, 600" || fail "clé des réglages de l'IA : droits $(stat -c %a "$aikey") ($aikey)"
+else
+  echo "--   clé des réglages de l'IA absente ($aikey) : le serveur la crée quand une clé est enregistrée dans « Mon serveur »"
+fi
+aicheck="$(cd "$ROOT/shared" && "$ROOT/current/server" ai-check 2>&1)" && pass "programme d'IA (Node.js) : $aicheck" || fail "programme d'IA : $aicheck"
 [ "$(get APNS_SANDBOX)" = false ] && pass "APNS_SANDBOX=false" || fail "APNS_SANDBOX=$(get APNS_SANDBOX) (TestFlight exige false)"
 [ "$(get PUBLIC_URL)" = https://bije.pariente.org ] && pass "PUBLIC_URL" || fail "PUBLIC_URL=$(get PUBLIC_URL)"
 grep -qE '^(HTTP_PROXY|HTTPS_PROXY|ALL_PROXY)=' "$ENV" && fail "proxy global dans .env" || pass "pas de proxy global"

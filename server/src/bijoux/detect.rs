@@ -354,6 +354,7 @@ fn request(system: String, user: String, yes_field: &str) -> AiRequest {
         messages: vec![AiMessage { role: Role::User, content: user }],
         max_tokens: DETECT_MAX_TOKENS,
         format: Some(answer_schema(yes_field)),
+        ..Default::default()
     }
 }
 

@@ -14,6 +14,7 @@
   import BlockedPeople from './BlockedPeople.svelte'
   import InviteSomeone from './InviteSomeone.svelte'
   import MyServer from './MyServer.svelte'
+  import ServerAi from './ServerAi.svelte'
   import { INVITE_TEXT } from '../lib/logic/invites'
 
   let { session, onClose, onAccountDeleted }: { session: Session; onClose: () => void; onAccountDeleted: () => void } = $props()
@@ -70,6 +71,7 @@
       <BlockedPeople {session} />
       {#if session.me.server_admin && session.serverInfo}
         <MyServer {session} info={session.serverInfo} />
+        <ServerAi {session} />
       {/if}
       <section>
         <h3>Compte</h3>

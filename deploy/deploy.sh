@@ -33,6 +33,11 @@ upload() {
     for f in "$DEPLOY_DIR/dist/server" "$DEPLOY_DIR/dist/BUILD_ID" "$DEPLOY_DIR"/remote/*.sh "$DEPLOY_DIR/lib.sh"; do
       echo "put $(sftp_quote "$f") $(sftp_quote "$dir/$(basename "$f")")"
     done
+    # The AI process, flat: one program and its licences.
+    echo "mkdir $(sftp_quote "$dir/ai")"
+    for f in "$DEPLOY_DIR"/dist/ai/*; do
+      echo "put $(sftp_quote "$f") $(sftp_quote "$dir/ai/$(basename "$f")")"
+    done
   } | sftp_batch "$DEPLOY_USER@$DEPLOY_HOST" || die "envoi SFTP de la release $RELEASE impossible"
   "${SSH[@]}" "chmod 750 '$dir' '$dir'/*" >/dev/null || die "chmod de la release $RELEASE impossible"
   echo "release envoyée : $RELEASE" >&2

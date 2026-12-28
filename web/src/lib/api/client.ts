@@ -8,7 +8,7 @@
 
 import type { PathsWithMethod, SuccessResponse } from 'openapi-typescript-helpers'
 import type { components, paths } from './schema'
-import type { AiMemory, AskAnswer, AuthSetup, Me, ServerInfo, Invite, InviteList, Bijou, BijouEdit, BijouDraft, BijouPage, BijouStatus, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Leaderboard, Message, MessagesPage, MyStats, NewBijou, NewPoll, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, SyncResponse, Timestamp, TranslationLanguage, Upload, User, Uuid, Visibility, WebPushKey, WebSession } from './types'
+import type { AiMemory, AiSettings, AiSettingsRequest, AiTest, AskAnswer, AuthSetup, Me, ServerInfo, Invite, InviteList, Bijou, BijouEdit, BijouDraft, BijouPage, BijouStatus, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Leaderboard, Message, MessagesPage, MyStats, NewBijou, NewPoll, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, SyncResponse, Timestamp, TranslationLanguage, Upload, User, Uuid, Visibility, WebPushKey, WebSession } from './types'
 import { isTranslation } from '../logic/slashCommands'
 
 export class ApiError extends Error {
@@ -225,6 +225,15 @@ export class Api {
   /** The server's icon: an image first uploaded with `purpose=avatar`. */
   setServerIcon(mediaId: Uuid): Promise<ServerInfo> { return this.call('put', '/server/icon', { body: { media_id: mediaId } }) }
   removeServerIcon(): Promise<ServerInfo> { return this.call('delete', '/server/icon', {}) }
+  /** « L'IA du serveur » (the administrator): 403 `forbidden` otherwise, 404 from an older server. Never the key. */
+  serverAi(): Promise<AiSettings> { return this.call('get', '/server/ai', {}) }
+  setServerAi(settings: AiSettingsRequest): Promise<AiSettings> { return this.call('put', '/server/ai', { body: settings }) }
+  /** Back to the server's variables. */
+  resetServerAi(): Promise<AiSettings> { return this.call('delete', '/server/ai', {}) }
+  /** Asks the provider for one word, saving nothing. As slow as an answer. */
+  testServerAi(settings: AiSettingsRequest): Promise<AiTest> {
+    return this.call('post', '/server/ai/test', { body: settings }, { timeoutMs: ASK_TIMEOUT_MS })
+  }
   /** A new invitation link (`uses` sign-ups, valid 7 days); 400 `bad_request` past 20 running, 404 from an older server. */
   createInvite(uses: number): Promise<Invite> { return this.call('post', '/invites', { body: { uses } }) }
   /** My running invitations, the most recent first. */
@@ -399,7 +408,7 @@ export class Api {
     return this.call('patch', '/conversations/{id}/settings', { path: { id: conversationId }, body: { show_others_styles: showOthersStyles } })
   }
   /** Group admins: absent fields are left alone, null clears. A photo and an emoji exclude each other (setting one removes the other). */
-  updateConversation(id: Uuid, body: { title?: string; avatar_media_id?: Uuid | null; avatar_emoji?: string | null; quick_reactions?: string[] | null; description?: string | null; ai_instructions?: string | null; visibility?: Visibility; new_member_role?: 'admin' | 'member'; ai_memory_enabled?: boolean; ai_memory_backfill?: boolean; agents_blocked?: boolean }): Promise<Conversation> {
+  updateConversation(id: Uuid, body: { title?: string; avatar_media_id?: Uuid | null; avatar_emoji?: string | null; quick_reactions?: string[] | null; description?: string | null; ai_instructions?: string | null; visibility?: Visibility; new_member_role?: 'admin' | 'member'; ai_memory_enabled?: boolean; ai_memory_backfill?: boolean; agents_blocked?: boolean; ai_cloud_provider?: string | null }): Promise<Conversation> {
     return this.call('patch', '/conversations/{id}', { path: { id }, body })
   }
   /** Everyone, the AI personas included, by name: the people the list's search offers (#46). */

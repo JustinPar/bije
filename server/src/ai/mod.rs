@@ -1,23 +1,29 @@
 pub mod ask;
+pub mod bridge;
+pub mod catalog;
+pub mod consent;
 pub mod context;
 pub mod fake;
 pub mod mention;
 pub mod memory;
-pub mod ollama;
 pub mod personas;
+pub mod service;
+pub mod settings;
 pub mod summary;
+pub mod vault;
 
-use std::{sync::Arc, time::Instant};
+use std::time::Instant;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::{
-    config::Config,
-    error::{AppError, AppResult, ErrorCode},
+use self::{
+    bridge::{Failure, FailureKind},
+    catalog::Service,
 };
+use crate::error::{AppError, AppResult, ErrorCode};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -33,14 +39,20 @@ pub struct AiMessage {
     pub content: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct AiRequest {
     pub system: String,
     pub messages: Vec<AiMessage>,
     pub max_tokens: u32,
-    /// JSON schema the answer must follow (Ollama's `format`, structured outputs); None for free text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// JSON schema the answer must follow (structured outputs); None for free text.
     pub format: Option<serde_json::Value>,
+    /// The model may use the internet and run code, as far as its provider and the server's settings allow.
+    pub tools: bool,
+    /// The outside service (`Service::id`) that may read this request. `complete_logged` fills it from the
+    /// conversation; None: only a self-hosted model may.
+    pub consent: Option<String>,
+    /// The conversations whose messages it holds: `AiService` reads their consent again when it leaves the queue.
+    pub conversations: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -59,6 +71,15 @@ pub enum AiError {
     Busy,
     #[error("malformed ai response: {0}")]
     Malformed(String),
+    /// The provider refused, or cannot answer.
+    #[error("ai provider error: {0:?}")]
+    Provider(FailureKind),
+    /// The AI is an outside service, and nobody allowed it to read this conversation.
+    #[error("outside ai service not allowed here")]
+    NotAllowed,
+    /// `AI_DAILY_REQUESTS` calls were made today.
+    #[error("daily ai limit reached")]
+    DailyLimit,
 }
 
 impl AiError {
@@ -69,6 +90,41 @@ impl AiError {
             AiError::Timeout => "timeout",
             AiError::Busy => "busy",
             AiError::Malformed(_) => "malformed",
+            AiError::Provider(FailureKind::Quota) => "quota",
+            AiError::Provider(FailureKind::Auth) => "auth",
+            AiError::Provider(FailureKind::RateLimited) => "rate_limited",
+            AiError::Provider(FailureKind::Overloaded) => "overloaded",
+            AiError::Provider(FailureKind::Model) => "model",
+            AiError::Provider(FailureKind::TooLong) => "too_long",
+            AiError::Provider(FailureKind::Refused) => "refused",
+            AiError::Provider(_) => "rejected",
+            AiError::NotAllowed => "not_allowed",
+            AiError::DailyLimit => "daily_limit",
+        }
+    }
+
+    /// The same request would fail again: background work gives it up, or makes it smaller, rather than try later.
+    pub fn is_final(&self) -> bool {
+        matches!(
+            self,
+            AiError::Malformed(_) | AiError::NotAllowed
+                | AiError::Provider(FailureKind::TooLong | FailureKind::Refused | FailureKind::Rejected)
+        )
+    }
+
+    /// What the request holds is the cause, not the service nor its settings: a smaller one may pass.
+    pub fn is_about_the_content(&self) -> bool {
+        matches!(self, AiError::Provider(FailureKind::TooLong | FailureKind::Refused))
+    }
+}
+
+impl From<Failure> for AiError {
+    fn from(failure: Failure) -> Self {
+        match failure.kind {
+            FailureKind::Unreachable | FailureKind::Cancelled | FailureKind::NoRuntime | FailureKind::Crashed => AiError::Unavailable,
+            FailureKind::Timeout => AiError::Timeout,
+            FailureKind::Malformed => AiError::Malformed("unusable answer".into()),
+            kind => AiError::Provider(kind),
         }
     }
 }
@@ -98,7 +154,15 @@ pub trait AiProvider: Send + Sync {
     async fn complete_if_idle(&self, req: AiRequest) -> Result<AiResponse, AiError> {
         self.complete(req).await
     }
-    fn model_name(&self) -> &str;
+    fn model_name(&self) -> String;
+    /// No AI on this server.
+    fn is_off(&self) -> bool {
+        false
+    }
+    /// The company that reads the requests; None: a model of the server's owner.
+    fn service(&self) -> Option<Service> {
+        None
+    }
     async fn health(&self) -> AiHealth {
         AiHealth::Ok
     }
@@ -114,42 +178,11 @@ impl From<AiError> for AppError {
                 tracing::warn!(error = %m, "malformed AI response");
                 AppError::new(ErrorCode::AiUnavailable, "the AI returned an invalid response")
             }
+            AiError::Provider(FailureKind::RateLimited) => AppError::new(ErrorCode::AiTimeout, "the AI provider limits the requests, try again later"),
+            AiError::Provider(kind) => AppError::new(ErrorCode::AiUnavailable, format!("the AI provider failed: {kind:?}")),
+            AiError::NotAllowed => AppError::new(ErrorCode::AiCloudDisabled, "the AI is an outside service, not allowed in this conversation"),
+            AiError::DailyLimit => AppError::new(ErrorCode::AiUnavailable, "the daily AI limit is reached"),
         }
-    }
-}
-
-/// Used when AI_PROVIDER=none: the messaging works, the AI answers "unavailable".
-pub struct NoneProvider;
-
-#[async_trait]
-impl AiProvider for NoneProvider {
-    async fn complete(&self, _req: AiRequest) -> Result<AiResponse, AiError> {
-        Err(AiError::Unavailable)
-    }
-    fn model_name(&self) -> &str {
-        "none"
-    }
-    async fn health(&self) -> AiHealth {
-        AiHealth::Disabled
-    }
-}
-
-pub fn build_provider(config: &Config) -> anyhow::Result<Arc<dyn AiProvider>> {
-    match config.ai_provider.as_str() {
-        "ollama" => Ok(Arc::new(
-            ollama::OllamaProvider::with_options(
-                &config.ai_url,
-                &config.ai_model,
-                config.ai_concurrency,
-                config.ai_timeout_secs,
-                config.ai_num_ctx,
-                config.ai_proxy.as_deref(),
-                config.ai_token.as_ref().map(crate::config::Secret::expose),
-            )?
-            .with_queue_timeout(std::time::Duration::from_secs(config.ai_queue_timeout_secs)),
-        )),
-        "none" => Ok(Arc::new(NoneProvider)),
-        other => anyhow::bail!("unknown AI_PROVIDER `{other}` (expected ollama or none)"),
     }
 }
 
@@ -219,12 +252,20 @@ pub async fn complete_logged_with(
     kind: &str,
     from_seq: i64,
     to_seq: i64,
-    req: AiRequest,
+    mut req: AiRequest,
     priority: Priority,
 ) -> AppResult<Result<String, AiError>> {
     let id = Uuid::new_v4();
     // None: a question asked in the whole history (`ask`), in no conversation.
     let conversation_id: Option<Uuid> = conversation_id.into();
+    if let (None, Some(conversation)) = (&req.consent, conversation_id) {
+        req.consent = consent::of(db, provider, conversation).await?;
+        req.conversations = vec![conversation];
+    }
+    if let Err(refused) = service::check_consent(provider.service().as_ref(), &req) {
+        // Nothing is sent, so nothing is logged.
+        return Ok(Err(refused));
+    }
     sqlx::query(
         "INSERT INTO ai_requests (id, user_id, conversation_id, kind, from_seq, to_seq, model, prompt, status, bot_user_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9)",
@@ -247,7 +288,7 @@ pub async fn complete_logged_with(
     let duration_ms = started.elapsed().as_millis() as i32;
     let (status, error) = match &result {
         Ok(_) => ("done", None),
-        // Error strings are short and carry no message text (a Malformed one can echo the model's answer).
+        // Error strings are short and carry no message text.
         Err(AiError::Malformed(_)) => ("failed", Some("malformed ai response".to_string())),
         Err(e) => ("failed", Some(e.to_string())),
     };

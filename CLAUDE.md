@@ -2,12 +2,12 @@
 
 Messagerie type WhatsApp auto-hébergée, avec une IA participante et un résumé privé des non-lus.
 Nom de l'app côté utilisateur : **Bije** (logo : `docs/brand/bije-logo.svg`). Le repo et les identifiants de code gardent `bijsender`.
-Serveur Rust (axum, sqlx, Postgres), client iPhone SwiftUI (GRDB, Nuke), IA derrière un trait `AiProvider` (Ollama d'abord).
+Serveur Rust (axum, sqlx, Postgres), client iPhone SwiftUI (GRDB, Nuke), IA derrière un trait `AiProvider`, par l'AI SDK de Vercel (`ai/`, processus Node lancé par le serveur).
 
 ## État du projet
 
 - En production sur alwaysdata (`https://bije.pariente.org`). Push sur `main` touchant `server/` ou `deploy/` → release GitHub → le serveur l'installe (`autodeploy.sh`) ; touchant `ios/` → Xcode Cloud → TestFlight ; APK Android par `android.yml`.
-- Dossiers : `server/`, `ios/` (iPhone et Mac), `web/`, `android/`, `deploy/`, `contract/`. Commandes de test : section Tests du `README.md` racine, et des README de `server/`, `ios/` et `android/`.
+- Dossiers : `server/`, `ai/`, `ios/` (iPhone et Mac), `web/`, `android/`, `deploy/`, `contract/`. Commandes de test : section Tests du `README.md` racine, et des README de `server/`, `ios/` et `android/`.
 - Vue d'ensemble et règles de travail : `README.md`. Branches : `develop` (par défaut, travail du quotidien, rien n'est déployé) et `main` (production, atteinte par une PR `develop → main`). Les PR visent `develop`.
 - Backlog : issues GitHub (`docs/backlog.md` y renvoie).
 - **Fonctionnalité → spec, plan, migration, cas partagés : `docs/index.md`.** Toute nouvelle fonctionnalité y ajoute sa ligne, pas ici. Un plan passe dans `docs/superpowers/plans/archive/` dans la PR qui le termine.

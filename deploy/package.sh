@@ -20,6 +20,9 @@ if [ -f "$DIST/build-info.txt" ]; then cp "$DIST/build-info.txt" "$stage/"; fi
 cp "$DEPLOY_DIR"/remote/*.sh "$DEPLOY_DIR/lib.sh" "$stage/"
 # The web app, next to the binary (the server's WEB_DIR default). Without it the server has no site.
 if [ -f "$DIST/web/index.html" ]; then cp -R "$DIST/web" "$stage/web"; fi
+# The AI process, next to the binary (the server's AI_DIR default). Without it @ia no longer answers: refused.
+[ -f "$DIST/ai/bridge.mjs" ] || die "programme d'IA absent : $DIST/ai/bridge.mjs (lancer deploy/build.sh)"
+cp -R "$DIST/ai" "$stage/ai"
 chmod 750 "$stage/server" "$stage"/*.sh
 name="bije-server-$id.tar.gz"
 # COPYFILE_DISABLE: no AppleDouble ._ files when packing on the Mac.

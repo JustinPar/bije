@@ -15,16 +15,21 @@ fn init_tracing() {
 }
 
 /// The server's state, also for the commands that post or delete like the API (`server delete-message`).
-fn build_state(config: &Config, pool: sqlx::PgPool) -> anyhow::Result<AppState> {
+async fn build_state(config: &Config, pool: sqlx::PgPool) -> anyhow::Result<AppState> {
+    let config = Arc::new(config.clone());
+    let bridge = Arc::new(bijsender::ai::bridge::Bridge::new(config.ai_node.clone(), config.ai_dir.clone()));
+    let ai = Arc::new(bijsender::ai::service::AiService::load(pool.clone(), config.clone(), bridge).await?);
+    let config = &config;
     let web_push_key = bijsender::push::webpush::key_from_config(config);
     Ok(AppState {
         web_push_key: web_push_key.as_ref().map(|k| k.public_key()),
         relay: bijsender::push::relay::RelayClient::from_config(config, pool.clone()),
         db: pool,
-        config: Arc::new(config.clone()),
+        config: config.clone(),
         presence: Arc::new(bijsender::presence::InMemoryPresence::default()),
         media: Arc::new(bijsender::media::LocalMediaStore::new(config.media_dir.clone())),
-        ai: bijsender::ai::build_provider(config)?,
+        ai: ai.clone(),
+        ai_service: ai,
         transcriber: bijsender::transcription::build_transcriber(config)?,
         link_previews: Arc::new(bijsender::link_preview::Previewer::new(config)),
         oauth: Arc::new(bijsender::oauth::OAuthState::new(config)),
@@ -54,6 +59,32 @@ fn build_state(config: &Config, pool: sqlx::PgPool) -> anyhow::Result<AppState> 
     })
 }
 
+/// The AI chosen in « Mon serveur », else the environment's. A database without that table yet has no choice in it.
+async fn ai_in_use(config: &Config) -> bool {
+    let saved = async {
+        let pool = db::connect(&config.database_url).await.ok()?;
+        sqlx::query_scalar::<_, String>("SELECT provider FROM ai_settings").fetch_optional(&pool).await.ok()?
+    };
+    let saved = tokio::time::timeout(std::time::Duration::from_secs(5), saved).await.ok().flatten();
+    saved.as_deref().unwrap_or(&config.ai_provider) != "none"
+}
+
+/// `server ai-check`: whether the AI process starts here. Nothing to check on a server without AI.
+async fn ai_check(config: &Config) -> anyhow::Result<()> {
+    use bijsender::ai::bridge::{Bridge, Engine};
+    if !ai_in_use(config).await {
+        println!("no AI on this server");
+        return Ok(());
+    }
+    match Bridge::new(config.ai_node.clone(), config.ai_dir.clone()).ready().await {
+        Ok(()) => {
+            println!("ok");
+            Ok(())
+        }
+        Err(f) => anyhow::bail!("the AI process does not start: {}", f.detail.unwrap_or_else(|| format!("{:?}", f.kind))),
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     // Before anything else: deploy/remote/release.sh runs it to check a new binary on the server.
@@ -64,6 +95,10 @@ async fn main() -> anyhow::Result<()> {
     config::load_dotenv()?;
     init_tracing();
     let config = Config::from_env()?;
+    // Also run by release.sh, before the switch: without a usable Node.js, a server whose AI worked would lose it.
+    if std::env::args().nth(1).as_deref() == Some("ai-check") {
+        return ai_check(&config).await;
+    }
     let pool = db::connect(&config.database_url).await?;
     db::migrate(&pool).await?;
     bijsender::ai::personas::ensure_accounts(&pool).await?;
@@ -114,7 +149,7 @@ async fn main() -> anyhow::Result<()> {
         if arg.trim().is_empty() {
             anyhow::bail!("usage : server {command} <{}>", if command == "delete-message" { "id du message" } else { "nom" });
         }
-        let state = build_state(&config, pool)?;
+        let state = build_state(&config, pool).await?;
         let line = if command == "delete-message" {
             let id: uuid::Uuid = arg.trim().parse().map_err(|_| anyhow::anyhow!("id de message invalide : {arg}"))?;
             bijsender::moderation::delete_message_command(&state, id).await?
@@ -133,7 +168,7 @@ async fn main() -> anyhow::Result<()> {
             Some("--reset-passwords") => true,
             Some(other) => anyhow::bail!("usage : server demo-seed [--reset-passwords] (reçu : {other})"),
         };
-        let state = build_state(&config, pool)?;
+        let state = build_state(&config, pool).await?;
         let report = bijsender::demo::demo_seed_command(&state, reset).await?;
         bijsender::tasks::wait_idle(Duration::from_secs(20)).await;
         println!("{report}");
@@ -164,7 +199,7 @@ async fn main() -> anyhow::Result<()> {
             jobs_stop.cancel();
         }
     };
-    let state = build_state(&config, pool)?;
+    let state = build_state(&config, pool).await?;
     if !state.gifs.enabled() {
         tracing::warn!("KLIPY_API_KEY not set, no GIF search");
     }
@@ -173,6 +208,7 @@ async fn main() -> anyhow::Result<()> {
     bijsender::jobs::spawn_all(&state, &jobs_stop);
     app::spawn_release_announcement(state.clone());
     let relay = state.relay.clone();
+    let ai = state.ai_service.active();
     let push_mode = health::push_mode(&state);
     let router = app::build_router(state, &jobs_stop);
     let listener = TcpListener::bind(config.bind_addr).await?;
@@ -185,8 +221,9 @@ async fn main() -> anyhow::Result<()> {
         version = health::BUILD_ID,
         started_at = health::started_at(),
         apns_sandbox = ?config.apns.as_ref().map(|a| a.sandbox),
+        ai = ai.settings.provider.map_or("none", |p| p.id()),
+        ai_saved = ai.saved,
         ai_proxy = config.ai_proxy.is_some(),
-        ai_token = config.ai_token.is_some(),
         whisper = config.whisper_url.is_some(),
         push = push_mode,
         push_relay = config.push_relay_url.as_deref(),

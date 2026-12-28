@@ -412,6 +412,23 @@ async fn message_search_matches_the_contract() {
 }
 
 #[tokio::test]
+async fn the_server_ai_matches_the_contract() {
+    use bijsender::ai::{bridge::{Failure, FailureKind}, AiProvider, AiRequest};
+    let w = world().await;
+    let app = &w.app;
+    let mistral = json!({"provider": "mistral", "model": "mistral-medium-latest", "api_key": "sk", "web": true, "code": true});
+    app.ai_engine.set_answer(|_, _| Err(Failure { kind: FailureKind::Quota, status: Some(402), detail: Some("Insufficient credits".into()) }));
+    let tried = json_of(app.auth_post(&w.lea, "/server/ai/test").json(&mistral).send().await.unwrap(), 200).await;
+    assert_matches_fixture("server_ai_test", &tried);
+    json_of(app.auth_put(&w.lea, "/server/ai").json(&mistral).send().await.unwrap(), 200).await;
+    // A failed call, so that its type gets checked too.
+    app.state.ai_service.complete(AiRequest { consent: Some("mistral".into()), ..Default::default() }).await.unwrap_err();
+    let settings = json_of(app.auth_get(&w.lea, "/server/ai").send().await.unwrap(), 200).await;
+    assert!(settings["last_failure"].is_object(), "{settings}");
+    assert_matches_fixture("server_ai", &settings);
+}
+
+#[tokio::test]
 async fn ask_ai_matches_the_contract() {
     let w = world().await;
     let app = &w.app;

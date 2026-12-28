@@ -220,6 +220,7 @@ struct AccountSettingsView: View {
                 Section {
                     NavigationLink {
                         InviteView()
+                            .accountScoped(accountId)
                     } label: {
                         Label(Invites.title, systemImage: "person.badge.plus")
                     }
@@ -229,6 +230,7 @@ struct AccountSettingsView: View {
                 Section("Mes messages") {
                     NavigationLink {
                         MessageStyleView()
+                            .accountScoped(accountId)
                     } label: {
                         Label("Style de mes bulles", systemImage: "paintpalette")
                     }
@@ -236,6 +238,7 @@ struct AccountSettingsView: View {
                     if quickReactionsSupported {
                         NavigationLink {
                             QuickReactionsView(scope: .mine)
+                                .accountScoped(accountId)
                         } label: {
                             Label("Mes réactions rapides", systemImage: "face.smiling")
                         }
@@ -243,12 +246,14 @@ struct AccountSettingsView: View {
                     }
                     NavigationLink {
                         MyStatsView()
+                            .accountScoped(accountId)
                     } label: {
                         Label("Mes stats", systemImage: "chart.bar")
                     }
                     .accessibilityIdentifier("settings.myStats")
                     NavigationLink {
                         MyRemindersView()
+                            .accountScoped(accountId)
                     } label: {
                         Label("Mes rappels", systemImage: "alarm")
                     }
@@ -256,6 +261,7 @@ struct AccountSettingsView: View {
                     // #3: the people I blocked, each with « Débloquer ».
                     NavigationLink {
                         BlockedPeopleView()
+                            .accountScoped(accountId)
                     } label: {
                         Label(Blocking.blockedPeopleTitle, systemImage: "hand.raised")
                     }
@@ -284,6 +290,7 @@ struct AccountSettingsView: View {
                 Section {
                     NavigationLink {
                         CalendarFeedView()
+                            .accountScoped(accountId)
                     } label: {
                         Label("Agenda Bije", systemImage: "calendar")
                     }
@@ -344,6 +351,7 @@ struct AccountSettingsView: View {
                     if let account, account.serverAdmin {
                         NavigationLink {
                             MyServerView(accountId: account.id)
+                                .accountScoped(account.id)
                         } label: {
                             Label("Mon serveur", systemImage: "server.rack")
                         }

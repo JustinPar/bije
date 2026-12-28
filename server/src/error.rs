@@ -20,6 +20,8 @@ pub enum ErrorCode {
     MediaTooLarge,
     AiUnavailable,
     AiTimeout,
+    /// The AI is an outside service no admin of this group allowed; always in a direct conversation.
+    AiCloudDisabled,
     GifsUnavailable,
     WebPushUnavailable,
     SyncReset,
@@ -43,11 +45,11 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in the order of `contract/openapi.json` (`ErrorCode` there, checked by `openapi::check`).
-    pub const ALL: [ErrorCode; 26] = {
+    pub const ALL: [ErrorCode; 27] = {
         use ErrorCode::*;
         [
             InvalidInvite, InvalidCredentials, NotMember, NotAdmin, NotAuthor, Forbidden, Blocked, MediaInvalid, MediaTooLarge, AiUnavailable,
-            AiTimeout, GifsUnavailable, WebPushUnavailable, SyncReset, RateLimited, InvalidAudio, AudioTooLong, VideoTooLong, NotEditable,
+            AiTimeout, AiCloudDisabled, GifsUnavailable, WebPushUnavailable, SyncReset, RateLimited, InvalidAudio, AudioTooLong, VideoTooLong, NotEditable,
             PollClosed, BijouManaged, BijouClosed, Gone, NotFound, BadRequest, Internal,
         ]
     };
@@ -86,7 +88,7 @@ impl AppError {
             InvalidInvite | BadRequest | MediaInvalid | InvalidAudio | AudioTooLong | VideoTooLong | NotEditable | BijouManaged => StatusCode::BAD_REQUEST,
             Gone => StatusCode::GONE,
             InvalidCredentials => StatusCode::UNAUTHORIZED,
-            NotMember | NotAdmin | NotAuthor | Forbidden | Blocked => StatusCode::FORBIDDEN,
+            NotMember | NotAdmin | NotAuthor | Forbidden | Blocked | AiCloudDisabled => StatusCode::FORBIDDEN,
             NotFound => StatusCode::NOT_FOUND,
             SyncReset | PollClosed | BijouClosed => StatusCode::CONFLICT,
             MediaTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
@@ -157,10 +159,10 @@ mod tests {
             use ErrorCode::*;
             match code {
                 InvalidInvite => 0, InvalidCredentials => 1, NotMember => 2, NotAdmin => 3, NotAuthor => 4, Forbidden => 5,
-                Blocked => 6, MediaInvalid => 7, MediaTooLarge => 8, AiUnavailable => 9, AiTimeout => 10, GifsUnavailable => 11,
-                WebPushUnavailable => 12, SyncReset => 13, RateLimited => 14, InvalidAudio => 15, AudioTooLong => 16,
-                VideoTooLong => 17, NotEditable => 18, PollClosed => 19, BijouManaged => 20, BijouClosed => 21, Gone => 22,
-                NotFound => 23, BadRequest => 24, Internal => 25,
+                Blocked => 6, MediaInvalid => 7, MediaTooLarge => 8, AiUnavailable => 9, AiTimeout => 10, AiCloudDisabled => 11,
+                GifsUnavailable => 12, WebPushUnavailable => 13, SyncReset => 14, RateLimited => 15, InvalidAudio => 16, AudioTooLong => 17,
+                VideoTooLong => 18, NotEditable => 19, PollClosed => 20, BijouManaged => 21, BijouClosed => 22, Gone => 23,
+                NotFound => 24, BadRequest => 25, Internal => 26,
             }
         }
         for (i, code) in ErrorCode::ALL.into_iter().enumerate() {

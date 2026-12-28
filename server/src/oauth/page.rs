@@ -150,10 +150,12 @@ pub fn consent_page(status: StatusCode, consent: &Consent) -> Response {
     } else {
         ""
     };
+    // The form opens before the card: a browser only submits the « Écrire en ton nom » box from inside it.
     let content = format!(
         r#"<h1>Connecter un agent IA à Bije</h1>
 <p><strong>{client}</strong> demande l'accès à ton compte.</p>
 {origin}
+<form method="post" action="/oauth/authorize">
 <div class="card">
 <div class="scope"><input type="checkbox" checked disabled aria-label="Lecture, toujours accordée">
 <div><strong>Lire tes conversations</strong>
@@ -164,7 +166,6 @@ Ce que l'agent lit part chez son fournisseur (Anthropic, OpenAI…) et relève a
 <p class="muted">Ensuite, tu seras renvoyé vers {destination}. Tu pourras couper cet accès à tout moment :
 Réglages → Appareils connectés.</p>
 {error}
-<form method="post" action="/oauth/authorize">
 {hidden}<label for="display_name">Ton nom dans Bije</label>
 <input type="text" id="display_name" name="display_name" value="{name}" autocomplete="username" required>
 <label for="password">Mot de passe</label>

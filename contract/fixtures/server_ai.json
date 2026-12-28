@@ -1,0 +1,50 @@
+{
+  "saved": true,
+  "provider": "mistral",
+  "model": "mistral-medium-latest",
+  "base_url": null,
+  "has_key": true,
+  "key_lost": false,
+  "web": true,
+  "code": true,
+  "service": {
+    "id": "mistral",
+    "name": "Mistral"
+  },
+  "last_failure": {
+    "kind": "quota",
+    "status": 402,
+    "at": "2026-12-28T10:15:00.123456Z"
+  },
+  "usage": {
+    "today": 42,
+    "daily_limit": 1000,
+    "month": 873,
+    "month_input_tokens": 2412000,
+    "month_output_tokens": 181000
+  },
+  "providers": [
+    {
+      "id": "mistral",
+      "name": "Mistral",
+      "needs_key": true,
+      "needs_url": false,
+      "web": "search",
+      "code": true,
+      "models": [
+        "mistral-medium-latest",
+        "mistral-large-latest",
+        "mistral-small-latest"
+      ]
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "needs_key": false,
+      "needs_url": true,
+      "web": "pages",
+      "code": false,
+      "models": []
+    }
+  ]
+}
