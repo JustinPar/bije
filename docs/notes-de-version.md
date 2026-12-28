@@ -16,6 +16,15 @@ Règles :
 
 ## Prochaine version
 
+- Plusieurs serveurs dans la même app : la famille, l'asso, le club… Toutes tes conversations sont dans une seule
+  liste, avec la pastille de leur serveur, et des filtres en haut pour n'en voir qu'un. Ajoute un serveur en ouvrant
+  son lien d'invitation, ou dans Réglages › « Ajouter un serveur ».
+- Les notifications disent de quel serveur vient le message (« Asso · Léa »), et la pastille de l'icône compte les
+  non-lus de tous tes serveurs.
+- Si tu administres un serveur : Réglages › « Mon serveur » pour choisir son nom, sa couleur et son logo, que tous ses
+  membres voient.
+- Tes notifications sont désormais chiffrées de bout en bout : ni le relais qui les transmet, ni Apple, ni Google ne
+  voient qui t'écrit ni ce qui est écrit.
 - Les sondages ont été refaits sur iPhone, Mac et Android. Ton vote s'affiche tout de suite, et tu peux cocher
   plusieurs réponses d'affilée sans attendre.
 - Sur tes propres sondages, on voit enfin ce que tu as coché : c'était bleu sur bleu, sur le web aussi.

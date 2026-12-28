@@ -506,7 +506,7 @@ struct SharedMediaView: View {
         for message in files {
             guard let mediaId = message.mediaId else { continue }
             if let url = try? await FileDownload.load(mediaId: mediaId, name: message.file?.name ?? FileAttachment.defaultName,
-                                                      baseURL: baseURL, token: token, cache: FileDownload.defaultCache) {
+                                                      baseURL: baseURL, token: token, cache: FileDownload.cache(for: baseURL)) {
                 mediaIds.append(mediaId)
                 urls.append(url)
             }
@@ -525,7 +525,7 @@ struct SharedMediaView: View {
             guard let mediaId = message.mediaId else { continue }
             do {
                 let file = try await FileDownload.load(mediaId: mediaId, name: message.file?.name ?? FileAttachment.defaultName,
-                                                       baseURL: baseURL, token: token, cache: FileDownload.defaultCache)
+                                                       baseURL: baseURL, token: token, cache: FileDownload.cache(for: baseURL))
                 try Self.write(named: file.lastPathComponent, in: folder) {
                     try FileManager.default.copyItem(at: file, to: $0)
                 }

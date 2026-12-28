@@ -382,7 +382,7 @@ fun VideoPlayerDialog(mediaId: String, onDismiss: () -> Unit) {
     val save = rememberVideoSaver()
     val player = remember(mediaId) {
         val url = base?.let { MediaAuth.url(it, mediaId, thumbnail = false) }
-        val token = (context.applicationContext as? BijeApplication)?.services?.tokens?.token()
+        val token = base?.let { (context.applicationContext as? BijeApplication)?.services?.liveFor(it)?.tokens?.token() }
         // The token goes only to /media/ on the server's own origin.
         val bearer = token?.takeIf { url != null && base != null && MediaAuth.shouldAuthorize(url, base) }
         val http = DefaultHttpDataSource.Factory()

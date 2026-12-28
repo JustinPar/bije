@@ -1,30 +1,47 @@
 package com.riento.bije.ui.safety
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -37,13 +54,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riento.bije.kit.coroutines.suspendRunCatching
@@ -55,6 +79,7 @@ import com.riento.bije.kit.session.UserFacingError
 import com.riento.bije.kit.store.MySettings
 import com.riento.bije.kit.store.observeSettings
 import com.riento.bije.kit.store.observeUsers
+import com.riento.bije.ui.accounts.AccountTexts
 import com.riento.bije.ui.components.Avatar
 import com.riento.bije.ui.components.BackBar
 import com.riento.bije.ui.components.SectionFooter
@@ -64,41 +89,110 @@ import com.riento.bije.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 /**
- * « Conditions d'utilisation » (#3), over everything until accepted: the summary, a link to the server's page and
- * « J'accepte ». Neither back nor a tap outside closes it.
+ * « Conditions d'utilisation » (#3), over everything until accepted: a full-screen welcome with the three rules, a link
+ * to the server's page and « J'accepte et je continue ». Neither back nor a tap outside closes it.
  */
 @Composable
-fun TermsDialog(serverUrl: String, onAccept: suspend () -> Unit) {
+fun TermsDialog(serverUrl: String, serverName: String? = null, onAccept: suspend () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    AlertDialog(
+    val colors = MaterialTheme.colorScheme
+    Dialog(
         onDismissRequest = {},
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        modifier = Modifier.testTag("terms.dialog"),
-        title = { Text(Terms.TITLE) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Text(Terms.SUMMARY)
-                TextButton({ runCatching { uriHandler.openUri(AppConfig.termsUrl(serverUrl)) } }, Modifier.testTag("terms.read")) {
-                    Text(Terms.READ, color = Bije.palette.accent)
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false),
+    ) {
+        Surface(Modifier.fillMaxSize().testTag("terms.dialog"), color = colors.background) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Column(
+                        Modifier.widthIn(max = TermsMaxWidth).fillMaxWidth().padding(vertical = Spacing.xl),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        TermsBadge(Icons.Filled.PanTool, size = 88.dp, iconSize = 44.dp)
+                        Spacer(Modifier.height(Spacing.xl))
+                        Text(
+                            Terms.WELCOME, Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(Spacing.s))
+                        Text(Terms.INTRO, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                        // With two accounts or more, which server asks (rule 15): « Sur <nom du serveur> ».
+                        serverName?.let {
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text(
+                                AccountTexts.termsOn(it), Modifier.testTag("terms.server"),
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
+                            )
+                        }
+                        Spacer(Modifier.height(Spacing.xl + Spacing.s))
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
+                            Terms.RULES.zip(TermsRuleIcons).forEachIndexed { index, (rule, icon) ->
+                                TermsRuleRow(rule, icon, Modifier.testTag("terms.rule.$index"))
+                            }
+                        }
+                    }
+                }
+                Column(
+                    Modifier.widthIn(max = TermsMaxWidth).fillMaxWidth().padding(horizontal = Spacing.xl).padding(bottom = Spacing.l),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    TextButton({ runCatching { uriHandler.openUri(AppConfig.termsUrl(serverUrl)) } }, Modifier.testTag("terms.read")) {
+                        Text(Terms.READ, style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+                    }
+                    Spacer(Modifier.height(Spacing.s))
+                    Button(
+                        {
+                            busy = true
+                            scope.launch {
+                                suspendRunCatching { onAccept() }.onFailure { Toast.makeText(context, UserFacingError.message(it), Toast.LENGTH_LONG).show() }
+                                busy = false
+                            }
+                        },
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("terms.accept"), enabled = !busy,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                    ) {
+                        if (busy) {
+                            CircularProgressIndicator(Modifier.size(20.dp), color = colors.onPrimary, strokeWidth = 2.dp)
+                        } else {
+                            Text(Terms.ACCEPT, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                {
-                    busy = true
-                    scope.launch {
-                        suspendRunCatching { onAccept() }.onFailure { Toast.makeText(context, UserFacingError.message(it), Toast.LENGTH_LONG).show() }
-                        busy = false
-                    }
-                },
-                Modifier.testTag("terms.accept"), enabled = !busy,
-            ) { Text(Terms.ACCEPT, fontWeight = FontWeight.SemiBold) }
-        },
-    )
+        }
+    }
+}
+
+private val TermsMaxWidth = 420.dp
+
+/** Same order as [Terms.RULES]: respect, nothing illegal, report and block. */
+private val TermsRuleIcons = listOf(Icons.Filled.Group, Icons.Filled.Block, Icons.Filled.Flag)
+
+/** The brand's round badge: the accent on a tinted disc; decorative, so hidden from screen readers. */
+@Composable
+private fun TermsBadge(icon: ImageVector, size: Dp, iconSize: Dp) {
+    val accent = MaterialTheme.colorScheme.primary
+    Box(Modifier.size(size).clip(CircleShape).background(accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, Modifier.size(iconSize), tint = accent)
+    }
+}
+
+/** One rule: its icon in a tinted badge, the title in bold (a heading) and one grey line. */
+@Composable
+private fun TermsRuleRow(rule: Terms.Rule, icon: ImageVector, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.l), verticalAlignment = Alignment.Top) {
+        TermsBadge(icon, size = 40.dp, iconSize = 22.dp)
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(rule.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(rule.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 /** The sign-up's « J'accepte les conditions d'utilisation » (#3), with the link to the page. */

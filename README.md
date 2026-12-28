@@ -88,7 +88,7 @@ avec une base PostgreSQL et un dossier pour les médias ; il sert aussi l'app we
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/_aT9gZ?referralCode=t3ZYlw)
 
-- Sans terminal : le bouton ci-dessus, expliqué sur la page [Héberger ton serveur](https://justinpar.github.io/bije/heberger.html) (deux champs, puis le premier compte depuis le navigateur avec le code d'installation `SETUP_CODE`).
+- Sans terminal : le bouton ci-dessus, expliqué sur la page [Héberger ton serveur](https://chat.bije.dev/heberger.html) (deux champs, puis le premier compte depuis le navigateur avec le code d'installation `SETUP_CODE`).
 - Railway à la main, Docker, publication du modèle Railway : [`deploy/railway.md`](deploy/railway.md).
 - Configuration : [`server/README.md`](server/README.md).
 
@@ -105,6 +105,8 @@ reçoit le groupe « Modération », où arrivent les signalements. Les apps se 
 | `ios/` | L'app iPhone. `ios/BijeKit/` (tout le code testable), `ios/Bije/` (écrans SwiftUI), projet généré par XcodeGen depuis `ios/project.yml`. Voir [`ios/README.md`](ios/README.md). |
 | `android/` | L'app Android (Kotlin, Jetpack Compose). `android/kit/` (tout le code testable, l'équivalent de BijeKit), `android/app/` (écrans). Voir [`android/README.md`](android/README.md). |
 | `web/` | L'app web (Svelte), servie par le serveur. |
+| `relay/` | Le relais des notifications iPhone, Mac et Android (`bije-relay`), commun à tous les serveurs. Voir [`relay/README.md`](relay/README.md). |
+| `push-core/` | L'envoi vers Apple (APNs) et Google (FCM), partagé par le serveur et le relais. |
 | `deploy/` | Le déploiement : image Docker, scripts de l'instance de référence (compilation, bascule, retour arrière, sauvegardes). Voir [`deploy/README.md`](deploy/README.md). |
 | `contract/` | Exemples JSON de l'API partagés par le serveur et les apps, vérifiés par les tests des deux côtés. Voir [`contract/README.md`](contract/README.md). |
 | `.github/workflows/` | CI/CD du serveur et de l'app Android (GitHub Actions). |
@@ -190,6 +192,7 @@ sans compte Apple).
 | Partie | Commande | Remarque |
 |---|---|---|
 | Serveur | `cd server && cargo test` | Postgres local requis (`TEST_DATABASE_URL`, défaut `postgres://localhost/postgres`) ; inclut `contract_test` (forme des réponses face à `contract/fixtures`) |
+| Relais | `cd relay && cargo test && cargo test -p bije-push` | sans base ; faux Apple et Google |
 | Serveur (lint) | `cd server && cargo clippy --all-targets -- -D warnings` | |
 | App (logique) | `cd ios/BijeKit && swift test` | Sur le Mac, sans simulateur |
 | App (UI) | `xcodebuild test -project ios/Bije.xcodeproj -scheme Bije -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -only-testing:BijeUITests` | Voir `ios/README.md` pour le test de fumée |

@@ -250,6 +250,8 @@ fun ConversationScreen(
     onCreateBijouTitled: (String, Instant?) -> Unit = { _, _ -> onCreateBijou(null) },
     /** The poll form for this conversation, with the question written (« /sondage <question> », #267) or empty. */
     onCreatePoll: (String) -> Unit = {},
+    /** With two accounts or more (multi-server): the server's badge and short name under the title. */
+    server: com.riento.bije.kit.accounts.ServerBadge? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1251,6 +1253,12 @@ fun ConversationScreen(
                                     Text(d?.title ?: "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 headerSubtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                server?.let { badge ->
+                                    Row(Modifier.testTag("conversation.server"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        com.riento.bije.ui.components.ServerBadgeView(badge, 14.dp)
+                                        Text(badge.shortName, style = MaterialTheme.typography.labelSmall, color = palette.secondaryText, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }

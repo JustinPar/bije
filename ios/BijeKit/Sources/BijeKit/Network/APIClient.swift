@@ -6,7 +6,23 @@ public protocol APIClient: Sendable {
     func register(_ request: RegisterRequest) async throws -> SessionResponse
     func login(_ request: LoginRequest) async throws -> SessionResponse
     func logout() async throws
-    func registerPushToken(_ token: String) async throws
+    func registerPushToken(_ request: PushTokenRequest) async throws
+    /// `DELETE /devices/push-token`: this device gets no more push from this server (« Notifications de ce serveur »
+    /// turned off, multi-server rule 10); its push key goes too.
+    func unregisterPushToken() async throws
+    /// `GET /auth/invite/{code}` (public, multi-server rule 11): whether an invitation still works, and who sent it.
+    /// 404 from an older server.
+    func checkInvite(code: String) async throws -> InviteCheckDTO
+    /// `GET /users/me` (multi-server): me, with `server_admin`; 405 from an older server.
+    func me() async throws -> MeDTO
+    /// `GET /server/info` (public): the server's name, short name, colour and logo; 404 from an older server.
+    func serverInfo() async throws -> ServerInfoDTO
+    /// `PATCH /server/info`, the administrator only (403 `forbidden`); 400 out of bounds or a colour off the palette.
+    func updateServerInfo(_ change: ServerInfoChange) async throws -> ServerInfoDTO
+    /// `PUT /server/icon` with a media uploaded as `purpose=avatar`; the administrator only.
+    func setServerIcon(mediaId: String) async throws -> ServerInfoDTO
+    /// `DELETE /server/icon`; the administrator only.
+    func removeServerIcon() async throws -> ServerInfoDTO
     func devices() async throws -> [DeviceDTO]
     func revokeDevice(id: String) async throws
     func users() async throws -> [UserDTO]

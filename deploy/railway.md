@@ -8,7 +8,7 @@ remplit l'adresse du serveur, et pour un compte existant on tape cette adresse.
 Compter un abonnement Railway (le serveur et Postgres tournent en continu) et une dizaine de minutes la première fois.
 
 Le plus simple : le bouton [« Deploy on Railway »](https://railway.com/deploy/_aT9gZ?referralCode=t3ZYlw) (aussi sur la page
-[Héberger ton serveur](https://justinpar.github.io/bije/heberger.html)), qui prépare tout ce qui suit et ne demande que
+[Héberger ton serveur](https://chat.bije.dev/heberger.html)), qui prépare tout ce qui suit et ne demande que
 `OPERATOR_NAME` et `OPERATOR_CONTACT`. Cette page décrit aussi l'installation à la main, et comment publier le modèle
 (dernière section).
 
@@ -60,6 +60,21 @@ Un serveur neuf n'a aucun compte, et on ne crée un compte qu'avec une invitatio
 Le premier compte se crée plus facilement depuis un navigateur, mais l'app accepte aussi le code d'installation (s'il
 fait 16 caractères hexadécimaux), collé avec l'adresse du serveur.
 
+## L'apparence du serveur
+
+Dans les apps, chaque serveur a une pastille : son logo, sinon l'initiale de son nom court sur sa couleur. Le premier
+compte est **l'administrateur du serveur** : il les choisit dans l'app, Réglages › « Mon serveur » (nom, nom court,
+couleur, logo). C'est la façon simple ; rien à régler ici.
+
+Les variables `SERVER_NAME`, `SERVER_SHORT_NAME` et `SERVER_COLOR` sont facultatives : elles donnent seulement les
+valeurs de départ, tant que l'administrateur n'a rien choisi (par défaut : `OPERATOR_NAME`, sinon le domaine ; le
+premier mot du nom, 12 caractères au plus ; aucune couleur). `SERVER_COLOR` est l'une des 8 couleurs de la palette :
+`#2450ff`, `#0f9f6e`, `#e8710a`, `#7c3aed`, `#db2777`, `#0891b2`, `#ca8a04`, `#475569`.
+
+Pour donner ou retirer le rôle d'administrateur, dans un terminal du serveur (section « Inviter les autres » : `railway ssh`) :
+
+    /app/server admin 'Nom de la personne' on     # off pour le retirer ; sans on/off : l'état
+
 ## Le groupe de modération
 
 Un message signalé dans l'app est posté par bije_app dans le groupe de modération, à examiner sous 24 h. Il est **créé
@@ -100,12 +115,18 @@ Toutes les variables sont décrites dans `server/README.md`. Celles qu'une commu
 | `DISK_ALERT_GB` | Prévenir avant que le volume soit plein (défaut 12 Go : le baisser sous la taille du volume). |
 | `VOICE_AUDIO_RETENTION_DAYS` | Effacer les fichiers audio des vocaux après N jours (transcriptions gardées). |
 
-Les notifications push de l'iPhone (APNs) et d'Android (FCM) demandent les clés du compte développeur qui publie
-l'app : un autre serveur ne peut pas les envoyer pour l'instant. Les notifications du site web (Web Push) marchent.
+**Notifications mobiles : aucune pour l'instant.** Celles de l'iPhone, du Mac et d'Android passeront par le relais
+des notifications de Bije (#13), mais aucun relais public n'est encore en service et le serveur n'en a pas d'adresse
+par défaut : sans `PUSH_RELAY_URL`, `GET /health` dit `push: "off"` et les apps ne reçoivent aucune notification (elles
+voient les nouveaux messages en s'ouvrant). Les notifications du navigateur (Web Push, le site web) marchent, elles,
+sans relais. Quand un relais existera, ce sera sans rien configurer : le serveur s'enregistrera seul au démarrage (son
+adresse publique doit être joignable, ce que donne le domaine Railway), le relais ne verra pas le contenu, chiffré pour
+chaque appareil, et `GET /health` dira `push: "relay"`. D'ici là, un relais qu'on héberge soi-même (`relay/README.md`)
+se donne avec `PUSH_RELAY_URL` ; `PUSH_RELAY_URL=off` coupe le relais.
 
 ## Une IA sur une machine de son tailnet
 
-L'image sait rejoindre un tailnet [Tailscale](https://tailscale.com), comme le serveur alwaysdata : `tailscaled` tourne
+L'image sait rejoindre un tailnet [Tailscale](https://tailscale.com) : `tailscaled` tourne
 en mode *userspace* (sans droits réseau particuliers) et ouvre un proxy HTTP sur `127.0.0.1:8301`, par lequel passent
 les appels à l'IA et à la transcription (`AI_PROXY`). Le reste (navigateurs, apps, push) ne passe pas par Tailscale.
 

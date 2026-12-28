@@ -15,6 +15,9 @@ struct ConversationView: View {
 
     let conversationId: String
     @Environment(LiveSession.self) private var live
+    /// The conversation's account (multi-server), and every account for its badge; absent in previews.
+    @Environment(\.accountId) private var accountId
+    @Environment(AccountManager.self) private var accounts: AccountManager?
     /// How to leave this screen, kept out of `body` (#249): see `LeaveCapture`.
     @State private var leave = LeaveBox()
     /// Absent in previews.
@@ -1335,7 +1338,17 @@ struct ConversationView: View {
             if let subtitle = headerSubtitle {
                 Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
+            // Two accounts or more: the server's badge and short name under the title (multi-server spec).
+            if let badge = serverBadge {
+                ServerNameLabel(badge: badge, font: .caption2)
+                    .accessibilityIdentifier("conversation.header.server")
+            }
         }
+    }
+
+    private var serverBadge: ServerBadge? {
+        guard let accounts, accounts.hasSeveralAccounts, let accountId else { return nil }
+        return accounts.badges[accountId]
     }
 
     /// nil (its own width) while it fits between the back button and the screen's edge, mirrored on
@@ -1717,6 +1730,7 @@ struct ConversationView: View {
         guard let navigator else { return }
         navigator.notifiedMessage = NotifiedMessage(conversationId: message.conversationId, messageId: message.id,
                                                     seq: message.seq)
+        navigator.pendingAccountId = accountId
         navigator.pendingConversationId = message.conversationId
     }
 
@@ -2311,13 +2325,15 @@ struct ConversationView: View {
             error = "Termine la modification du message avant de joindre un fichier."
             return
         }
+        // In this server's folder: its logout deletes only its own staged files (multi-server rule 13).
+        let directory = StagedFile.directory(for: live.serverURL)
         Task {
             do {
                 let staged = try await Task.detached(priority: .userInitiated) { () throws -> StagedFile in
                     // A picked or dropped file is outside the sandbox: access is granted for this file.
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    return try StagedFile.stage(copying: url, mime: FileType.mime(of: url))
+                    return try StagedFile.stage(copying: url, mime: FileType.mime(of: url), directory: directory)
                 }.value
                 setPendingFile(staged)
             } catch {

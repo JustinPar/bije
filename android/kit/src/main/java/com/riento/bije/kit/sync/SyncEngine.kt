@@ -78,6 +78,10 @@ class SyncEngine(
     @Volatile
     var onPublicGroupsChanged: (() -> Unit)? = null
 
+    /** `server.updated` came (multi-server): the server's name, colour or logo changed, `/server/info` is to be read again. */
+    @Volatile
+    var onServerUpdated: (() -> Unit)? = null
+
     suspend fun sync() {
         val (pass, start) = lock.withLock {
             running?.let {
@@ -136,6 +140,7 @@ class SyncEngine(
             if (response.snapshot != null || response.events.any { it.payload == EventPayload.QuickReactionsChanged }) quickReactionsStale = true
             if (response.snapshot != null || response.events.any { it.payload == EventPayload.SettingsChanged }) settingsStale = true
             if (response.snapshot != null || response.events.any { it.payload == EventPayload.PublicGroupsChanged }) onPublicGroupsChanged?.invoke()
+            if (response.events.any { it.payload == EventPayload.ServerUpdated }) onServerUpdated?.invoke()
             val snapshot = response.snapshot
             if (snapshot != null) {
                 store.applySnapshot(snapshot, response.cursor, generation)

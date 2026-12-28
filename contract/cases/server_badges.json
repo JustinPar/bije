@@ -1,0 +1,134 @@
+{
+  "description": "Couleur affichée de la pastille de chaque compte (sans image ni logo). Ordre : mes couleurs choisies sont réservées d'abord ; puis, dans l'ordre d'ajout des comptes, chacun prend la couleur du serveur, sinon sa couleur dérivée (server_color.json), et si elle est déjà prise, la suivante libre dans l'ordre de la palette (en boucle). Une couleur choisie par moi doit être dans la palette. Si les 8 sont prises, la couleur de base est gardée.",
+  "palette": [
+    "#2450ff",
+    "#0f9f6e",
+    "#e8710a",
+    "#7c3aed",
+    "#db2777",
+    "#0891b2",
+    "#ca8a04",
+    "#475569"
+  ],
+  "scenarios": [
+    {
+      "name": "deux serveurs de même couleur : le plus récent prend la suivante libre",
+      "accounts": [
+        {
+          "id": "a",
+          "server_color": "#2450ff",
+          "derived": null
+        },
+        {
+          "id": "b",
+          "server_color": "#2450ff",
+          "derived": null
+        }
+      ],
+      "expected": {
+        "a": "#2450ff",
+        "b": "#0f9f6e"
+      }
+    },
+    {
+      "name": "ma couleur choisie est réservée d'abord, même sur un compte récent",
+      "accounts": [
+        {
+          "id": "a",
+          "server_color": "#0f9f6e",
+          "derived": null
+        },
+        {
+          "id": "b",
+          "server_color": "#2450ff",
+          "mine": "#0f9f6e",
+          "derived": null
+        }
+      ],
+      "expected": {
+        "a": "#e8710a",
+        "b": "#0f9f6e"
+      }
+    },
+    {
+      "name": "couleur dérivée en collision avec une couleur de serveur",
+      "accounts": [
+        {
+          "id": "a",
+          "server_color": "#ca8a04",
+          "derived": null
+        },
+        {
+          "id": "b",
+          "address": "https://rando.example.org",
+          "derived": "#ca8a04"
+        }
+      ],
+      "expected": {
+        "a": "#ca8a04",
+        "b": "#475569"
+      }
+    },
+    {
+      "name": "palette pleine : on revient en boucle",
+      "accounts": [
+        {
+          "id": "0",
+          "server_color": "#2450ff",
+          "derived": null
+        },
+        {
+          "id": "1",
+          "server_color": "#0f9f6e",
+          "derived": null
+        },
+        {
+          "id": "2",
+          "server_color": "#e8710a",
+          "derived": null
+        },
+        {
+          "id": "3",
+          "server_color": "#7c3aed",
+          "derived": null
+        },
+        {
+          "id": "4",
+          "server_color": "#db2777",
+          "derived": null
+        },
+        {
+          "id": "5",
+          "server_color": "#0891b2",
+          "derived": null
+        },
+        {
+          "id": "6",
+          "server_color": "#ca8a04",
+          "derived": null
+        },
+        {
+          "id": "7",
+          "server_color": "#475569",
+          "derived": null
+        },
+        {
+          "id": "x",
+          "server_color": "#2450ff",
+          "derived": null
+        }
+      ],
+      "expected": {
+        "0": "#2450ff",
+        "1": "#0f9f6e",
+        "2": "#e8710a",
+        "3": "#7c3aed",
+        "4": "#db2777",
+        "5": "#0891b2",
+        "6": "#ca8a04",
+        "7": "#475569",
+        "x": "#2450ff"
+      }
+    }
+  ]
+}

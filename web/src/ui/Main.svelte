@@ -21,6 +21,8 @@
   import BijouComposer from './BijouComposer.svelte'
   import TermsSheet from './TermsSheet.svelte'
   import { needsTerms } from '../lib/logic/report'
+  import { pageTitle } from '../lib/logic/serverInfo'
+  import ServerBadge from './ServerBadge.svelte'
 
   let { session, onSignOut, onAccountDeleted }: { session: Session; onSignOut: () => void; onAccountDeleted: () => void } = $props()
   let menuOpen = $state(false)
@@ -87,7 +89,7 @@
     unreadTotal(Object.values(session.data.conversations).map((c) => unreadState(c.last_seq, session.data.members[c.id]?.[session.me.id]))),
   )
   $effect(() => {
-    document.title = totalUnread > 0 ? `(${totalUnread}) Bije` : 'Bije'
+    document.title = pageTitle(session.serverInfo?.name ?? null, totalUnread)
   })
   // Messages read here or on another device: their notifications go away (#82).
   const lastReadSeqs = $derived(
@@ -129,7 +131,14 @@
       <BijouxList {session} selectedId={bijouId} onSelect={(id) => router.go(`/b/${id}`)} onCreate={() => (creatingBijou = true)} />
     {:else}
     <header>
-      <img class="logo" src="/bije-logo.svg" alt="Bije" />
+      {#if session.serverInfo}
+        <div class="server" data-testid="server-header">
+          <ServerBadge info={session.serverInfo} size={30} />
+          <h1 class="server-name" title={session.serverInfo.name}>{session.serverInfo.name}</h1>
+        </div>
+      {:else}
+        <img class="logo" src="/bije-logo.svg" alt="Bije" />
+      {/if}
       <div class="me">
         <PublicGroupsButton hasNew={session.hasNewPublicGroups} onclick={() => (publicGroupsOpen = true)} />
         <button class="new-button" onclick={() => (newOpen = true)} title="Nouvelle conversation" aria-label="Nouvelle conversation" aria-haspopup="dialog" data-testid="new-conversation-button">
@@ -203,6 +212,8 @@
   .sidebar { background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; }
   .logo { height: 26px; }
+  .server { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .server-name { margin: 0; font-size: 1.05em; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .me { position: relative; display: flex; align-items: center; gap: 6px; }
   .me-button { border: 0; background: none; padding: 0; border-radius: 50%; display: grid; }
   .new-button { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--accent); display: grid; place-items: center; padding: 0; }

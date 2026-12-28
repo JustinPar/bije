@@ -1,0 +1,37 @@
+[package]
+name = "bije-relay"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Relays every Bije server's encrypted notifications to Apple and Google (#13)."
+
+[[bin]]
+name = "bije-relay"
+path = "src/main.rs"
+
+[lib]
+name = "bije_relay"
+path = "src/lib.rs"
+
+[dependencies]
+bije-push = { path = "../push-core" }
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "sync"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+# The server tokens' HMAC-SHA256 (already in the tree through bije-push).
+ring = "0.17"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+anyhow = "1"
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

@@ -61,6 +61,22 @@ interface ApiClient {
     suspend fun logout()
     /** This device's FCM token (`POST /devices/push-token`). */
     suspend fun registerPushToken(fcmToken: String)
+    /** The same, with this account's push relay key (#13) and `computes_badge`. */
+    suspend fun registerPushKey(fcmToken: String, key: com.riento.bije.kit.push.PushKey?)
+    /** `DELETE /devices/push-token`: this server pushes nothing more to this device (« Notifications de ce serveur » off). */
+    suspend fun deletePushToken()
+    /** `GET /auth/invite/{code}` (public, « Rejoindre »): whether the invitation is valid, and who sent it. */
+    suspend fun inviteInfo(code: String): com.riento.bije.kit.model.InviteInfoDto
+    /** `GET /users/me`: my user and whether I administer the server. */
+    suspend fun me(): com.riento.bije.kit.model.MeDto
+    /** `GET /server/info` (public); 404 from a server older than the multi-server. */
+    suspend fun serverInfo(): com.riento.bije.kit.model.ServerInfoDto
+    /** `PATCH /server/info` (server admin; 403 `forbidden` otherwise), body from `Requests.serverInfo`. */
+    suspend fun updateServerInfo(body: JsonObject): com.riento.bije.kit.model.ServerInfoDto
+    /** `PUT /server/icon` (server admin): the logo, uploaded first with `purpose=avatar`. */
+    suspend fun setServerIcon(mediaId: String): com.riento.bije.kit.model.ServerInfoDto
+    /** `DELETE /server/icon` (server admin). */
+    suspend fun deleteServerIcon(): com.riento.bije.kit.model.ServerInfoDto
     suspend fun devices(): List<DeviceDto>
     suspend fun revokeDevice(id: String)
     suspend fun users(): List<UserDto>

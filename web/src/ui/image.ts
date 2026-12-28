@@ -34,6 +34,34 @@ export async function toJpeg(file: Blob): Promise<Blob> {
   return blob
 }
 
+/** The centred square of an image (its short side), drawn at `max` px at most: the server's icon (spec 2026-12-27). */
+export function squareCrop(width: number, height: number, max = 512): { x: number; y: number; side: number; size: number } {
+  const side = Math.min(width, height)
+  return { x: Math.round((width - side) / 2), y: Math.round((height - side) / 2), side, size: Math.min(side, max) }
+}
+
+/** A square JPEG of the picture's centre, 512 px at most, for the server's icon. */
+export async function toSquareJpeg(file: Blob): Promise<Blob> {
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch {
+    throw new UnreadableImage('unreadable image')
+  }
+  const { x, y, side, size } = squareCrop(bitmap.width, bitmap.height)
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, size, size)
+  context.drawImage(bitmap, x, y, side, side, 0, 0, size, size)
+  bitmap.close()
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY))
+  if (!blob) throw new UnreadableImage('encoding failed')
+  return blob
+}
+
 export function isImageFile(file: File): boolean {
   return file.type.startsWith('image/') || /\.(heic|heif)$/i.test(file.name)
 }

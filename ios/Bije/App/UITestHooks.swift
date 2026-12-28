@@ -64,6 +64,8 @@ import SwiftUI
 ///   -BijeUITestCommands (with fixtures): the « / » menu offers `commandsFixture` (the server's list of #267).
 ///   -BijeUITestOpenConversation <id>: that conversation opens once the session has started.
 ///   -BijeUITestDraft <text> (with fixtures): the composer of the first conversation opened starts with that text.
+///   -BijeUITestTermsPending (with fixtures): my settings say I have not accepted the terms, so the blocking
+///     « Bienvenue sur Bije » sheet shows at launch; « J'accepte et je continue » fails (no server) and shows its error.
 ///   With fixtures, a change to my own quick-reaction lists is written straight to the store.
 ///   With fixtures, the server has settings (the switches show), at their defaults unless said
 ///     otherwise above (others' styles hidden, no choice for any conversation); a change, general or
@@ -97,6 +99,7 @@ enum UITestHooks {
     }
     static var statsFixtures: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestStats") }
     static var publicGroupsFixtures: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestPublicGroups") }
+    static var termsPendingFixture: Bool { ProcessInfo.processInfo.arguments.contains("-BijeUITestTermsPending") }
     /// In the server's order: the new groups first, then by name.
     static let publicGroupsFixture = [
         PublicConversationDTO(id: "voisins", title: "Voisins", description: "Entraide et apéros de l'immeuble, "
@@ -275,7 +278,7 @@ enum UITestHooks {
         if arguments.contains("-BijeUITestQuickReactions") {
             try! store.replaceQuickReactionPrefs(QuickReactionsResponse(global: quickReactionsFixture))
         }
-        try! store.replaceSettings(SettingsDTO())
+        try! store.replaceSettings(SettingsDTO(termsAccepted: !termsPendingFixture))
         if bijouxFixtures { try! store.save(bijoux: PreviewData.bijoux(now: bijouxNow)) }
         return store
     }
@@ -465,8 +468,9 @@ enum UITestHooks {
     /// The delay counts from the moment a conversation is open, so the test does not depend on
     /// how long the launch took.
     @MainActor
-    static func scheduleNotificationTap(on navigator: AppNavigator, session: SessionController) {
+    static func scheduleNotificationTap(on navigator: AppNavigator, accounts: AccountManager) {
         let defaults = UserDefaults.standard
+        let session = FirstSession(accounts: accounts)
         if let bijouId = defaults.string(forKey: "BijeUITestNotificationBijou") {
             Task { @MainActor in
                 while session.live == nil { try? await Task.sleep(for: .milliseconds(100)) }
@@ -500,6 +504,13 @@ enum UITestHooks {
             navigator.pendingConversationId = id
         }
     }
+}
+
+/// The first account's session, as the single session the UI test hooks wait for.
+@MainActor
+struct FirstSession {
+    let accounts: AccountManager
+    var live: LiveSession? { accounts.lives.first?.live }
 }
 
 /// A dot the fixtures show in place of the session's (`publicGroupsDot`).

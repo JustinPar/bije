@@ -17,13 +17,17 @@ public struct ShareTargets: Codable, Equatable, Sendable {
         public var avatarMediaId: String?
         /// A group's emoji in place of a photo, nil otherwise (and in a file written by an older app).
         public var avatarEmoji: String?
+        /// The list's order across accounts (multi-server); nil in a file written by an older app.
+        public var lastActivity: Date?
 
-        public init(id: String, kind: ConversationKind, title: String, avatarMediaId: String?, avatarEmoji: String? = nil) {
+        public init(id: String, kind: ConversationKind, title: String, avatarMediaId: String?, avatarEmoji: String? = nil,
+                    lastActivity: Date? = nil) {
             self.id = id
             self.kind = Self.wire(kind)
             self.title = title
             self.avatarMediaId = avatarMediaId
             self.avatarEmoji = avatarEmoji
+            self.lastActivity = lastActivity
         }
 
         public var conversationKind: ConversationKind {
@@ -49,18 +53,32 @@ public struct ShareTargets: Codable, Equatable, Sendable {
     public var me: String
     /// Most recent first, as in the list.
     public var conversations: [Conversation]
+    /// The account (`Account.id`) this file is of; nil in a file written by an older app (the main account's).
+    public var accountId: String?
 
-    public init(serverURL: URL, me: String, conversations: [Conversation]) {
+    public init(serverURL: URL, me: String, conversations: [Conversation], accountId: String? = nil) {
         self.serverURL = serverURL
         self.me = me
         self.conversations = conversations
+        self.accountId = accountId
     }
 
     /// From the conversation list (`Queries.conversationList`), in its order.
-    public init(serverURL: URL, me: String, items: [ConversationListItem]) {
+    public init(serverURL: URL, me: String, items: [ConversationListItem], accountId: String? = nil) {
         self.init(serverURL: serverURL, me: me, conversations: items.map {
-            Conversation(id: $0.id, kind: $0.kind, title: $0.title, avatarMediaId: $0.avatarMediaId, avatarEmoji: $0.avatarEmoji)
-        })
+            Conversation(id: $0.id, kind: $0.kind, title: $0.title, avatarMediaId: $0.avatarMediaId, avatarEmoji: $0.avatarEmoji,
+                         lastActivity: $0.lastActivity)
+        }, accountId: accountId)
+    }
+
+    /// One file per account: the main account keeps `ShareTargets.json`, the others `ShareTargets-<id>.json`.
+    public static func fileName(for accountId: String) -> String {
+        accountId == Account.mainId ? fileName : "ShareTargets-\(accountId).json"
+    }
+
+    /// The account's file in the App Group's container; nil without the entitlement.
+    public static func url(for accountId: String) -> URL? {
+        containerURL?.appendingPathComponent(fileName(for: accountId), isDirectory: false)
     }
 
     /// The App Group shared by the app and its share extension (both entitlements). The iPhone's; the Mac's is
