@@ -63,6 +63,19 @@ async fn decide(app: &TestApp, params: &[(String, String)], name: &str, password
     app.no_redirect().post(app.url("/oauth/authorize")).form(&form).send().await.unwrap()
 }
 
+/// What a browser submits for the consent page as it is served: the named fields inside `<form>`, and a checkbox
+/// only when it is ticked.
+fn submitted_fields(html: &str) -> Vec<(String, String)> {
+    let form = html.split_once("<form").and_then(|(_, rest)| rest.split_once("</form>")).expect("a form").0;
+    let attr = |tag: &str, name: &str| tag.split_once(&format!(" {name}=\"")).and_then(|(_, v)| v.split_once('"')).map(|(v, _)| v.to_string());
+    form.split("<input")
+        .skip(1)
+        .map(|rest| rest.split_once('>').expect("a closed tag").0)
+        .filter(|tag| !tag.contains(" disabled") && (attr(tag, "type").as_deref() != Some("checkbox") || tag.contains(" checked")))
+        .filter_map(|tag| Some((attr(tag, "name")?, attr(tag, "value").unwrap_or_default())))
+        .collect()
+}
+
 /// The query of a redirect's `Location`.
 fn location_query(resp: &reqwest::Response) -> std::collections::HashMap<String, String> {
     let location = resp.headers().get("location").expect("Location").to_str().unwrap();
@@ -232,6 +245,34 @@ async fn the_full_flow_connects_an_agent_that_only_reaches_mcp() {
     assert_eq!(agent["has_push"], false);
     let app_device = devices["devices"].as_array().unwrap().iter().find(|d| d["current"] == true).unwrap();
     assert_eq!(app_device["kind"], "app");
+}
+
+/// The other tests post `write=on` themselves: this one submits the page as a browser does.
+#[tokio::test]
+async fn the_page_grants_writing_when_its_box_stays_ticked() {
+    let app = TestApp::spawn().await;
+    app.register("Léa").await;
+    let client_id = register_client(&app, "Test Agent", &[REDIRECT]).await;
+    for (ticked, expected) in [(true, "bije.read bije.write"), (false, "bije.read")] {
+        let (verifier, challenge) = pkce();
+        let html = show(&app, &auth_params(&client_id, REDIRECT, &challenge)).await.text().await.unwrap();
+        let mut form = submitted_fields(&html);
+        if !ticked {
+            form.retain(|(name, _)| name != "write");
+        }
+        for (name, value) in [("display_name", "Léa"), ("password", "correct horse"), ("decision", "allow")] {
+            form = with(form, name, value);
+        }
+        let resp = app.no_redirect().post(app.url("/oauth/authorize")).form(&form).send().await.unwrap();
+        assert_eq!(resp.status(), 303);
+        let code = location_query(&resp)["code"].clone();
+        let (status, body) = token(&app, &[
+            ("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", REDIRECT),
+            ("client_id", &client_id), ("code_verifier", &verifier),
+        ]).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["scope"], expected, "write box ticked: {ticked}");
+    }
 }
 
 #[tokio::test]
