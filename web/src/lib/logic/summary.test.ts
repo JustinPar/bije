@@ -68,6 +68,7 @@ describe('SummaryGate on leaving (F3)', () => {
 describe('summaryProblem', () => {
   it('maps the server errors to the apps’ texts', () => {
     expect(summaryProblem(new ApiError(400, 'bad_request', 'nothing to summarize'))).toEqual({ title: 'Rien à résumer', message: 'Tu as tout lu.', retry: false })
+    expect(summaryProblem(new ApiError(403, 'ai_cloud_disabled', 'no'))).toMatchObject({ title: 'L’IA n’est pas autorisée ici', retry: false })
     expect(summaryProblem(new ApiError(503, 'ai_unavailable', 'off'))).toEqual({ title: 'L’IA est hors ligne', message: 'La messagerie fonctionne, réessaie le résumé plus tard.', retry: true })
     expect(summaryProblem(new ApiError(504, 'ai_timeout', 'slow'))).toEqual({ title: 'L’IA a mis trop de temps', message: 'Le modèle est peut-être en train de démarrer.', retry: true })
     expect(summaryProblem(new ApiError(0, 'network', 'down'))).toEqual({ title: 'Résumé impossible', message: 'Pas de connexion au serveur.', retry: true })

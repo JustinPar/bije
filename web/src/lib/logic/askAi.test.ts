@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/client'
 import type { AskAnswer, Message } from '../api/types'
 import { AskAi, askFailure, askQuestion, askShown, ASK_TEXT, canRetry, failureText, searchedLine, sourceLine, type AskLoader, type AskState, type AskSupport } from './askAi'
+import { AI_NOT_ALLOWED } from './aiConsent'
 
 const message = (fields: Partial<Message> = {}): Message => ({
   id: 'm1', conversation_id: 'c1', seq: 13, author_id: 'u1', kind: 'text', body: 'On fait ça le 12 chez Tom', media_id: null, reply_to_id: null,
@@ -34,6 +35,7 @@ describe('« Demander à l’IA »: the texts', () => {
   })
 
   it.each([
+    [new ApiError(403, 'ai_cloud_disabled', ''), 'notAllowed', AI_NOT_ALLOWED, false],
     [new ApiError(503, 'ai_unavailable', ''), 'unavailable', 'L’IA est indisponible pour le moment.', true],
     [new ApiError(504, 'ai_timeout', ''), 'timeout', 'L’IA met trop de temps, réessaie plus tard.', true],
     // The browser gave up first (300 s and more): too long as well.

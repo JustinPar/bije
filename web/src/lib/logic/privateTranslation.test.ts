@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/client'
 import type { Message } from '../api/types'
 import { keepsTranslation, languageName, offersTranslation, translatedText, translationError, TRANSLATION_TEXT } from './privateTranslation'
+import { AI_NOT_ALLOWED } from './aiConsent'
 
 const base: Message = {
   id: 'm1', conversation_id: 'c1', seq: 1, author_id: 'u1', kind: 'text', body: 'See you Saturday?', media_id: null,
@@ -67,6 +68,7 @@ describe('languageName', () => {
 
 describe('translationError', () => {
   it('says the AI is unavailable on 503 and 504', () => {
+    expect(translationError(new ApiError(403, 'ai_cloud_disabled', 'not allowed'), languages)).toBe(AI_NOT_ALLOWED)
     expect(translationError(new ApiError(503, 'ai_unavailable', 'ai unavailable'), languages)).toBe(TRANSLATION_TEXT.unavailable)
     expect(translationError(new ApiError(504, 'ai_timeout', 'ai timeout'), languages)).toBe('Traduction impossible pour l’instant, réessaie plus tard')
   })

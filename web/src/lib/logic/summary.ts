@@ -2,6 +2,7 @@
 // SummaryGate, iPhone SummarySheet). Contract: `POST /conversations/{id}/ai/summary`.
 
 import { ApiError } from '../api/client'
+import { AI_NOT_ALLOWED, isAiNotAllowed } from './aiConsent'
 
 /** From this many unread messages at the opening, the conversation offers the summary. */
 export const SUMMARY_THRESHOLD = 10
@@ -81,6 +82,7 @@ export interface SummaryProblem {
 export function summaryProblem(error: unknown): SummaryProblem {
   if (error instanceof ApiError) {
     if (error.status === 400) return { title: 'Rien à résumer', message: 'Tu as tout lu.', retry: false }
+    if (isAiNotAllowed(error)) return { title: 'L’IA n’est pas autorisée ici', message: AI_NOT_ALLOWED, retry: false }
     if (error.code === 'ai_unavailable') return { title: 'L’IA est hors ligne', message: 'La messagerie fonctionne, réessaie le résumé plus tard.', retry: true }
     if (error.code === 'ai_timeout') return { title: 'L’IA a mis trop de temps', message: 'Le modèle est peut-être en train de démarrer.', retry: true }
     if (error.status === 0) return failed('Pas de connexion au serveur.')

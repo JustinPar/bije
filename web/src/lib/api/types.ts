@@ -34,6 +34,76 @@ export interface ServerInfo {
   /** `<PUBLIC_URL>/server/icon?v=…`; null: the short name's first letter on the colour. */
   icon_url: string | null
   updated_at: Timestamp
+  /** The outside AI service; null: the AI runs at home, or there is none. Absent from an older server: null. */
+  ai_service?: AiService | null
+}
+
+/** The company the AI's requests go to. */
+export interface AiService {
+  /** What `Conversation.ai_cloud_provider` equals once allowed. */
+  id: string
+  name: string
+}
+
+export type AiFailureKind = 'quota' | 'auth' | 'rate_limited' | 'overloaded' | 'unreachable' | 'model' | 'too_long' | 'refused' | 'rejected' | 'malformed'
+  | 'cancelled' | 'timeout' | 'no_runtime' | 'crashed'
+
+export interface AiProviderInfo {
+  id: string
+  name: string
+  needs_key: boolean
+  needs_url: boolean
+  /** `search`: the whole internet; `pages`: only the pages linked in the conversation. */
+  web: string
+  code: boolean
+  /** The default first; any other id may be typed. */
+  models: string[]
+}
+
+export interface AiUsage {
+  today: number
+  daily_limit: number | null
+  month: number
+  month_input_tokens: number
+  month_output_tokens: number
+}
+
+/** `GET /server/ai` (the administrator): never the key. */
+export interface AiSettings {
+  /** Chosen in « Mon serveur »; false: from the server's variables. */
+  saved: boolean
+  /** An id of `providers`, or `none`. */
+  provider: string
+  model: string
+  base_url: string | null
+  has_key: boolean
+  key_lost: boolean
+  web: boolean
+  code: boolean
+  service: AiService | null
+  last_failure: { kind: AiFailureKind; status: number | null; at: Timestamp } | null
+  usage: AiUsage
+  providers: AiProviderInfo[]
+}
+
+export interface AiSettingsRequest {
+  provider: string
+  model?: string
+  base_url?: string | null
+  /** Absent: the saved key, for the same provider and address; null: none. */
+  api_key?: string | null
+  web: boolean
+  code: boolean
+}
+
+export interface AiTest {
+  ok: boolean
+  kind: AiFailureKind | null
+  status: number | null
+  detail: string | null
+  duration_ms: number
+  web: boolean
+  code: boolean
 }
 
 export interface Conversation {
@@ -60,6 +130,8 @@ export interface Conversation {
   /** External AI agents (MCP) cannot see it: the group's flag, or either member's refusal in a direct conversation.
    *  Absent from older servers: the switch stays hidden. */
   agents_blocked?: boolean
+  /** The outside AI service an admin allowed to read this group (`AiService.id`), null: none. Absent from older servers. */
+  ai_cloud_provider?: string | null
   /** The Bijou whose discussion this is; null or absent (older servers) for any other conversation. */
   bijou_id?: Uuid | null
 }
@@ -533,6 +605,8 @@ export interface AskAnswer {
   /** The searches made, as worded. */
   queries: string[]
   model: string
+  /** Some of my conversations were left out: an outside AI service may not read them. Absent from older servers: false. */
+  partial?: boolean
 }
 
 /** `Settings` as the server sends them: one older than 2026-10-20 leaves `conversations` out. */

@@ -14,6 +14,8 @@
   import type { Bijou, Leaderboard as Board, User, Uuid } from '../lib/api/types'
   import { addableUsers, groupActionError, groupTitleError, MAX_GROUP_TITLE } from '../lib/logic/newConversation'
   import { MUTE_CHOICES, muteSegment, muteState, muteUntil, type MuteChoice } from '../lib/logic/mute'
+  import { ApiError } from '../lib/api/client'
+  import { cloudAi, cloudAiHint, cloudAiQuestion, cloudAiTitle } from '../lib/logic/aiConsent'
   import { AGENTS_TITLE, agentsFooter, agentsState, agentsSwitchOn, canSwitchAgents } from '../lib/logic/agents'
   import { conversationPhoto, personPhoto } from '../lib/logic/avatarViewer'
   import { memberCountText } from '../lib/logic/publicGroups'
@@ -119,6 +121,10 @@
     (id) => session.data.users[id]?.display_name ?? '?') : null)
   const canAgents = $derived(conversation ? canSwitchAgents(conversation, session.data.members[conversationId], session.me.id) : false)
   let savingAgents = $state(false)
+  /** The outside AI service and whether this group allowed it; null when the server's AI runs at home. */
+  const cloud = $derived(conversation ? cloudAi(conversation, session.serverInfo) : null)
+  let savingCloud = $state(false)
+  let cloudError = $state('')
   let agentsError = $state('')
   /** False once the server said it has no leaderboard: no Classement button. */
   let leaderboardAvailable = $state(true)
@@ -373,6 +379,32 @@
     was = { description: conversation?.description ?? null, ai_instructions: conversation?.ai_instructions ?? null }
     error = ''
     editing = field
+  }
+
+  /** The outside AI box: allowing is asked again with what it means, withdrawing is saved at once. */
+  function switchCloudAi(event: Event) {
+    const box = event.currentTarget as HTMLInputElement
+    const on = box.checked
+    box.checked = !on
+    cloudError = ''
+    if (!cloud) return
+    const service = cloud.service
+    if (on) confirming = { ...cloudAiQuestion(service), danger: false, run: () => saveCloudAi(service.id) }
+    else void saveCloudAi(null)
+  }
+
+  async function saveCloudAi(serviceId: string | null) {
+    savingCloud = true
+    cloudError = ''
+    try {
+      await session.setCloudAi(conversationId, serviceId)
+    } catch (e) {
+      // 400: the administrator changed the service meanwhile. The switch then names the new one.
+      if (e instanceof ApiError && e.status === 400) void session.loadServerInfo()
+      cloudError = aboutSaveError(e)
+    } finally {
+      savingCloud = false
+    }
   }
 
   /** The agents box: saved at once; on failure it goes back to what the server has. */
@@ -787,7 +819,7 @@
             {/if}
           </section>
         {/if}
-        {#if showInstructions || showMemory || agents}
+        {#if showInstructions || showMemory || agents || cloud}
           <section data-testid="info-ai">
             <h3>IA</h3>
             {#if showInstructions}
@@ -822,6 +854,20 @@
                 {/if}
                 {#if isAdmin}<p class="hint" data-testid="ai-memory-help">{AI_MEMORY.help}</p>{/if}
                 {#if memoryError}<p class="error-text" role="alert">{memoryError}</p>{/if}
+              </div>
+            {/if}
+            {#if cloud}
+              <div data-testid="info-cloud-ai">
+                {#if isGroup && isAdmin}
+                  <label class="toggle">
+                    <input type="checkbox" checked={cloud.allowed} onchange={switchCloudAi} disabled={savingCloud} data-testid="cloud-ai-toggle" />
+                    {cloudAiTitle(cloud.service)}
+                  </label>
+                {:else if isGroup}
+                  <p class="state-row"><span>{cloudAiTitle(cloud.service)}</span><span class="state">{cloud.allowed ? 'Autorisée' : 'Non autorisée'}</span></p>
+                {/if}
+                <p class="hint" data-testid="cloud-ai-hint">{cloudAiHint(cloud, isGroup, isAdmin)}</p>
+                {#if cloudError}<p class="error-text" role="alert">{cloudError}</p>{/if}
               </div>
             {/if}
             {#if agents}
