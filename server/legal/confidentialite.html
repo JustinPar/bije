@@ -102,20 +102,20 @@ texte des recherches n'est ni écrit sur disque ni journalisé par Bije ; il res
 </ul>
 
 <h2>Notifications</h2>
-<p>Sur iPhone, Mac et Android, les notifications passent par le <strong>relais des notifications de Bije</strong>, un
-service de l'éditeur de l'app, seul à détenir ses clés d'Apple et de Google. À l'activation des notifications, l'app
-crée sur ton appareil une paire de clés et envoie à ce serveur sa clé publique, qu'il garde avec ton jeton de
-notification. Le serveur chiffre chaque notification (nom de l'expéditeur, conversation, aperçu du message) pour cette
-clé : seule l'app de ton appareil peut la lire.</p>
+<p>Sur iPhone, Mac et Android, ce serveur confie chaque notification (nom de l'expéditeur, conversation, aperçu du
+message) au service d'Apple (APNs) ou de Google (Firebase Cloud Messaging), de l'une de deux façons :</p>
 <ul>
-  <li>Le relais voit quel serveur envoie une notification, à quel jeton d'appareil, à quelle heure, et la taille du
-  message chiffré. Il ne voit ni l'expéditeur, ni la conversation, ni le texte, et n'en garde aucune trace écrite
-  au-delà de ses journaux techniques (serveur, plateforme, résultat).</li>
-  <li>Apple et Google voient la même chose, plus un texte de repli en clair, « Nouveau message », affiché si l'app ne
-  peut pas déchiffrer la notification.</li>
-  <li>Une ancienne version de l'app, sans clé, reçoit encore ses notifications en clair (nom de l'expéditeur, nom de la
-  conversation, aperçu du message), envoyées directement par ce serveur, tant que cet envoi direct est maintenu. Il
-  sert aussi de repli, en clair, quand le relais ne répond pas.</li>
+  <li><strong>Par le relais des notifications de Bije</strong>, un service de l'éditeur de l'app, quand il est en
+  service. À l'activation des notifications, l'app crée sur ton appareil une paire de clés et envoie à ce serveur sa
+  clé publique, qu'il garde avec ton jeton de notification. Le serveur chiffre la notification pour cette clé : seule
+  l'app de ton appareil peut la lire. Le relais voit quel serveur envoie une notification, à quel jeton d'appareil, à
+  quelle heure, et la taille du message chiffré ; il ne voit ni l'expéditeur, ni la conversation, ni le texte, et n'en
+  garde aucune trace écrite au-delà de ses journaux techniques (serveur, plateforme, résultat). Apple et Google voient
+  la même chose, plus un texte de repli en clair, « Nouveau message », affiché si l'app ne peut pas déchiffrer la
+  notification.</li>
+  <li><strong>Directement</strong>, quand le relais ne répond pas, ou pour une ancienne version de l'app, si
+  {{operator_name}} a ses propres clés d'Apple et de Google : la notification n'est alors pas chiffrée. Elle contient
+  le nom de l'expéditeur, le nom de la conversation et un aperçu du message, et transite par Apple ou Google.</li>
   <li>Dans un navigateur, la notification est chiffrée pour ton navigateur et passe par son service de notifications,
   sans relais.</li>
 </ul>
