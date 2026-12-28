@@ -52,6 +52,19 @@ pub struct Config {
     /// Longest wait for a free AI slot before giving up (`AiError::Busy`).
     pub ai_queue_timeout_secs: u64,
     pub ai_num_ctx: u32,
+    /// The key of a hosted provider or an OpenAI-compatible server (`AI_API_KEY`); Ollama's is `AI_TOKEN`.
+    pub ai_api_key: Option<Secret>,
+    /// Whether @ia may use the internet and run code (`AI_WEB`, `AI_CODE`), on by default.
+    pub ai_web: bool,
+    pub ai_code: bool,
+    /// Calls per day (UTC) to an outside AI service, all people together (`AI_DAILY_REQUESTS`); 0: no limit.
+    pub ai_daily_requests: i64,
+    /// The program that speaks to the providers (`AI_DIR`), else `ai/` next to the executable. None: not found.
+    pub ai_dir: Option<PathBuf>,
+    /// The Node.js that runs it (`AI_NODE`), `node` by default.
+    pub ai_node: PathBuf,
+    /// The key that seals the provider's key in the database (`AI_SETTINGS_KEY_PATH`), created on first use.
+    pub ai_settings_key_path: PathBuf,
     /// whisper-server's `/inference` behind the gate (`WHISPER_URL`); None: voice messages are not transcribed.
     pub whisper_url: Option<String>,
     pub whisper_timeout_secs: u64,
@@ -150,6 +163,7 @@ pub fn push_relay_url_from(raw: Option<&str>) -> Option<String> {
     }
 }
 
+pub const DEFAULT_AI_SETTINGS_KEY_PATH: &str = "secrets/ai-settings.key";
 pub const DEFAULT_WEB_PUSH_KEY_PATH: &str = "secrets/web-push-vapid.pem";
 
 fn env_or(key: &str, default: &str) -> String {
@@ -212,6 +226,19 @@ pub fn load_dotenv_file(path: &Path) -> anyhow::Result<bool> {
     }
 }
 
+/// Creates a file only its owner reads (mode 600). Err: it already exists.
+#[cfg(unix)]
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::{io::Write, os::unix::fs::OpenOptionsExt};
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+    file.write_all(bytes)
+}
+
+#[cfg(not(unix))]
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let database_url = std::env::var("DATABASE_URL").context("DATABASE_URL is required")?;
@@ -247,16 +274,26 @@ impl Config {
             bind_addr,
             public_url: public_url_from_env(),
             media_dir: PathBuf::from(env_or("MEDIA_DIR", "./media")),
-            web_dir: web_dir_from_env(),
+            web_dir: dir_from_env("WEB_DIR", "web", "index.html"),
             ai_provider: env_or("AI_PROVIDER", "none"),
             ai_url: env_or("AI_URL", "http://localhost:11434"),
             ai_proxy: env_nonempty("AI_PROXY"),
             ai_token: env_nonempty("AI_TOKEN").map(Secret::new),
-            ai_model: env_or("AI_MODEL", "llama3.1:8b"),
+            ai_model: env_nonempty("AI_MODEL").unwrap_or_else(|| {
+                let provider = crate::ai::catalog::Provider::by_id(&env_or("AI_PROVIDER", "none"));
+                provider.unwrap_or(crate::ai::catalog::Provider::Ollama).default_model().to_string()
+            }),
             ai_concurrency: env_parse("AI_CONCURRENCY", 1usize)?,
             ai_timeout_secs: env_parse("AI_TIMEOUT_SECS", 120u64)?,
             ai_queue_timeout_secs: env_parse("AI_QUEUE_TIMEOUT_SECS", 60u64)?,
             ai_num_ctx: env_parse("AI_NUM_CTX", 16384u32)?,
+            ai_api_key: env_nonempty("AI_API_KEY").map(|v| Secret::new(v.trim())),
+            ai_web: env_parse("AI_WEB", true)?,
+            ai_code: env_parse("AI_CODE", true)?,
+            ai_daily_requests: env_parse("AI_DAILY_REQUESTS", 1000i64)?,
+            ai_dir: dir_from_env("AI_DIR", "ai", "bridge.mjs"),
+            ai_node: PathBuf::from(env_or("AI_NODE", "node")),
+            ai_settings_key_path: PathBuf::from(env_or("AI_SETTINGS_KEY_PATH", DEFAULT_AI_SETTINGS_KEY_PATH)),
             whisper_url: env_nonempty("WHISPER_URL"),
             whisper_timeout_secs: env_parse("WHISPER_TIMEOUT_SECS", 300u64)?,
             voice_audio_retention_days: env_parse("VOICE_AUDIO_RETENTION_DAYS", 0u32)?,
@@ -341,6 +378,13 @@ impl Config {
             ai_timeout_secs: 5,
             ai_queue_timeout_secs: 5,
             ai_num_ctx: 16384,
+            ai_api_key: None,
+            ai_web: true,
+            ai_code: true,
+            ai_daily_requests: 1000,
+            ai_dir: None,
+            ai_node: PathBuf::from("node"),
+            ai_settings_key_path: PathBuf::from(DEFAULT_AI_SETTINGS_KEY_PATH),
             whisper_url: None,
             whisper_timeout_secs: 5,
             voice_audio_retention_days: 0,
@@ -394,14 +438,14 @@ pub fn public_url_from(public_url: Option<&str>, railway_domain: Option<&str>) -
         .unwrap_or_else(|| "http://localhost:8080".into())
 }
 
-/// `WEB_DIR`, else `web/` next to the executable (where the release archive puts it), if it holds
-/// an `index.html`.
-fn web_dir_from_env() -> Option<PathBuf> {
-    let dir = match env_nonempty("WEB_DIR") {
+/// The folder named by `var`, else `name/` next to the executable (where the release archive puts it), if it holds
+/// `file`.
+fn dir_from_env(var: &str, name: &str, file: &str) -> Option<PathBuf> {
+    let dir = match env_nonempty(var) {
         Some(dir) => PathBuf::from(dir),
-        None => std::env::current_exe().ok()?.parent()?.join("web"),
+        None => std::env::current_exe().ok()?.parent()?.join(name),
     };
-    dir.join("index.html").is_file().then_some(dir)
+    dir.join(file).is_file().then_some(dir)
 }
 
 #[cfg(test)]
@@ -486,9 +530,11 @@ mod tests {
     fn ai_token_never_shows_in_debug() {
         let mut c = Config::for_tests("postgres://x".into(), PathBuf::from("/tmp"));
         c.ai_token = Some(Secret::new("t0k3n-very-secret"));
+        c.ai_api_key = Some(Secret::new("sk-very-secret"));
         let dbg = format!("{c:?}");
         assert!(!dbg.contains("t0k3n-very-secret"), "{dbg}");
         assert!(dbg.contains("ai_token: Some(***)"), "{dbg}");
+        assert!(dbg.contains("ai_api_key: Some(***)") && !dbg.contains("sk-very-secret"), "{dbg}");
         assert_eq!(c.ai_token.as_ref().unwrap().expose(), "t0k3n-very-secret");
     }
 

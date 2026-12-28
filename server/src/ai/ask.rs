@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use time::{macros::format_description, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{complete_logged_with, context, load_window, AiError, AiMessage, AiRequest, Priority, Role};
+use super::{complete_logged_with, consent, context, load_window, AiError, AiMessage, AiRequest, Priority, Role};
 use crate::{
     auth::extractor::AuthUser,
     authz,
@@ -53,6 +53,8 @@ const REPLACED: &str = "a newer question replaced this one";
 const WINDOW: Duration = Duration::from_secs(60 * 60);
 /// The answer when no search found anything: the second AI call is not made.
 pub const NOTHING_FOUND: &str = "Je n'ai trouvé aucun message sur ce sujet.";
+/// The same when the AI is an outside service, which reads only the groups that allowed it.
+pub const NOTHING_FOUND_PARTIAL: &str = "Je n'ai trouvé aucun message sur ce sujet dans les groupes que l'IA peut lire.";
 /// `ai_requests.kind`.
 const KIND: &str = "ask";
 
@@ -73,6 +75,9 @@ pub struct AskResp {
     /// The searches made, as the AI worded them (or the question's words when it could not).
     pub queries: Vec<String>,
     pub model: String,
+    /// True when some of my conversations were left out: the AI is an outside service, which reads only the groups that
+    /// allowed it (`ai_cloud_provider`), never a direct conversation.
+    pub partial: bool,
 }
 
 type Recent = Mutex<HashMap<Uuid, VecDeque<Instant>>>;
@@ -174,7 +179,7 @@ impl Drop for Turn {
         (status = 200, description = r#"The answer."#, body = crate::ai::ask::AskResp),
         (status = 400, description = r#"`bad_request`."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`; `ai_cloud_disabled`: `conversation_id` is a direct conversation or a group that has not allowed the outside AI service."#, body = crate::error::ErrorBody),
         (status = 429, description = r#"`rate_limited`."#, body = crate::error::ErrorBody),
         (status = 503, description = r#"`ai_unavailable`."#, body = crate::error::ErrorBody),
         (status = 504, description = r#"`ai_timeout`: too slow, busy, or replaced by a newer question."#, body = crate::error::ErrorBody),
@@ -188,6 +193,9 @@ pub async fn ask(State(state): State<AppState>, auth: AuthUser, Json(req): Json<
     }
     if let Some(id) = req.conversation_id {
         authz::require_member(&state.db, id, auth.user_id).await?;
+        if !consent::allows(&state.db, state.ai.as_ref(), id).await? {
+            return Err(AiError::NotAllowed.into());
+        }
     }
     let asked_at = Instant::now();
     if !allow(&RECENT, auth.user_id, asked_at) {
@@ -216,12 +224,22 @@ pub async fn ask(State(state): State<AppState>, auth: AuthUser, Json(req): Json<
 
 /// The question's two AI calls and what they find, for `user_id`.
 async fn answer(state: &AppState, user_id: Uuid, question: &str, conversation_id: Option<Uuid>) -> AppResult<AskResp> {
-    let model = state.ai.model_name().to_string();
+    let model = state.ai.model_name();
+    // An outside service: the question is the asker's own, to send as they please; the messages only from the groups
+    // that allowed it. The service refuses the second call if it changed meanwhile.
+    let service = state.ai.service().map(|s| s.id);
+    let reader = service.as_deref().map_or(Reader::App, Reader::OutsideAi);
+    let partial = conversation_id.is_none() && left_out(state, user_id, service.as_deref()).await?;
+    let sent = |request: AiRequest| match conversation_id {
+        // The conversation's own consent (`complete_logged_with`).
+        Some(_) => request,
+        None => AiRequest { consent: service.clone(), ..request },
+    };
     let (requester,): (String,) = sqlx::query_as("SELECT display_name FROM users WHERE id = $1").bind(user_id).fetch_one(&state.db).await?;
 
     // 1. The searches. An answer that cannot be read falls back to the question's words; an AI that is down stops here.
     let worded = complete_logged_with(
-        &state.db, state.ai.as_ref(), user_id, None, conversation_id, KIND, 0, 0, queries_request(question), Priority::Normal,
+        &state.db, state.ai.as_ref(), user_id, None, conversation_id, KIND, 0, 0, sent(queries_request(question)), Priority::Normal,
     )
     .await?;
     let queries = match worded {
@@ -238,14 +256,15 @@ async fn answer(state: &AppState, user_id: Uuid, question: &str, conversation_id
         let Ok(terms) = Terms::parse(query) else { continue };
         // A query of accents alone folds to no word: it would find everything.
         let Some(patterns) = search::Patterns::fold(&state.db, &terms).await? else { continue };
-        for m in search::find(&state.db, user_id, Reader::App, search::Scope::of(conversation_id), &patterns, None, HITS_PER_QUERY).await? {
+        for m in search::find(&state.db, user_id, reader, search::Scope::of(conversation_id), &patterns, None, HITS_PER_QUERY).await? {
             if seen.insert(m.id) {
                 hits.push(m);
             }
         }
     }
     if hits.is_empty() {
-        return Ok(AskResp { answer: NOTHING_FOUND.to_string(), sources: Vec::new(), queries, model });
+        let answer = if partial { NOTHING_FOUND_PARTIAL } else { NOTHING_FOUND };
+        return Ok(AskResp { answer: answer.to_string(), sources: Vec::new(), queries, model, partial });
     }
     hits.sort_by_key(|m| std::cmp::Reverse((m.created_at, m.seq, m.id)));
     hits.truncate(MAX_HITS);
@@ -254,14 +273,26 @@ async fn answer(state: &AppState, user_id: Uuid, question: &str, conversation_id
     let extracts = Extracts::load(state, user_id, &hits).await?;
     let request = answer_request(&requester, question, &extracts.text, OffsetDateTime::now_utc());
     let text = complete_logged_with(
-        &state.db, state.ai.as_ref(), user_id, None, conversation_id, KIND, 0, 0, request, Priority::Normal,
+        &state.db, state.ai.as_ref(), user_id, None, conversation_id, KIND, 0, 0, sent(request), Priority::Normal,
     )
     .await??;
     let known = |n: i64| extracts.numbered.contains_key(&n);
     let (answer, cited) = parse_answer(&text, known).ok_or_else(|| AppError::from(AiError::Malformed("ask answer".into())))?;
     let wanted: Vec<(Uuid, i64)> = cited.iter().filter_map(|n| extracts.numbered.get(n).copied()).collect();
     let sources = messages_at(state, user_id, &wanted).await?;
-    Ok(AskResp { answer, sources, queries, model })
+    Ok(AskResp { answer, sources, queries, model, partial })
+}
+
+/// Whether `service` may not read some of the user's conversations.
+async fn left_out(state: &AppState, user_id: Uuid, service: Option<&str>) -> AppResult<bool> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT EXISTS (SELECT 1 FROM members mb JOIN conversations c ON c.id = mb.conversation_id
+                        WHERE mb.user_id = $1 AND c.last_seq > 0 AND (", consent::allowed_sql!("2"), ") IS NOT TRUE)"
+    ))
+    .bind(user_id)
+    .bind(service)
+    .fetch_one(&state.db)
+    .await?)
 }
 
 /// The first call: the question becomes searches. JSON `{"queries": [string]}`.
@@ -283,6 +314,7 @@ fn queries_request(question: &str) -> AiRequest {
             "properties": { "queries": { "type": "array", "items": { "type": "string" } } },
             "required": ["queries"],
         })),
+        ..Default::default()
     }
 }
 
@@ -371,6 +403,7 @@ fn answer_request(requester: &str, question: &str, extracts: &str, now: OffsetDa
             },
             "required": ["answer", "sources"],
         })),
+        ..Default::default()
     }
 }
 

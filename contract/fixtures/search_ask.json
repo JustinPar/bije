@@ -30,5 +30,6 @@
     "anniv",
     "anniversaire Léa"
   ],
-  "model": "gemma4:31b"
+  "model": "gemma4:31b",
+  "partial": false
 }

@@ -7,7 +7,8 @@ use std::{
 use uuid::Uuid;
 
 use super::{
-    complete_logged_with, context, load_up_to, Priority,
+    bridge::FailureKind,
+    complete_logged_with, consent, context, load_up_to, Priority,
     personas::{self, Persona},
     AiError,
 };
@@ -25,6 +26,13 @@ pub const REPLY_MALFORMED: &str = "Je n'ai pas réussi à répondre.";
 pub const REPLY_UNAVAILABLE: &str = "L'IA est hors ligne pour le moment.";
 pub const REPLY_TIMEOUT: &str = "J'ai mis trop de temps à répondre, réessaie plus tard.";
 pub const REPLY_BUSY: &str = "Trop de demandes en même temps, réessaie plus tard.";
+pub const REPLY_QUOTA: &str = "Je ne peux plus répondre : le crédit du service d'IA est épuisé. L'administrateur du serveur doit le recharger.";
+pub const REPLY_SETTINGS: &str = "Je ne peux pas répondre : le service d'IA refuse la clé ou le modèle choisi. L'administrateur du serveur doit vérifier « Mon serveur ».";
+pub const REPLY_RATE_LIMITED: &str = "Le service d'IA limite les demandes pour le moment, réessaie dans quelques minutes.";
+pub const REPLY_OVERLOADED: &str = "Le service d'IA est surchargé ou en panne, réessaie dans quelques minutes.";
+pub const REPLY_TOO_LONG: &str = "La discussion est trop longue pour moi, je n'ai pas réussi à répondre.";
+pub const REPLY_REFUSED: &str = "Le service d'IA a refusé de répondre à cette demande.";
+pub const REPLY_DAILY_LIMIT: &str = "J'ai atteint la limite du jour fixée pour ce serveur, réessaie demain.";
 
 /// Personas answering one message, the first ones mentioned.
 pub const MAX_PERSONAS_PER_MESSAGE: usize = 3;
@@ -113,6 +121,25 @@ fn take_group_slot(conversation_id: Uuid, now: Instant) -> bool {
     true
 }
 
+/// What a persona says when the AI failed. Never the provider's own words.
+fn failure_reply(error: &AiError) -> &'static str {
+    match error {
+        AiError::Malformed(_) => REPLY_MALFORMED,
+        AiError::Timeout => REPLY_TIMEOUT,
+        AiError::Busy => REPLY_BUSY,
+        AiError::Provider(FailureKind::Quota) => REPLY_QUOTA,
+        AiError::Provider(FailureKind::Auth | FailureKind::Model) => REPLY_SETTINGS,
+        AiError::Provider(FailureKind::RateLimited) => REPLY_RATE_LIMITED,
+        AiError::Provider(FailureKind::Overloaded) => REPLY_OVERLOADED,
+        AiError::Provider(FailureKind::TooLong) => REPLY_TOO_LONG,
+        AiError::Provider(FailureKind::Refused) => REPLY_REFUSED,
+        AiError::Provider(_) => REPLY_MALFORMED,
+        AiError::DailyLimit => REPLY_DAILY_LIMIT,
+        // Withdrawn while the reply was being prepared.
+        AiError::Unavailable | AiError::NotAllowed => REPLY_UNAVAILABLE,
+    }
+}
+
 /// Answers the mentioned personas, one after the other. True when at least one reply was posted.
 async fn run(state: &AppState, trigger: &MessageDto, mentioned: &[&'static Persona]) -> AppResult<bool> {
     let conv: Option<ConversationRow> =
@@ -125,6 +152,16 @@ async fn run(state: &AppState, trigger: &MessageDto, mentioned: &[&'static Perso
         return Ok(false);
     }
     let members = events::member_user_ids(&state.db, trigger.conversation_id).await?;
+    let responders = responders(mentioned, &members);
+    // An outside service this group has not allowed: nothing is sent to it, and one persona says what to do.
+    if let (Some(service), Some(persona)) = (state.ai.service(), responders.first()) {
+        if !consent::allows(&state.db, state.ai.as_ref(), trigger.conversation_id).await? {
+            if take_group_slot(trigger.conversation_id, Instant::now()) {
+                post_reply(state, trigger, persona, consent::ask_an_admin(&service.name)).await?;
+            }
+            return Ok(false);
+        }
+    }
     let bijou_line = discussion_line(state, trigger.conversation_id).await?;
     let mut replied = false;
     // The forget step's note for the replies.
@@ -133,7 +170,6 @@ async fn run(state: &AppState, trigger: &MessageDto, mentioned: &[&'static Perso
     // the memory.
     let mut forgot = false;
     // One after the other: a single GPU, and each persona sees the replies posted before its own.
-    let responders = responders(mentioned, &members);
     for (i, persona) in responders.iter().copied().enumerate() {
         if !take_group_slot(trigger.conversation_id, Instant::now()) {
             tracing::info!(conversation = %trigger.conversation_id, persona = persona.handle, "ai reply skipped: group limit reached");
@@ -234,11 +270,16 @@ async fn reply(
     .await?;
     let body = match result {
         Ok(text) => text.chars().take(MAX_BODY_CHARS).collect(),
-        Err(AiError::Malformed(_)) => REPLY_MALFORMED.to_string(),
-        Err(AiError::Unavailable) => REPLY_UNAVAILABLE.to_string(),
-        Err(AiError::Timeout) => REPLY_TIMEOUT.to_string(),
-        Err(AiError::Busy) => REPLY_BUSY.to_string(),
+        Err(error) => failure_reply(&error).to_string(),
     };
+    let posted = post_reply(state, trigger, persona, body).await?;
+    if forgot {
+        crate::ai::memory::store::exclude_message(&state.db, trigger.conversation_id, posted.seq).await?;
+    }
+    Ok(())
+}
+
+async fn post_reply(state: &AppState, trigger: &MessageDto, persona: &Persona, body: String) -> AppResult<MessageDto> {
     let (posted, _) = post_message(state, NewMessage {
         conversation_id: trigger.conversation_id,
         author_id: persona.id,
@@ -253,10 +294,7 @@ async fn reply(
         translation: None,
     })
     .await?;
-    if forgot {
-        crate::ai::memory::store::exclude_message(&state.db, trigger.conversation_id, posted.seq).await?;
-    }
-    Ok(())
+    Ok(posted)
 }
 
 #[cfg(test)]
@@ -274,6 +312,25 @@ mod tests {
         let members: Vec<Uuid> = [p("ia"), p("ratafarAI"), p("baudelAIre"), p("guardiolAI")].iter().map(|p| p.id).collect();
         let handles: Vec<_> = responders(&mentioned, &members).iter().map(|p| p.handle).collect();
         assert_eq!(handles, ["ratafarAI", "ia", "baudelAIre"], "venAIr is not a member; guardiolAI is past the cap");
+    }
+
+    /// Every failure the Node process can name (`ai/src/protocol.ts`) says something of its own when the person, or the
+    /// administrator, can do something about it.
+    #[test]
+    fn each_failure_says_what_to_do() {
+        use FailureKind::*;
+        let said = |kind| failure_reply(&AiError::from(crate::ai::bridge::Failure::new(kind)));
+        assert!(said(Quota).contains("crédit") && said(Quota).contains("administrateur"));
+        assert!(said(Auth).contains("clé"));
+        assert_eq!(said(Model), said(Auth));
+        for (kind, reply) in [
+            (RateLimited, REPLY_RATE_LIMITED), (Overloaded, REPLY_OVERLOADED), (TooLong, REPLY_TOO_LONG), (Refused, REPLY_REFUSED),
+            (Rejected, REPLY_MALFORMED), (Malformed, REPLY_MALFORMED), (Timeout, REPLY_TIMEOUT), (Unreachable, REPLY_UNAVAILABLE),
+            (NoRuntime, REPLY_UNAVAILABLE), (Crashed, REPLY_UNAVAILABLE), (Cancelled, REPLY_UNAVAILABLE),
+        ] {
+            assert_eq!(said(kind), reply, "{kind:?}");
+        }
+        assert_eq!(failure_reply(&AiError::DailyLimit), REPLY_DAILY_LIMIT);
     }
 
     #[test]

@@ -139,7 +139,9 @@ pub fn api_routes(mcp_enabled: bool) -> (OpenApiRouter<AppState>, OpenApiRouter<
         .routes(routes!(crate::legal::logo))
         // The server's badge in the apps (multi-server): public reads, the administrator's changes.
         .routes(routes!(crate::server_info::get_info, crate::server_info::update_info))
-        .routes(routes!(crate::server_info::get_icon, crate::server_info::set_icon, crate::server_info::delete_icon));
+        .routes(routes!(crate::server_info::get_icon, crate::server_info::set_icon, crate::server_info::delete_icon))
+        .routes(routes!(ai::settings::get_ai, ai::settings::set_ai, ai::settings::reset_ai))
+        .routes(routes!(ai::settings::test_ai));
     if mcp_enabled {
         // AI agents (docs/superpowers/specs/2026-10-14-mcp-agents-design.md).
         let (schemas, paths, mcp_route) = routes!(mcp::handle);

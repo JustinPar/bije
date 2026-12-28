@@ -100,11 +100,13 @@ pub fn like_pattern(text: &str) -> String {
     out
 }
 
-/// Who searches: an app sees all the user's conversations, an agent only those it may see (#224).
+/// Who searches: an app sees all the user's conversations, an agent only those it may see (#224), the outside AI
+/// service (its id) only the groups that allowed it (`ai::consent`).
 #[derive(Clone, Copy, PartialEq)]
-pub enum Reader {
+pub enum Reader<'a> {
     App,
     Agent,
+    OutsideAi(&'a str),
 }
 
 /// A conversation agents may see (`c` = `conversations`): neither the group's flag nor either member's refusal
@@ -171,22 +173,24 @@ impl Scope {
 pub async fn find(
     db: &sqlx::PgPool,
     user_id: Uuid,
-    reader: Reader,
+    reader: Reader<'_>,
     scope: Scope,
     patterns: &Patterns,
     cursor: Option<Cursor>,
     limit: i64,
 ) -> AppResult<Vec<MessageDto>> {
-    let visible = match reader {
-        Reader::App => "true",
-        Reader::Agent => AGENT_VISIBLE,
+    let (visible, service) = match reader {
+        Reader::App => ("true", None),
+        Reader::Agent => (AGENT_VISIBLE, None),
+        Reader::OutsideAi(service) => ("true", Some(service)),
     };
+    let allowed = crate::ai::consent::allowed_sql!("9");
     // The stored `search_text` first, for every message; the transcript or the file name only for the few
     // messages that have one (`AND` and `OR` are evaluated in order).
     Ok(sqlx::query_as::<_, MessageDto>(&format!(
         "SELECT {MESSAGE_COLUMNS} FROM messages m
          WHERE m.conversation_id IN (SELECT c.id FROM members mb JOIN conversations c ON c.id = mb.conversation_id
-                                     WHERE mb.user_id = $1 AND {visible}
+                                     WHERE mb.user_id = $1 AND {visible} AND {allowed}
                                        AND ($2::uuid IS NULL OR c.id = $2
                                             OR ($8 AND c.id IN (SELECT b.conversation_id FROM bijoux b
                                                                 WHERE b.origin_conversation_id = $2))))
@@ -208,6 +212,7 @@ pub async fn find(
     .bind(cursor.map(|c| c.id))
     .bind(limit)
     .bind(matches!(scope, Scope::ConversationAndBijoux(_)))
+    .bind(service)
     .fetch_all(db)
     .await?)
 }
