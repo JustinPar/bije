@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.riento.bije.kit.FakeApiClient
 import com.riento.bije.kit.Make
 import com.riento.bije.kit.model.MessageDto
+import com.riento.bije.kit.model.SettingsDto
 import com.riento.bije.kit.model.UploadResponse
 import com.riento.bije.kit.net.MediaPurpose
 import com.riento.bije.kit.FakeSocketClient
@@ -12,7 +13,9 @@ import com.riento.bije.kit.session.LiveSession
 import com.riento.bije.kit.session.ShareRefusal
 import com.riento.bije.kit.session.SharedMessage
 import com.riento.bije.kit.session.UserFacingError
+import com.riento.bije.kit.store.ConversationListItem
 import com.riento.bije.kit.store.Store
+import com.riento.bije.kit.store.shareSuggestions
 import com.riento.bije.kit.waitUntil
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -20,6 +23,8 @@ import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -97,6 +102,52 @@ class ShareTest {
             }
             assertEquals(name, expected, SharePlan.messages(text, attachments.size))
         }
+    }
+
+    private fun string(o: JsonObject, key: String) = o[key]?.jsonPrimitive?.contentOrNull
+
+    @Test
+    fun theSheetOpensOnTheSuggestionLikeTheSharedCases() {
+        val items = list("suggested")
+        assertTrue(items.isNotEmpty())
+        for (case in items) {
+            val conversations = strings(case, "conversations").map { ConversationListItem(it, true, it, null, 0, false, null, Make.t0) }
+            val opening = ShareSuggestions.opening(conversations, string(case, "suggested"))
+            assertEquals(case.toString(), string(case, "selected"), opening.selected)
+            assertEquals(case.toString(), strings(case, "order"), opening.conversations.map { it.id })
+        }
+    }
+
+    @Test
+    fun placeholdersMatchTheSharedCases() {
+        val items = list("placeholders")
+        assertTrue(items.isNotEmpty())
+        for (case in items) {
+            val expected = string(case, "initials")?.let(ShareSuggestions.Placeholder::Initials)
+                ?: string(case, "drawn_emoji")?.let(ShareSuggestions.Placeholder::Emoji)
+                ?: ShareSuggestions.Placeholder.Group
+            val drawn = ShareSuggestions.placeholder(case.getValue("group").jsonPrimitive.boolean, string(case, "title")!!, string(case, "emoji"))
+            assertEquals(case.toString(), expected, drawn)
+        }
+    }
+
+    /** The system's share sheet: the most recent conversations, never the one with a person I blocked (#3). */
+    @Test
+    fun theMostRecentConversationsAreOfferedWithoutTheBlockedOnes() {
+        val store = Store.inMemory()
+        val groups = (1..9).map { Make.conversation("g$it", lastSeq = 0, createdAt = Make.t0.plusSeconds(it.toLong())) }
+        val direct = Make.conversation("d", kind = "direct", createdAt = Make.t0.plusSeconds(60))
+        val snapshot = Make.snapshot()
+        store.applySnapshot(
+            snapshot.copy(
+                conversations = groups + direct,
+                members = groups.map { Make.member(it.id, Make.ME) } + Make.member("d", Make.ME) + Make.member("d", "tom"),
+            ),
+            cursor = 1,
+        )
+        assertEquals(listOf("d", "g9", "g8", "g7", "g6", "g5", "g4", "g3"), store.shareSuggestions(Make.ME).map { it.id })
+        store.replaceSettings(SettingsDto(blockedUserIds = listOf("tom")))
+        assertEquals(listOf("g9", "g8", "g7", "g6", "g5", "g4", "g3", "g2"), store.shareSuggestions(Make.ME).map { it.id })
     }
 
     private fun png(width: Int, height: Int): ByteArray =

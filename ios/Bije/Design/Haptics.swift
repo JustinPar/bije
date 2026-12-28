@@ -32,6 +32,13 @@ enum Haptics {
         #endif
     }
 
+    /// An answer of a poll touched: the system's selection tick, at once (before the server answers).
+    static func vote() {
+        #if os(iOS)
+        UISelectionFeedbackGenerator().selectionChanged()
+        #endif
+    }
+
     static func reaction() {
         #if os(iOS)
         UINotificationFeedbackGenerator().notificationOccurred(.success)

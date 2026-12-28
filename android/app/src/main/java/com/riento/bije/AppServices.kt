@@ -50,6 +50,7 @@ import com.riento.bije.kit.store.observeReadPositions
 import com.riento.bije.kit.store.readPositions
 import com.riento.bije.push.FirebasePushTokens
 import com.riento.bije.push.MessageNotifications
+import com.riento.bije.share.ShareShortcuts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -149,6 +150,9 @@ class AppServices(context: Context) {
         accounts = AccountManager(registry, environment, appScope)
     }
 
+    /** The conversations offered straight in the system's share sheet, every account's. */
+    private val shortcuts = ShareShortcuts(appContext, accounts.lives) { imageLoader }
+
     /**
      * What an interrupted sign-in or logout left behind (a database, a token, a push key, a local image of an id that
      * is in no account), before any session starts. Only the names made for added accounts, never account 1's; nothing
@@ -180,10 +184,13 @@ class AppServices(context: Context) {
 
     init {
         calendar.run(appScope, accounts.lives)
+        shortcuts.run(appScope)
         // Previews of a removed account must not stay in the notification shade (nor be tapped). With no account
         // left, the FCM token goes too: the next account on this phone gets a new one.
         accounts.onAccountRemoved = { account ->
             notifications.removeAccount(account.id)
+            // Nor its conversations in the system's share sheet.
+            shortcuts.forget(account.id)
             // Account 1's notifications from before the migration name no account.
             if (account.id == AccountFiles.LEGACY_ID) notifications.removeWithoutAccount()
             if (registry.accounts.value.isEmpty()) {
@@ -438,6 +445,11 @@ class AppServices(context: Context) {
      */
     suspend fun inviteInfo(serverUrl: String, code: String): com.riento.bije.kit.model.InviteInfoDto? = withContext(Dispatchers.IO) {
         com.riento.bije.kit.coroutines.suspendRunCatching { HttpApiClient({ serverUrl }, { null }, http).inviteInfo(code) }.getOrNull()
+    }
+
+    /** The app leaves the screen: the system's share sheet gets the conversations as they are now. */
+    fun offerConversations() {
+        appScope.launch { shortcuts.publish() }
     }
 
     /** Shown in « Appareils connectés » on the user's other devices. */

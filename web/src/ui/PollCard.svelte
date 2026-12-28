@@ -92,7 +92,10 @@
 </div>
 
 <style>
-  .poll { min-width: 240px; max-width: 360px; display: grid; gap: 6px; }
+  .poll { --tint: var(--accent); --chosen-bar: 30%; --bar: 12%; min-width: 240px; max-width: 360px; display: grid; gap: 6px; }
+  /* My bubble is the accent itself in light mode, and a custom style may be close to it: its text colour stands out, in
+     lighter bars so the text over them stays readable. */
+  .poll.mine, :global(.bubble.styled) .poll { --tint: currentColor; --chosen-bar: 16%; --bar: 8%; }
   .head { font-size: 0.8em; opacity: 0.8; }
   .question { font-weight: 700; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -101,12 +104,12 @@
   .option:not(:disabled):hover { background: color-mix(in srgb, currentColor 8%, transparent); }
   .box { flex: none; width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 3px; display: grid; place-items: center; font-size: 11px; line-height: 1; }
   .box.round { border-radius: 50%; }
-  .chosen .box { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chosen .box { border-color: var(--tint); color: var(--tint); font-weight: 700; box-shadow: inset 0 0 0 1px var(--tint); }
   .text { flex: 1; min-width: 0; overflow-wrap: anywhere; position: relative; z-index: 1; }
   .winner .text { font-weight: 700; }
   .count { flex: none; font-variant-numeric: tabular-nums; position: relative; z-index: 1; }
-  .bar { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, currentColor 12%, transparent); pointer-events: none; }
-  .chosen .bar { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+  .bar { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, currentColor var(--bar), transparent); pointer-events: none; }
+  .chosen .bar { background: color-mix(in srgb, var(--tint) var(--chosen-bar), transparent); }
   .voters { display: flex; gap: 2px; align-items: center; margin: 2px 0 0 24px; border: 0; background: none; padding: 0; color: inherit; }
   .more { font-size: 0.75em; margin-left: 4px; }
   .names { font-size: 0.8em; margin-left: 24px; opacity: 0.85; }

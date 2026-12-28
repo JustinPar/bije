@@ -16,6 +16,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
@@ -81,6 +82,120 @@ class PollTest {
         assertTrue(PollRules.isClosed(open.copy(closesAt = now.minusSeconds(60)), now))
         assertTrue(PollRules.canAdd(" Tacos ", open))
         assertFalse(PollRules.canAdd("pizza", open))
+        assertFalse(PollRules.canAdd("  ", open))
+        assertNull(PollRules.addProblem(" Tacos ", open))
+        assertEquals("Cette réponse existe déjà.", PollRules.addProblem("pizza", open))
+        assertEquals("100 caractères au maximum.", PollRules.addProblem("a".repeat(101), open))
+    }
+
+    /** My answers put on a poll: totals, voters and people as the server gives them back. */
+    @Test
+    fun sharedMyVoteCases() {
+        val cases = cases("my_vote")
+        assertTrue(cases.isNotEmpty())
+        for (case in cases) {
+            fun ints(key: String) = case.getValue(key).jsonArray.map { it.jsonPrimitive.int }
+            fun voters(key: String) = (case.getValue(key) as? JsonArray)?.map { list -> list.jsonArray.map { it.jsonPrimitive.content } }
+            fun ids(key: String) = ints(key).map { "o$it" }
+            val poll = PollDto(
+                "Où ?", multiple = case.getValue("multiple").jsonPrimitive.boolean, anonymous = voters("voters") == null,
+                voterCount = case.getValue("voter_count").jsonPrimitive.int, myVotes = ids("mine"),
+                options = ints("votes").mapIndexed { i, votes -> PollOptionDto("o$i", "o$i", votes, voters("voters")?.get(i)) },
+            )
+            val got = PollRules.applying(ids("wanted"), poll, "me")
+            assertEquals(ints("votes_after"), got.options.map { it.votes })
+            assertEquals(voters("voters_after") ?: List(got.options.size) { null }, got.options.map { it.voters })
+            assertEquals(case.getValue("voter_count_after").jsonPrimitive.int, got.voterCount)
+            assertEquals(ids("wanted"), got.myVotes)
+        }
+    }
+
+    private val openPoll = PollDto(
+        "Où ?", multiple = true, anonymous = true, voterCount = 1, myVotes = emptyList(),
+        options = listOf("a", "b", "c").map { PollOptionDto(it, it, if (it == "a") 1 else 0, null) },
+    )
+
+    /** Two answers ticked before the first request ends: both show, the second goes out after the first. */
+    @Test
+    fun touchesDuringARequestAreSentAfterIt() {
+        var stored = openPoll
+        assertEquals(stored, PollVoting().shown(stored, "me"))
+        val first = PollVoting().touched("a", stored)
+        assertEquals(listOf("a"), first.send)
+        val second = first.voting.touched("b", stored)
+        assertNull(second.send)
+        var voting = second.voting
+        assertEquals(listOf(2, 1, 0), voting.shown(stored, "me").options.map { it.votes })
+        assertEquals(2, voting.shown(stored, "me").voterCount)
+        // The first answer is stored: the second touch stays on screen, counted once.
+        stored = PollRules.applying(listOf("a"), stored, "me")
+        voting = voting.stored(stored.myVotes)
+        assertEquals(listOf(2, 1, 0), voting.shown(stored, "me").options.map { it.votes })
+        val next = voting.finished(ok = true)
+        assertEquals(listOf("a", "b"), next.send)
+        stored = PollRules.applying(listOf("a", "b"), stored, "me")
+        val last = next.voting.stored(listOf("b", "a")).finished(ok = true)
+        assertNull(last.send)
+        assertEquals(PollVoting(), last.voting)
+    }
+
+    /** The shared event brings the new totals before my own answers: I am not counted twice. */
+    @Test
+    fun totalsArrivingFirstDoNotCountMeTwice() {
+        val touched = PollVoting().touched("a", openPoll).voting
+        val stored = openPoll.copy(voterCount = 2, options = openPoll.options.map { if (it.id == "a") it.copy(votes = 2) else it })
+        val shown = touched.stored(stored.myVotes).shown(stored, "me")
+        assertEquals(2, shown.options[0].votes)
+        assertEquals(2, shown.voterCount)
+    }
+
+    @Test
+    fun aRefusedVoteShowsTheStoredAnswersAgain() {
+        val touched = PollVoting().touched("a", openPoll).voting.touched("b", openPoll).voting
+        val refused = touched.finished(ok = false)
+        assertNull(refused.send)
+        assertEquals(openPoll, refused.voting.shown(openPoll, "me"))
+    }
+
+    /** The creation form: an empty field is always there for the next answer, up to ten. */
+    @Test
+    fun draftGrowsAsItIsTyped() {
+        var draft = PollDraft.of()
+        assertEquals(listOf("", ""), draft.options)
+        val (first, second) = draft.answers.map { it.id }
+        assertFalse(draft.canRemove(first))
+        assertTrue(draft.isLast(second))
+        draft = draft.edited(first, "Pizza").edited(second, "Sushis")
+        assertEquals(listOf("Pizza", "Sushis", ""), draft.options)
+        assertFalse(draft.canRemove(draft.answers[2].id))
+        draft = draft.edited(second, "")
+        assertEquals(listOf("Pizza", ""), draft.options)
+        assertEquals("the field being emptied keeps the focus", second, draft.answers[1].id)
+        draft = draft.edited(second, "pizza ")
+        assertTrue(draft.hasDuplicates)
+        draft = draft.removed(first)
+        assertEquals(listOf("pizza ", ""), draft.options)
+        assertFalse(draft.hasDuplicates)
+        assertEquals(draft.answers.size, draft.answers.map { it.id }.toSet().size)
+        assertEquals(100, draft.edited(second, "é".repeat(101)).options[0].length)
+        assertEquals("a b", draft.edited(second, "a\nb").options[0])
+        val full = PollDraft.of((1..10).map { "$it" })
+        assertEquals(10, full.answers.size)
+        assertTrue(full.isFull)
+    }
+
+    @Test
+    fun returnInTheQuestionMovesOn() {
+        assertEquals(PollRules.Typed("Où ?", true), PollRules.typedQuestion("Où ?\n", "Où ?"))
+        assertEquals(PollRules.Typed("Où ?", true), PollRules.typedQuestion("Où\n ?", "Où ?"))
+        // Return also accepts the keyboard's correction, or comes with the last keys typed: one change.
+        assertEquals(PollRules.Typed("On part", true), PollRules.typedQuestion("On part\n", "On prat"))
+        assertEquals(PollRules.Typed("On part", true), PollRules.typedQuestion("On part\n", "On p"))
+        assertEquals(PollRules.Typed("Où ? Quand ?", false), PollRules.typedQuestion("Où ?\nQuand ?", ""))
+        assertEquals(PollRules.Typed("Où ?", false), PollRules.typedQuestion("Où ?", "Où "))
+        assertEquals(300, PollRules.typedQuestion("a".repeat(301), "").text.length)
+        // Cut between characters, not inside one: « 🍕 » is two chars, one code point.
+        assertEquals("🍕".repeat(100), PollRules.typedOption("🍕".repeat(101)))
     }
 
     @Test

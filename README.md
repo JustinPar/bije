@@ -54,7 +54,7 @@ Mais en poésie, on dit :
   d'écrire », notifications push.
 - Fonctionne hors ligne : les messages sont gardés sur l'appareil (SQLite) et envoyés au retour du réseau.
 - Partager vers Bije depuis n'importe quelle app (iPhone et Android) : un lien, un texte, des photos, des vidéos ou
-  des fichiers, vers la conversation choisie.
+  des fichiers, vers la conversation choisie ; tes conversations y sont aussi proposées directement.
 - `@ia` dans un groupe : l'IA lit les derniers messages et répond dans la conversation.
 - Résumé des non-lus : l'IA résume pour toi seul ce que tu as manqué, par sujet.
 - Ton propre agent IA (Claude, ChatGPT, Cursor…) se branche sur ton compte par MCP, à

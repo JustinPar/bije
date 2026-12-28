@@ -16,6 +16,8 @@ public enum Log {
     public static let push = Logger(subsystem: subsystem, category: "push")
     /// Other HTTP calls (read positions…).
     public static let api = Logger(subsystem: subsystem, category: "api")
+    /// The conversations offered in the share sheet.
+    public static let share = Logger(subsystem: subsystem, category: "share")
     /// The WebSocket.
     public static let realtime = Logger(subsystem: subsystem, category: "realtime")
 }

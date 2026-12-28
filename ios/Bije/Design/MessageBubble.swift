@@ -307,7 +307,8 @@ struct MessageBubble: View {
         .padding(.vertical, Theme.Spacing.s)
         .foregroundStyle(textColor)
         .background(bubbleFill, in: RoundedRectangle(cornerRadius: Theme.Radius.bubble, style: .continuous))
-        .accessibilityElement(children: .combine)
+        // A poll keeps its rows apart: combined, VoiceOver could not vote.
+        .accessibilityElement(children: showsPoll ? .contain : .combine)
         .accessibilityLabel(MessageText.accessibilityLabel(
             authorName: row.author == nil ? nil : row.authorName.text, isMine: row.isMine, date: message.createdAt, kind: message.kind,
             body: shownMessage.body, deleted: message.isDeleted, status: message.status, receipt: row.receipt,
@@ -389,7 +390,8 @@ struct MessageBubble: View {
                     .fontDesign(design)
             }
             if message.kind == "poll", let poll = message.poll {
-                PollCard(messageId: message.id, poll: poll, textColor: textColor, metaColor: metaColor, isPreview: isPreview)
+                PollCard(messageId: message.id, poll: poll, onOutgoing: row.isMine, customColor: customText,
+                         menuActions: menuAccessibilityActions, isPreview: isPreview)
                     .fontDesign(design)
             }
             if message.kind == "system" {
@@ -416,6 +418,8 @@ struct MessageBubble: View {
             }
         }
     }
+
+    private var showsPoll: Bool { message.kind == "poll" && message.poll != nil && !message.isDeleted }
 
     /// The translation of a `/traduire` message, not once deleted.
     private var translation: TranslationDTO? {

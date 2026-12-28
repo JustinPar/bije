@@ -1,5 +1,5 @@
 {
-  "_comment": "Polls (docs/superpowers/specs/2026-10-17-polls-design.md), read by the server and every client. validation: question and answers as typed; ok and the answers kept (trimmed, empty ones dropped). Duplicates ignore case and repeated spaces. fallback: the body the server writes for older apps. closing: the line posted when a poll ends. voters: the footer count. results: votes per answer, the winners (indices, only once closed) and each bar's width (votes / the highest count, 0 when nobody voted).",
+  "_comment": "Polls (docs/superpowers/specs/2026-10-17-polls-design.md), read by the server and every client. validation: question and answers as typed; ok and the answers kept (trimmed, empty ones dropped). Duplicates ignore case and repeated spaces. fallback: the body the server writes for older apps. closing: the line posted when a poll ends. voters: the footer count. results: votes per answer, the winners (indices, only once closed) and each bar's width (votes / the highest count, 0 when nobody voted). my_vote (iPhone, Mac, Android): the totals shown at once when I touch an answer, before the server's; mine and wanted are indices of answers, voters is null in an anonymous poll.",
   "validation": [
     { "question": "Où dîner ?", "options": ["Pizza", "Sushis"], "ok": true, "kept": ["Pizza", "Sushis"] },
     { "question": "  Où dîner ?  ", "options": ["  Pizza ", "", "Sushis", "   "], "ok": true, "kept": ["Pizza", "Sushis"] },
@@ -37,5 +37,15 @@
     { "votes": [5, 2, 0], "closed": true, "winners": [0], "widths": [1.0, 0.4, 0.0] },
     { "votes": [3, 3, 1], "closed": true, "winners": [0, 1], "widths": [1.0, 1.0, 0.3333] },
     { "votes": [0, 0], "closed": true, "winners": [], "widths": [0.0, 0.0] }
+  ],
+  "my_vote": [
+    { "multiple": false, "votes": [2, 1], "voters": [["lea", "tom"], ["max"]], "voter_count": 3, "mine": [], "wanted": [1],
+      "votes_after": [2, 2], "voters_after": [["lea", "tom"], ["max", "me"]], "voter_count_after": 4 },
+    { "multiple": false, "votes": [2, 1], "voters": [["me", "tom"], ["max"]], "voter_count": 3, "mine": [0], "wanted": [1],
+      "votes_after": [1, 2], "voters_after": [["tom"], ["max", "me"]], "voter_count_after": 3 },
+    { "multiple": false, "votes": [1, 0], "voters": [["me"], []], "voter_count": 1, "mine": [0], "wanted": [],
+      "votes_after": [0, 0], "voters_after": [[], []], "voter_count_after": 0 },
+    { "multiple": true, "votes": [5, 2, 0], "voters": null, "voter_count": 6, "mine": [0], "wanted": [0, 2],
+      "votes_after": [5, 2, 1], "voters_after": null, "voter_count_after": 6 }
   ]
 }

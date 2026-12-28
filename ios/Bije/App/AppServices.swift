@@ -30,6 +30,10 @@ final class AppServices {
     private var servers: [String: URL] = [:]
     /// Nuke's disk cache, one folder per server: an account's logout empties only its server's.
     private let mediaCache: ServerDataCache
+    #if os(iOS)
+    /// Each account's conversations donated to the share sheet since the launch: to forget with it.
+    private var offeredInShareSheet: [String: Set<String>] = [:]
+    #endif
 
     static var supportDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -200,6 +204,10 @@ final class AppServices {
         let tokens = live.tokens
         // Started here, so the path is known by the time the first sync brings something.
         let network = UnmeteredNetwork.shared
+        live.onSent = { [weak self, weak live] conversationId in
+            guard let self, let live else { return }
+            Task { await self.offerInShareSheet(conversationId, accountId: accountId, live) }
+        }
         live.isNetworkUnmetered = { network.isUnmetered }
         live.onAutoSavePhoto = { photo in
             let end = await UIKitBackgroundActivity().begin("Enregistrement des photos reçues")
@@ -224,6 +232,10 @@ final class AppServices {
     /// the session controller).
     private func ended(_ accountId: String) {
         imageLoader.removeServer(accountId: accountId)
+        #if os(iOS)
+        // Before its share file goes: it names the conversations iOS may offer.
+        forgetInShareSheet(accountId: accountId)
+        #endif
         Self.removeShareTargets(accountId: accountId)
         BijouCalendar.shared.stop(accountId: accountId)
         let server = servers.removeValue(forKey: accountId)
@@ -307,8 +319,53 @@ final class AppServices {
     private func writeShareTargets(accountId: String, live: LiveSession) {
         guard let url = ShareTargets.url(for: accountId),
               let items = try? live.store.reader.read({ try Queries.conversationList($0, me: live.me) }) else { return }
-        try? ShareTargets(serverURL: live.serverURL, me: live.me, items: items, accountId: accountId).write(to: url)
+        let targets = ShareTargets(serverURL: live.serverURL, me: live.me, items: items, accountId: accountId)
+        #if os(iOS)
+        // Left or deleted since, or with someone I blocked: the share sheet must not offer them any more.
+        let blocked = (try? live.store.reader.read { try Queries.blockedDirectConversations($0, me: live.me) }) ?? []
+        Self.forgetInShareSheet(ShareSuggestions.gone(from: ShareTargets.read(from: url), to: targets) + blocked)
+        #endif
+        try? targets.write(to: url)
     }
+
+    #if os(iOS)
+    /// I sent a message there: iOS may offer that conversation straight in the share sheet. A background task covers a
+    /// message sent just before leaving the app.
+    private func offerInShareSheet(_ conversationId: String, accountId: String, _ live: LiveSession) async {
+        guard let conversation = try? await live.store.reader.read({ [me = live.me] db in
+            try Queries.shareTarget(db, conversationId: conversationId, me: me)
+        }) else { return }
+        let end = await UIKitBackgroundActivity().begin("Conversations du partage")
+        let image = await ShareSuggestions.image(for: conversation, serverURL: live.serverURL, tokens: live.tokens)
+        // Logged out meanwhile: nothing of the account may come back.
+        if !live.stopped {
+            offeredInShareSheet[accountId, default: []].insert(conversationId)
+            await ShareSuggestions.donate(conversation, image: image)
+        }
+        await end()
+    }
+
+    /// The account is gone: its conversations leave the share sheet, the other accounts' stay. Those of its share file,
+    /// and those written to since (a conversation started after the file was written).
+    private func forgetInShareSheet(accountId: String) {
+        let offered = offeredInShareSheet.removeValue(forKey: accountId) ?? []
+        guard !accounts.accounts.isEmpty else {
+            Task { await ShareSuggestions.forgetAll() }
+            return
+        }
+        let listed = ShareTargets.url(for: accountId).flatMap(ShareTargets.read(from:))?.conversations.map(\.id) ?? []
+        Self.forgetInShareSheet(Array(offered.union(listed)))
+    }
+
+    private static func forgetInShareSheet(_ conversationIds: [String]) {
+        guard !conversationIds.isEmpty else { return }
+        Task {
+            let end = await UIKitBackgroundActivity().begin("Conversations du partage")
+            await ShareSuggestions.forget(conversationIds)
+            await end()
+        }
+    }
+    #endif
 
     private static func removeShareTargets(accountId: String) {
         if let url = ShareTargets.url(for: accountId) { ShareTargets.remove(at: url) }
