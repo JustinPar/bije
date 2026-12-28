@@ -5,7 +5,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    ai::context,
+    ai::{consent, context, AiError, AiRequest},
     dto::{MessageDto, MESSAGE_COLUMNS},
     error::AppResult,
     events::{self, EventType},
@@ -60,8 +60,10 @@ async fn attempt(state: &AppState, job: &Job) -> anyhow::Result<(String, Option<
     let transcript = state.transcriber.transcribe(audio).await?;
     let summary = if job.duration_ms > SUMMARY_MIN_MS && !transcript.is_empty() {
         // Same semaphore as @ia and the unread summary (inside the provider).
-        match state.ai.complete(context::build_voice_summary_request(&transcript)).await {
+        match state.ai.complete(voice_summary_request(state, job.message_id, &transcript).await?).await {
             Ok(answer) => Some(answer.content),
+            // An outside service this conversation has not allowed: the transcript alone.
+            Err(AiError::NotAllowed) => None,
             Err(error) => {
                 tracing::warn!(%error, message_id = %job.message_id, "voice summary failed, transcript kept");
                 None
@@ -71,6 +73,12 @@ async fn attempt(state: &AppState, job: &Job) -> anyhow::Result<(String, Option<
         None
     };
     Ok((transcript, summary))
+}
+
+async fn voice_summary_request(state: &AppState, message_id: Uuid, transcript: &str) -> AppResult<AiRequest> {
+    let conversation: Uuid = sqlx::query_scalar("SELECT conversation_id FROM messages WHERE id = $1").bind(message_id).fetch_one(&state.db).await?;
+    let consent = consent::of(&state.db, state.ai.as_ref(), conversation).await?;
+    Ok(AiRequest { consent, conversations: vec![conversation], ..context::build_voice_summary_request(transcript) })
 }
 
 /// Stores the final state and emits `message.updated` (edited_at untouched). Does nothing when the

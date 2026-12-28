@@ -248,6 +248,10 @@ fun ConversationScreen(
     onCreateBijou: (BijouSuggestionDto?) -> Unit = {},
     /** « /bijou » (#267, #319): the Bijou form from this conversation, its title and start (null: the default one) written. */
     onCreateBijouTitled: (String, Instant?) -> Unit = { _, _ -> onCreateBijou(null) },
+    /** The poll form for this conversation, with the question written (« /sondage <question> », #267) or empty. */
+    onCreatePoll: (String) -> Unit = {},
+    /** With two accounts or more (multi-server): the server's badge and short name under the title. */
+    server: com.riento.bije.kit.accounts.ServerBadge? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -287,9 +291,8 @@ fun ConversationScreen(
     val draft = rememberTextFieldState()
     var replyTo by remember { mutableStateOf<MessageRow?>(null) }
     var gifPicker by rememberSaveable { mutableStateOf(false) }
-    var pollComposer by rememberSaveable { mutableStateOf(false) }
-    // « /sondage <question> » (#267): the question the sheet opens with.
-    var pollQuestion by rememberSaveable { mutableStateOf("") }
+    // « Votes » or « Ajouter une réponse » of a poll.
+    var pollSheet by remember { mutableStateOf<PollSheet?>(null) }
     // « Commande incomplète : … » (#267), from a server command refused by the server.
     var commandError by remember { mutableStateOf<String?>(null) }
     val commands by live.commands.collectAsStateWithLifecycle()
@@ -366,6 +369,10 @@ fun ConversationScreen(
     var jumpJob by remember { mutableStateOf<Job?>(null) }
     val focusManager = LocalFocusManager.current
 
+    // A voter who left the group keeps their vote: they come from the users table.
+    fun voter(id: String): UserRecord? = details?.members?.firstOrNull { it.id == id }?.user ?: live.store.user(id)
+    fun voterName(id: String): String =
+        details?.members?.firstOrNull { it.id == id }?.name?.text ?: live.store.user(id)?.displayName ?: "Compte supprimé"
     fun report(e: Throwable) = Toast.makeText(context, UserFacingError.message(e), Toast.LENGTH_LONG).show()
     fun run(block: suspend () -> Unit) = scope.launchReporting(::report) { block() }
 
@@ -884,8 +891,7 @@ fun ConversationScreen(
             val (name, arg) = command
             draft.setTextAndPlaceCursorAtEnd("")
             if (name == SlashCommands.POLL) {
-                pollQuestion = arg
-                pollComposer = true
+                onCreatePoll(arg)
             } else {
                 scope.launch {
                     val drafted = try {
@@ -1247,6 +1253,12 @@ fun ConversationScreen(
                                     Text(d?.title ?: "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 headerSubtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                server?.let { badge ->
+                                    Row(Modifier.testTag("conversation.server"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        com.riento.bije.ui.components.ServerBadgeView(badge, 14.dp)
+                                        Text(badge.shortName, style = MaterialTheme.typography.labelSmall, color = palette.secondaryText, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }
@@ -1356,10 +1368,7 @@ fun ConversationScreen(
                         onRemovePhoto = { pendingPhoto = null },
                         onPickFile = { filePicker.launch(arrayOf("*/*")) },
                         onPickGif = { gifPicker = true },
-                        onCreatePoll = {
-                            pollQuestion = ""
-                            pollComposer = true
-                        },
+                        onCreatePoll = { onCreatePoll("") },
                         onCreateBijou = { onCreateBijou(null) },
                         pendingFile = if (editing == null) pendingFile else null,
                         onRemoveFile = { pendingFile = null },
@@ -1438,13 +1447,13 @@ fun ConversationScreen(
                                         voicePlayer.seek(id, fraction, row.message.voice?.durationMs ?: 0)
                                     },
                                     onOpenFile = fileOpener.open,
-                                    onVotePoll = { ids -> suspendRunCatching { live.votePoll(row.message.id, ids) }.onFailure(::report).isSuccess },
-                                    onAddPollOption = { text -> run { live.addPollOption(row.message.id, text) } },
-                                    // A voter who left the group keeps their vote: their name comes from the users table.
-                                    voterName = { id ->
-                                        details?.members?.firstOrNull { it.id == id }?.name?.text
-                                            ?: live.store.user(id)?.displayName ?: "Compte supprimé"
-                                    },
+                                    poll = PollActions(
+                                        me = live.me,
+                                        vote = { ids -> suspendRunCatching { live.votePoll(row.message.id, ids) }.onFailure(::report).isSuccess },
+                                        addOption = { pollSheet = PollSheet(row.message.id, PollSheet.Kind.ADD) },
+                                        showVotes = { pollSheet = PollSheet(row.message.id, PollSheet.Kind.VOTES) },
+                                        user = ::voter, name = ::voterName,
+                                    ),
                                     bijou = bijouCardActions,
                                 ),
                                 isKing = isGroup && details?.conversation?.kingUserId == row.message.authorId,
@@ -1492,7 +1501,7 @@ fun ConversationScreen(
             onMoreEmoji = if (accepts) ({ menuRow = null; emojiRow = row }) else null,
             onDismiss = { menuRow = null },
         ) {
-            MessageBubble(row, LONE_BUBBLE, false, live.me, memberNames, showOthers, BubbleActions(), isSaved = row.message.mediaId in savedMedia)
+            MessageBubble(row, LONE_BUBBLE, false, live.me, memberNames, showOthers, BubbleActions(poll = PollActions(live.me, user = ::voter, name = ::voterName)), isSaved = row.message.mediaId in savedMedia)
         }
     }
     emojiRow?.let { row -> EmojiPickerSheet({ emojiRow = null; toggle(row, it) }) { emojiRow = null } }
@@ -1551,12 +1560,15 @@ fun ConversationScreen(
             modifier = Modifier.testTag("conversation.commandError"),
         )
     }
-    if (pollComposer) {
-        PollComposerSheet(
-            onSend = { p -> live.sendPoll(conversationId, p.question, p.options, p.multiple, p.anonymous, p.allowAdd, p.closesAt) },
-            onDismiss = { pollComposer = false },
-            initialQuestion = pollQuestion,
-        )
+    pollSheet?.let { sheet ->
+        // Live, like « Qui a lu ». Closes when the message is gone or deleted.
+        val poll = rows.firstOrNull { it.message.id == sheet.messageId }?.message?.takeIf { !it.isDeleted }?.poll
+        when {
+            poll == null -> LaunchedEffect(sheet) { pollSheet = null }
+            sheet.kind == PollSheet.Kind.ADD ->
+                PollAddOptionDialog(poll, onAdd = { live.addPollOption(sheet.messageId, it) }) { pollSheet = null }
+            else -> PollVotesSheet(poll, live.me, ::voter, ::voterName) { pollSheet = null }
+        }
     }
     if (gifPicker && editing == null) {
         GifPickerSheet(load = { q, p -> live.gifs(q, p) }, onPick = ::sendGif, onDismiss = { gifPicker = false })

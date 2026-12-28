@@ -8,7 +8,8 @@ make_release() {
   local d="$ROOT/releases/$1"
   mkdir -p "$d"
   printf '%s\n' "$2" > "$d/BUILD_ID"
-  printf '#!/bin/sh\n[ "$1" = version ] && echo %s\n' "$3" > "$d/server"
+  # `ai-check` fails while $TMP/no-node exists.
+  printf '#!/bin/sh\ncase "$1" in version) echo %s ;; ai-check) [ ! -e "%s/no-node" ] || { echo "no Node.js"; exit 1; } ;; esac\n' "$3" "$TMP" > "$d/server"
   chmod +x "$d/server"
   cp "$DEPLOY_DIR/remote/release.sh" "$d/release.sh"
 }
@@ -38,6 +39,15 @@ make_release r3e "" ""
 check_fails "activate refuse un BUILD_ID vide" rel r3e activate r3e
 check "current reste sur r2 (BUILD_ID vide)" eq "$(target)" releases/r2
 rm -rf "$ROOT/releases/r3e"
+
+# The AI runs through Node.js: without it, the release that works stays.
+make_release r3n b3n b3n
+mkdir -p "$ROOT/shared"
+: > "$ROOT/shared/.env"
+: > "$TMP/no-node"
+check_fails "activate refuse une release dont l'IA ne démarrerait pas" rel r3n activate r3n
+check "current reste sur r2 (sans Node.js)" eq "$(target)" releases/r2
+rm -rf "$TMP/no-node" "$ROOT/releases/r3n"
 
 check "rollback affiche le build restauré (ligne marquée)" eq "$(rel r2 rollback)" "__BIJE__build_id=b1"
 check "current -> releases/r1 après rollback" eq "$(target)" releases/r1

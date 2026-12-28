@@ -71,6 +71,22 @@ pub struct UserDto {
     pub deleted: bool,
 }
 
+/// Me, as only I see myself: my `UserDto` and what the others never see of me.
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq, utoipa::ToSchema)]
+pub struct MeDto {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub user: UserDto,
+    /// I am the server's administrator: I choose its name, colour and icon (« Mon serveur », `PATCH /server/info`).
+    /// The first account of a server is; `server admin <name> on|off` changes it. A server older than 2026-12-27
+    /// omits it (read as false).
+    #[serde(default)]
+    pub server_admin: bool,
+}
+
+/// `MeDto`'s columns, for `SELECT … FROM users`.
+pub const ME_COLUMNS: &str = "id, display_name, avatar_media_id, kind, bubble_color, text_color, font, deleted_at IS NOT NULL AS deleted, server_admin";
+
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq, utoipa::ToSchema)]
 pub struct ConversationDto {
     pub id: Uuid,
@@ -114,6 +130,10 @@ pub struct ConversationDto {
     /// External AI agents (MCP) cannot see this conversation: the group's flag (admins), or in a direct
     /// conversation the refusal of either member (`MemberDto::agents_blocked`).
     pub agents_blocked: bool,
+    /// The outside AI service an admin let read this group (`ai_service.id` of `GET /server/info`). It counts only
+    /// while it is the server's current one. `null`: none; always in a direct conversation.
+    #[schema(required = true)]
+    pub ai_cloud_provider: Option<String>,
     /// The Bijou this conversation is the discussion of; None for any other conversation.
     #[schema(required = true)]
     pub bijou_id: Option<Uuid>,
@@ -335,7 +355,7 @@ pub const USER_COLUMNS: &str = "id, display_name, avatar_media_id, kind, bubble_
 pub const CONVERSATION_COLUMNS: &str = "id, kind, title, avatar_media_id, avatar_emoji, last_seq, created_at, quick_reactions, king_user_id, description, \
      ai_instructions, owner_user_id, CASE WHEN kind = 'group' THEN new_member_role END AS new_member_role, visibility, ai_memory_enabled, \
      (agents_blocked OR EXISTS (SELECT 1 FROM members x WHERE x.conversation_id = conversations.id AND x.agents_blocked)) \
-       AS agents_blocked, conversation_bijou(id) AS bijou_id";
+       AS agents_blocked, ai_cloud_provider, conversation_bijou(id) AS bijou_id";
 pub const MEMBER_COLUMNS: &str = "conversation_id, user_id, role, joined_at, last_read_seq, muted_until, marked_unread, agents_blocked, nickname, title";
 /// Also valid in `RETURNING` and over a `SELECT *` subquery: `link_preview` reads the row's `link_preview_id`.
 pub const MESSAGE_COLUMNS: &str =

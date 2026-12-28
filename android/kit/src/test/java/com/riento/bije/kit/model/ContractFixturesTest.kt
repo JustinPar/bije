@@ -90,7 +90,32 @@ class ContractFixturesTest {
         "invite_list" to { BijeJson.decodeFromString<InvitesResponse>(it) },
         // A new server's state, read by the web only: the apps send the setup code as an invite code.
         "auth_setup" to { _: String -> null },
+        // The server's AI, chosen on the web only for now (https://github.com/JustinPar/bije/issues/33).
+        "server_ai" to { _: String -> null },
+        "server_ai_test" to { _: String -> null },
+        "server_info" to { BijeJson.decodeFromString<ServerInfoDto>(it) },
+        "invite_info" to { BijeJson.decodeFromString<InviteInfoDto>(it) },
     )
+
+    /** `GET /server/info` (multi-server) and `MeDto.server_admin` in `/users/me` and the session. */
+    @Test
+    fun serverInfoAndAdminRight() {
+        val info = decode<ServerInfoDto>("server_info")
+        assertEquals("Asso du quartier", info.name)
+        assertEquals("Asso", info.shortName)
+        assertEquals("#7c3aed", info.color)
+        assertTrue(info.iconUrl!!.contains("/server/icon?v="))
+        assertTrue(decode<MeDto>("user").serverAdmin)
+        assertTrue(decode<SessionResponse>("session").user.serverAdmin)
+    }
+
+    /** « Rejoindre »: `GET /auth/invite/{code}` (rule 11). */
+    @Test
+    fun inviteInfoNamesWhoInvites() {
+        val info = decode<InviteInfoDto>("invite_info")
+        assertTrue(info.valid)
+        assertEquals("Léa", info.inviterName)
+    }
 
     @Test
     fun everyFixtureDecodes() {
@@ -182,7 +207,7 @@ class ContractFixturesTest {
                 "message.new", "message.updated", "reaction.set", "reaction.unset", "read.updated",
                 "conversation.updated", "member.added", "conversation.updated", "member.updated",
                 "member.removed", "user.updated", "ai_memory.changed", "quick_reactions.changed", "settings.changed",
-                "poll.voted", "bijou.changed", "bijou_suggestion.changed", "public_groups.changed",
+                "poll.voted", "bijou.changed", "bijou_suggestion.changed", "public_groups.changed", "server.updated",
             ),
             response.events.map { it.type },
         )

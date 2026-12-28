@@ -7,7 +7,8 @@ conversations (`@ia`) et un résumé privé des messages non lus.
 
 - **Serveur** en Rust (axum, sqlx, PostgreSQL), qui sert aussi l'app web. Chaque communauté peut héberger le sien.
 - **Apps** : iPhone et Mac (SwiftUI), Android (Kotlin, Jetpack Compose), web (Svelte).
-- **IA** facultative : un modèle local servi par [Ollama](https://ollama.com), sur la machine de son choix.
+- **IA** facultative, au choix de l'administrateur du serveur : Anthropic, OpenAI, Google, Mistral, OpenRouter, Vercel AI
+  Gateway, ou un modèle à soi avec [Ollama](https://ollama.com) ou tout serveur compatible OpenAI.
 
 Le code garde le nom `bijsender` (crates, identifiants) ; l'app s'appelle **Bije**.
 
@@ -54,8 +55,10 @@ Mais en poésie, on dit :
   d'écrire », notifications push.
 - Fonctionne hors ligne : les messages sont gardés sur l'appareil (SQLite) et envoyés au retour du réseau.
 - Partager vers Bije depuis n'importe quelle app (iPhone et Android) : un lien, un texte, des photos, des vidéos ou
-  des fichiers, vers la conversation choisie.
-- `@ia` dans un groupe : l'IA lit les derniers messages et répond dans la conversation.
+  des fichiers, vers la conversation choisie ; tes conversations y sont aussi proposées directement.
+- `@ia` dans un groupe : l'IA lit les derniers messages et répond dans la conversation. Elle peut chercher sur internet et
+  faire des calculs en exécutant du code, selon le fournisseur.
+- Un service d'IA extérieur ne lit un groupe que si l'un de ses admins l'a autorisé, et jamais une conversation à deux.
 - Résumé des non-lus : l'IA résume pour toi seul ce que tu as manqué, par sujet.
 - Ton propre agent IA (Claude, ChatGPT, Cursor…) se branche sur ton compte par MCP, à
   `https://<ton-serveur>/mcp` : il lit, cherche, fait le point sur tes non-lus et, si tu l'autorises, répond
@@ -70,8 +73,8 @@ Liste complète, plateforme par plateforme : [docs/fonctionnalites.md](docs/fonc
  Apps (iPhone, Mac,            Serveur Bije                      IA (facultative)
  Android, web)
  ┌──────────────────┐ HTTPS + ┌────────────────────────┐  HTTP   ┌──────────────────┐
- │ base locale      │ Web-    │ Rust : API, temps réel │ ──────▶ │ Ollama, sur une  │
- │ (SQLite), envoi  │ Socket  │ PostgreSQL, médias     │         │ machine à GPU    │
+ │ base locale      │ Web-    │ Rust : API, temps réel │ ──────▶ │ Un fournisseur,  │
+ │ (SQLite), envoi  │ Socket  │ PostgreSQL, médias     │         │ ou son Ollama    │
  │ hors ligne       │ ──────▶ │ site web               │         └──────────────────┘
  └──────────────────┘         └────────────────────────┘
           ▲                               │
@@ -88,7 +91,7 @@ avec une base PostgreSQL et un dossier pour les médias ; il sert aussi l'app we
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/_aT9gZ?referralCode=t3ZYlw)
 
-- Sans terminal : le bouton ci-dessus, expliqué sur la page [Héberger ton serveur](https://justinpar.github.io/bije/heberger.html) (deux champs, puis le premier compte depuis le navigateur avec le code d'installation `SETUP_CODE`).
+- Sans terminal : le bouton ci-dessus, expliqué sur la page [Héberger ton serveur](https://chat.bije.dev/heberger.html) (deux champs, puis le premier compte depuis le navigateur avec le code d'installation `SETUP_CODE`).
 - Railway à la main, Docker, publication du modèle Railway : [`deploy/railway.md`](deploy/railway.md).
 - Configuration : [`server/README.md`](server/README.md).
 
@@ -102,9 +105,12 @@ reçoit le groupe « Modération », où arrivent les signalements. Les apps se 
 | Dossier | Contenu |
 |---|---|
 | `server/` | Le serveur Rust : API, WebSocket, IA, push. Voir [`server/README.md`](server/README.md). |
+| `ai/` | Le programme qui parle aux fournisseurs d'IA (AI SDK de Vercel, Node), lancé par le serveur. Voir [`ai/README.md`](ai/README.md). |
 | `ios/` | L'app iPhone. `ios/BijeKit/` (tout le code testable), `ios/Bije/` (écrans SwiftUI), projet généré par XcodeGen depuis `ios/project.yml`. Voir [`ios/README.md`](ios/README.md). |
 | `android/` | L'app Android (Kotlin, Jetpack Compose). `android/kit/` (tout le code testable, l'équivalent de BijeKit), `android/app/` (écrans). Voir [`android/README.md`](android/README.md). |
 | `web/` | L'app web (Svelte), servie par le serveur. |
+| `relay/` | Le relais des notifications iPhone, Mac et Android (`bije-relay`), commun à tous les serveurs. Voir [`relay/README.md`](relay/README.md). |
+| `push-core/` | L'envoi vers Apple (APNs) et Google (FCM), partagé par le serveur et le relais. |
 | `deploy/` | Le déploiement : image Docker, scripts de l'instance de référence (compilation, bascule, retour arrière, sauvegardes). Voir [`deploy/README.md`](deploy/README.md). |
 | `contract/` | Exemples JSON de l'API partagés par le serveur et les apps, vérifiés par les tests des deux côtés. Voir [`contract/README.md`](contract/README.md). |
 | `.github/workflows/` | CI/CD du serveur et de l'app Android (GitHub Actions). |
@@ -155,13 +161,15 @@ Conventions :
 
 - PostgreSQL (`brew install postgresql@16`), Rust via `rustup`
 - Xcode 27 et `brew install xcodegen`
-- Facultatif : Ollama, sinon `AI_PROVIDER=none` (tout marche, l'IA répond « indisponible »)
+- Facultatif, pour l'IA : Node 22.13 ou plus, et la clé d'un fournisseur ou un Ollama ; sinon `AI_PROVIDER=none` (tout
+  marche, l'IA répond « indisponible »)
 
 ### Serveur
 
 ```bash
+(cd ai && npm ci && npm run build)   # facultatif : l'IA
 cd server
-cp .env.example .env        # puis ajuster (AI_PROVIDER=none si pas d'Ollama)
+cp .env.example .env        # puis ajuster
 createdb bijsender
 cargo run                   # migrations au démarrage, écoute sur 127.0.0.1:8080
 cargo run -- invite 1 7     # une invitation : 1 inscription, 7 jours
@@ -189,12 +197,14 @@ sans compte Apple).
 
 | Partie | Commande | Remarque |
 |---|---|---|
+| IA | `cd ai && npm ci && npm test && npm run check && npm run build` | De faux fournisseurs, sans clé. À lancer avant les tests du serveur, dont un lance ce programme |
 | Serveur | `cd server && cargo test` | Postgres local requis (`TEST_DATABASE_URL`, défaut `postgres://localhost/postgres`) ; inclut `contract_test` (forme des réponses face à `contract/fixtures`) |
+| Relais | `cd relay && cargo test && cargo test -p bije-push` | sans base ; faux Apple et Google |
 | Serveur (lint) | `cd server && cargo clippy --all-targets -- -D warnings` | |
 | App (logique) | `cd ios/BijeKit && swift test` | Sur le Mac, sans simulateur |
 | App (UI) | `xcodebuild test -project ios/Bije.xcodeproj -scheme Bije -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -only-testing:BijeUITests` | Voir `ios/README.md` pour le test de fumée |
 | Web (logique) | `cd web && npm test && npm run check` | Vitest (dont les exemples de `contract/fixtures`) et vérification des types |
-| Web (parcours) | `cd server && cargo build` puis `cd web && npm run build && npm run e2e` | Playwright contre un serveur local et une base neuve (`bije_web_e2e`) ; installer le navigateur une fois : `npx playwright install chromium` ; Node ≥ 22.6 (`--experimental-strip-types`) |
+| Web (parcours) | `cd ai && npm run build`, `cd server && cargo build` puis `cd web && npm run build && npm run e2e` | Playwright contre un serveur local et une base neuve (`bije_web_e2e`) ; installer le navigateur une fois : `npx playwright install chromium` ; Node ≥ 22.6 (`--experimental-strip-types`) |
 | Android | `cd android && ./gradlew :kit:testDebugUnitTest :app:testDebugUnitTest` | JVM (Robolectric), sans émulateur ; JDK d'Android Studio, voir [`android/README.md`](android/README.md) |
 | Scripts de déploiement | `deploy/tests/run.sh` | Ne touche rien à distance |
 | Instance de référence, en direct | `deploy/verify.sh` et `~/bije/current/verify-remote.sh` | Voir [`docs/exploitation.md`](docs/exploitation.md) |

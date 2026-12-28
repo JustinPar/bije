@@ -184,6 +184,8 @@ async fn sync_snapshot_and_every_event_type_match_the_contract() {
     // public_groups.changed (to everyone): Tom starts a public group alone, Léa only hears that the list changed
     let voisins = json!({"kind": "group", "title": "Voisins", "member_ids": [], "visibility": "public"});
     json_of(app.auth_post(&w.tom, "/conversations").json(&voisins).send().await.unwrap(), 201).await;
+    // server.updated (to everyone): Léa, the server's first account, names it
+    json_of(app.auth_patch(&w.lea, "/server/info").json(&json!({"name": "Famille Martin"})).send().await.unwrap(), 200).await;
 
     assert_matches_fixture("sync_events", &app.sync_from(&w.lea, since).await);
     assert_matches_fixture("sync_snapshot", &app.sync_from(&w.lea, 0).await);
@@ -237,6 +239,16 @@ async fn profile_conversation_and_message_answers_match_the_contract() {
     let style: Value = serde_json::from_str(LEA_STYLE).unwrap();
     let me = app.auth_patch(&w.lea, "/users/me").json(&json!({"message_style": style})).send().await.unwrap();
     assert_matches_fixture("user", &json_of(me, 200).await);
+    assert_matches_fixture("user", &json_of(app.auth_get(&w.lea, "/users/me").send().await.unwrap(), 200).await);
+
+    // The server's appearance, with a colour and an icon so that their types get checked.
+    let icon = reqwest::multipart::Part::bytes(png(512, 512)).file_name("logo.png").mime_str("image/png").unwrap();
+    let icon = app.auth_post(&w.lea, "/media").multipart(reqwest::multipart::Form::new().text("purpose", "avatar").part("file", icon));
+    let icon = json_of(icon.send().await.unwrap(), 201).await;
+    json_of(app.auth_put(&w.lea, "/server/icon").json(&json!({"media_id": icon["id"]})).send().await.unwrap(), 200).await;
+    let server = app.auth_patch(&w.lea, "/server/info").json(&json!({"name": "Asso du quartier", "short_name": "Asso", "color": "#7c3aed"}));
+    assert_matches_fixture("server_info", &json_of(server.send().await.unwrap(), 200).await);
+    assert_matches_fixture("server_info", &json_of(app.get("/server/info").send().await.unwrap(), 200).await);
 
     let max = app.register("Max").await;
     let create = json!({"kind": "group", "title": "Voisins", "member_ids": [max.user_id], "visibility": "public"});
@@ -360,6 +372,8 @@ async fn auth_setup_and_invites_match_the_contract() {
     assert_matches_fixture("invite", &json_of(invite, 201).await);
     app.auth_post(&lea, "/invites").json(&json!({})).send().await.unwrap();
     assert_matches_fixture("invite_list", &json_of(app.auth_get(&lea, "/invites").send().await.unwrap(), 200).await);
+    let code = json_of(app.auth_post(&lea, "/invites").json(&json!({})).send().await.unwrap(), 201).await["code"].as_str().unwrap().to_string();
+    assert_matches_fixture("invite_info", &json_of(app.get(&format!("/auth/invite/{code}")).send().await.unwrap(), 200).await);
 }
 
 #[tokio::test]
@@ -395,6 +409,23 @@ async fn message_search_matches_the_contract() {
     let page = json_of(app.auth_get(&w.lea, "/search/messages?q=gare&limit=1").send().await.unwrap(), 200).await;
     assert!(page["next_before"].is_string(), "{page}");
     assert_matches_fixture("search_page", &page);
+}
+
+#[tokio::test]
+async fn the_server_ai_matches_the_contract() {
+    use bijsender::ai::{bridge::{Failure, FailureKind}, AiProvider, AiRequest};
+    let w = world().await;
+    let app = &w.app;
+    let mistral = json!({"provider": "mistral", "model": "mistral-medium-latest", "api_key": "sk", "web": true, "code": true});
+    app.ai_engine.set_answer(|_, _| Err(Failure { kind: FailureKind::Quota, status: Some(402), detail: Some("Insufficient credits".into()) }));
+    let tried = json_of(app.auth_post(&w.lea, "/server/ai/test").json(&mistral).send().await.unwrap(), 200).await;
+    assert_matches_fixture("server_ai_test", &tried);
+    json_of(app.auth_put(&w.lea, "/server/ai").json(&mistral).send().await.unwrap(), 200).await;
+    // A failed call, so that its type gets checked too.
+    app.state.ai_service.complete(AiRequest { consent: Some("mistral".into()), ..Default::default() }).await.unwrap_err();
+    let settings = json_of(app.auth_get(&w.lea, "/server/ai").send().await.unwrap(), 200).await;
+    assert!(settings["last_failure"].is_object(), "{settings}");
+    assert_matches_fixture("server_ai", &settings);
 }
 
 #[tokio::test]

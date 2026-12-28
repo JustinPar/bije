@@ -1,0 +1,9 @@
+{
+  "ok": false,
+  "kind": "quota",
+  "status": 402,
+  "detail": "Insufficient credits",
+  "duration_ms": 412,
+  "web": false,
+  "code": false
+}

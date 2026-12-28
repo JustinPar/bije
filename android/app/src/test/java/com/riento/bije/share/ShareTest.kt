@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
 import com.riento.bije.kit.presentation.ConversationKind
 import com.riento.bije.kit.session.ShareRefusal
@@ -195,6 +196,27 @@ class ShareTest {
         assertFalse(model.canSend(signedIn = true))
         model.text = " "
         assertFalse("nothing to send", model.canSend(signedIn = true))
+    }
+
+    /** « Léa » tapped in the system's share sheet: her conversation is chosen, once, and the share still waits for « Envoyer ». */
+    @Test
+    fun theConversationTappedInTheSystemsSheetIsChosen() {
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Salut")
+        val model = loaded(Intent(share).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, "d"))
+        model.open(conversations)
+        assertEquals("d", model.selected)
+        assertTrue(model.canSend(signedIn = true))
+        assertNull(model.sentTo)
+        model.toggle("d")
+        model.open(conversations)
+        assertNull("the choice is mine once the sheet is open", model.selected)
+
+        val unknown = loaded(Intent(share).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, "z"))
+        unknown.open(conversations)
+        assertNull("left since", unknown.selected)
+        val bije = loaded(share)
+        bije.open(conversations)
+        assertNull("Bije itself was picked", bije.selected)
     }
 
     @Test

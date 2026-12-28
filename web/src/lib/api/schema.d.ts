@@ -132,12 +132,12 @@ export interface paths {
         put?: never;
         /**
          * Get notifications
-         * @description Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser).
+         * @description Saves the calling device's notification token: exactly one of `apns_token` (iPhone, Mac), `fcm_token` (Android) or `web_push` (a browser's `PushSubscription.toJSON()`). Send it at every launch and when it changes. `computes_badge: true` (an app that counts its icon badge over all its accounts): APNs notifications then carry no `badge`; every notification carries `server`, the server's address. `push_key` and `key_id` (with `apns_token` or `fcm_token`): the notifications go through the push relay, sealed for this key; `apns_sandbox: true` for a development build's APNs token. The token leaves my other devices that had it; a Web Push subscription leaves every other device, whatever the account (a shared browser).
          */
         post: operations["setPushToken"];
         /**
          * Stop notifications
-         * @description Removes the calling device's APNs, FCM and Web Push tokens.
+         * @description Removes the calling device's APNs, FCM and Web Push tokens, and its `push_key`.
          */
         delete: operations["deletePushToken"];
         options?: never;
@@ -376,7 +376,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * My profile
+         * @description My `UserDto`, plus what only I see of myself: `server_admin`.
+         */
+        get: operations["getMe"];
         put?: never;
         post?: never;
         /**
@@ -1611,6 +1615,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/.well-known/bije-relay/{nonce}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Push relay challenge
+         * @description Called by the push relay while this server registers with it: answers the nonce in the address, as plain text, if the server sent it to its relay less than two minutes ago.
+         */
+        get: operations["pushRelayChallenge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/confidentialite.html": {
         parameters: {
             query?: never;
@@ -1685,6 +1709,106 @@ export interface paths {
         get: operations["logo"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/server/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server's name, colour and icon
+         * @description What the apps show of the server: its badge (icon, else the short name's first letter on its colour), its name in the accounts and « Rejoindre », its short name in the filters and notifications. Public: read before signing up. Chosen by the server's administrator (`PATCH /server/info`, `PUT /server/icon`); until then, from the server's variables: `SERVER_NAME` (else `OPERATOR_NAME`, else the host of its address), `SERVER_SHORT_NAME` (else the name's first word, 12 characters at most), `SERVER_COLOR` (else none). A change emits `server.updated`.
+         */
+        get: operations["getServerInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the server's name or colour
+         * @description For the server's administrator (`server_admin` of `GET /users/me`), in « Mon serveur ». An absent field is unchanged; `null` brings a field back to its default, from the server's variables (`SERVER_NAME`, `SERVER_SHORT_NAME`, `SERVER_COLOR`). Emits `server.updated` for everyone.
+         */
+        patch: operations["updateServerInfo"];
+        trace?: never;
+    };
+    "/server/icon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server's icon
+         * @description The image, JPEG. Public. `ETag` names the image: send it back as `If-None-Match` to get 304 while it has not changed. `icon_url` of `GET /server/info` adds `?v=<version>`: that address never changes content.
+         */
+        get: operations["getServerIcon"];
+        /**
+         * Change the server's icon
+         * @description For the server's administrator. The image is first uploaded as a profile photo (`POST /media`, `purpose=avatar`: a still JPEG, 1024 px at most), cropped square by the app. Emits `server.updated` for everyone; `icon_url` changes.
+         */
+        put: operations["setServerIcon"];
+        post?: never;
+        /**
+         * Remove the server's icon
+         * @description For the server's administrator: the apps show the short name's first letter on the colour again. Emits `server.updated` for everyone.
+         */
+        delete: operations["deleteServerIcon"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/server/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server's AI
+         * @description For the server's administrator, in « Mon serveur »: which provider and model answer @ia, the summaries, the translations and everything else the AI does, with the providers offered. Never the key: only whether there is one.
+         */
+        get: operations["getServerAi"];
+        /**
+         * Choose the server's AI
+         * @description For the server's administrator. Replaces the server's variables (`AI_PROVIDER`…) from the next call on, without a restart. The key is stored encrypted and never given back; without `api_key`, the current one is kept as long as neither the provider nor the address changes. Try first with `POST /server/ai/test`. An outside service reads a group only once one of its admins allows it (`ai_cloud_provider` of `PATCH /conversations/{id}`), and never a direct conversation. Emits `server.updated` for everyone.
+         */
+        put: operations["setServerAi"];
+        post?: never;
+        /**
+         * Back to the server's variables
+         * @description For the server's administrator: forgets the provider and the key chosen here, and uses the server's variables again (`AI_PROVIDER`…; none: no AI). Emits `server.updated` for everyone.
+         */
+        delete: operations["resetServerAi"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/server/ai/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try an AI before choosing it
+         * @description For the server's administrator: asks the provider for one word with these settings, saving nothing and sending nobody's messages. A provider's refusal is a 200 with `ok: false`, its reason (`kind`) and its own words (`detail`). Can take as long as an answer (`AI_TIMEOUT_SECS`, 120 seconds by default).
+         */
+        post: operations["testServerAi"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1802,7 +1926,7 @@ export interface paths {
         put?: never;
         /**
          * Sign up with an invitation
-         * @description Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made in the apps (`POST /invites`) or on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. While the server has no human account, its setup code (`SETUP_CODE`, see `GET /auth/setup`) is accepted as `invite_code` too; the first account then gets a « Modération » group, chosen as the moderation group if none is. `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).
+         * @description Creates the account and a first device, and returns its token. No sign-up without an invitation: codes are made in the apps (`POST /invites`) or on the server (`server invite`). The invitation link is `<server>/invite/<code>`: send its last part as `invite_code`. While the server has no human account, its setup code (`SETUP_CODE`, see `GET /auth/setup`) is accepted as `invite_code` too; the first account then gets a « Modération » group, chosen as the moderation group if none is. The first account of a server is its administrator (`server_admin`). `accepted_terms: true` records that the person accepted the terms of use (`/conditions.html`); without it the account's `terms_accepted` stays false. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).
          */
         post: operations["register"];
         delete?: never;
@@ -1891,6 +2015,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/invite/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who invites me?
+         * @description Whether an invitation code (the last part of `<server>/invite/<code>`) still signs up, and who made it: « Rejoindre » shows « <inviter_name> t'invite sur ce serveur Bije. », or that the link is no longer valid. Always 200: an unknown, exhausted or expired code answers `valid: false`. While the server has no human account, its setup code is valid, without inviter. Using the code is `POST /auth/register`. Rate-limited per IP address with the sign-in: 10 tries in a row, then one every 6 s (429 `rate_limited`).
+         */
+        get: operations["getInviteInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/oauth/authorize": {
         parameters: {
             query?: never;
@@ -1946,6 +2090,113 @@ export interface components {
         AddOptionReq: {
             text: string;
         };
+        /** @description The last failed call, until one works or the settings change. */
+        AiFailureDto: {
+            kind: components["schemas"]["FailureKind"];
+            /**
+             * Format: int32
+             * @description The provider's HTTP status.
+             */
+            status: number | null;
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description A provider « Mon serveur » offers. */
+        AiProviderDto: {
+            id: string;
+            name: string;
+            /** @description Refused without a key; else the key is optional. */
+            needs_key: boolean;
+            /** @description `base_url` is asked for. */
+            needs_url: boolean;
+            /** @description `search`: searches the internet; `pages`: only reads the pages whose link is in the conversation. */
+            web: string;
+            /** @description Runs code in the provider's own sandbox. */
+            code: boolean;
+            /** @description Suggested models, the default first; any other id is accepted. */
+            models: string[];
+        };
+        /** @description The company the AI's requests go to. */
+        AiServiceDto: {
+            /**
+             * @description What `ai_cloud_provider` of a group must equal: `anthropic`, `openai`, `google`, `mistral`, `openrouter`,
+             *     `gateway`, `ollama-cloud`, or `openai-compatible:<host>`.
+             */
+            id: string;
+            /** @description « Anthropic », or the host of an OpenAI-compatible server. */
+            name: string;
+        };
+        /** @description The server's AI, for its administrator. Never the key. */
+        AiSettingsDto: {
+            /** @description True: chosen here; false: from the server's variables (`AI_PROVIDER`…). */
+            saved: boolean;
+            /** @description One of `providers`, or `none`. */
+            provider: string;
+            model: string;
+            base_url: string | null;
+            has_key: boolean;
+            /** @description The saved key cannot be read any more (the server's own key file changed): enter it again. */
+            key_lost: boolean;
+            web: boolean;
+            code: boolean;
+            service: components["schemas"]["AiServiceDto"] | null;
+            last_failure: components["schemas"]["AiFailureDto"] | null;
+            usage: components["schemas"]["AiUsageDto"];
+            providers: components["schemas"]["AiProviderDto"][];
+        };
+        AiSettingsReq: {
+            /** @description One of `providers` of `GET /server/ai`, or `none` for no AI. */
+            provider: string;
+            /** @description The provider's id of the model, 1 to 200 characters; ignored with `none`. */
+            model?: string;
+            /** @description For `ollama` and `openai-compatible` only: `https://…`, or `http://…` on a private network. */
+            base_url?: string | null;
+            /** @description Absent: the current key, if neither the provider nor the address changes. `null`: none. */
+            api_key?: string | null;
+            /** @description @ia may search the internet or read pages. */
+            web: boolean;
+            /** @description @ia may run code, where the provider has a sandbox. */
+            code: boolean;
+        };
+        /** @description What a try gave. */
+        AiTestDto: {
+            ok: boolean;
+            kind: components["schemas"]["FailureKind"] | null;
+            /**
+             * Format: int32
+             * @description The provider's HTTP status.
+             */
+            status: number | null;
+            /** @description The provider's own words, or what is missing on the server. */
+            detail: string | null;
+            /** Format: int64 */
+            duration_ms: number;
+            /** @description The internet and code were accepted: a model may refuse them. */
+            web: boolean;
+            code: boolean;
+        };
+        /** @description Calls to an outside service; those of a self-hosted model are not counted. */
+        AiUsageDto: {
+            /**
+             * Format: int64
+             * @description Calls since midnight UTC.
+             */
+            today: number;
+            /**
+             * Format: int64
+             * @description `AI_DAILY_REQUESTS`; `null`: no limit.
+             */
+            daily_limit: number | null;
+            /**
+             * Format: int64
+             * @description The last 30 days, today included.
+             */
+            month: number;
+            /** Format: int64 */
+            month_input_tokens: number;
+            /** Format: int64 */
+            month_output_tokens: number;
+        };
         AskReq: {
             question?: string;
             /**
@@ -1961,6 +2212,11 @@ export interface components {
             /** @description The searches made, as the AI worded them (or the question's words when it could not). */
             queries: string[];
             model: string;
+            /**
+             * @description True when some of my conversations were left out: the AI is an outside service, which reads only the groups that
+             *     allowed it (`ai_cloud_provider`), never a direct conversation.
+             */
+            partial: boolean;
         };
         /** @description What the sign-in screen of a fresh server needs to know, and nothing more. */
         AuthSetupResp: {
@@ -2215,6 +2471,11 @@ export interface components {
              */
             agents_blocked: boolean;
             /**
+             * @description The outside AI service an admin let read this group (`ai_service.id` of `GET /server/info`). It counts only
+             *     while it is the server's current one. `null`: none; always in a direct conversation.
+             */
+            ai_cloud_provider: string | null;
+            /**
              * Format: uuid
              * @description The Bijou this conversation is the discussion of; None for any other conversation.
              */
@@ -2348,7 +2609,7 @@ export interface components {
             error: components["schemas"]["ErrorDetail"];
         };
         /** @enum {string} */
-        ErrorCode: "invalid_invite" | "invalid_credentials" | "not_member" | "not_admin" | "not_author" | "forbidden" | "blocked" | "media_invalid" | "media_too_large" | "ai_unavailable" | "ai_timeout" | "gifs_unavailable" | "web_push_unavailable" | "sync_reset" | "rate_limited" | "invalid_audio" | "audio_too_long" | "video_too_long" | "not_editable" | "poll_closed" | "bijou_managed" | "bijou_closed" | "gone" | "not_found" | "bad_request" | "internal";
+        ErrorCode: "invalid_invite" | "invalid_credentials" | "not_member" | "not_admin" | "not_author" | "forbidden" | "blocked" | "media_invalid" | "media_too_large" | "ai_unavailable" | "ai_timeout" | "ai_cloud_disabled" | "gifs_unavailable" | "web_push_unavailable" | "sync_reset" | "rate_limited" | "invalid_audio" | "audio_too_long" | "video_too_long" | "not_editable" | "poll_closed" | "bijou_managed" | "bijou_closed" | "gone" | "not_found" | "bad_request" | "internal";
         ErrorDetail: {
             code: components["schemas"]["ErrorCode"];
             /** @description For logs, in English: branch on `code`, never show this. */
@@ -2546,7 +2807,25 @@ export interface components {
             created_at: string;
             /** @enum {string} */
             type: "public_groups.changed";
+        } | {
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: uuid
+             * @description Always null.
+             */
+            conversation_id: string | null;
+            payload: components["schemas"]["Empty"];
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string} */
+            type: "server.updated";
         };
+        /**
+         * @description Why a call failed. The first ones are the Node process's (`ErrorKind` in `ai/src/protocol.ts`), the last ones ours.
+         * @enum {string}
+         */
+        FailureKind: "quota" | "auth" | "rate_limited" | "overloaded" | "unreachable" | "model" | "too_long" | "refused" | "rejected" | "malformed" | "cancelled" | "timeout" | "no_runtime" | "crashed";
         FeedDto: {
             url: string;
             https_url: string;
@@ -2604,6 +2883,12 @@ export interface components {
              * @description Bytes of stored media at the last daily measure; null right after a start.
              */
             media_bytes: number | null;
+            /**
+             * @description Notifications to the iPhone, Mac and Android apps: `relay` (through the push relay, sealed; devices without a
+             *     `push_key` still directly if the server has its own keys), `direct` (only the server's own APNs or FCM keys) or
+             *     `off`.
+             */
+            push: string;
         };
         /** @description The picture of an `image` message (#13), built by the SQL function `message_image`. */
         ImageDto: {
@@ -2634,6 +2919,19 @@ export interface components {
             expires_at: string;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @description What « Rejoindre » shows before signing up with an invitation link. */
+        InviteInfo: {
+            /**
+             * @description The code still signs up: known, with uses left, not expired (or the server's setup code while it has no
+             *     account).
+             */
+            valid: boolean;
+            /**
+             * @description The display name of the account that made the invitation; `null` when not valid, for an invitation of the
+             *     operator (`server invite`, the first invitation, the setup code) or of a deleted account.
+             */
+            inviter_name: string | null;
         };
         InviteList: {
             /** @description My active invitations, the most recent first. */
@@ -2699,6 +2997,15 @@ export interface components {
             display_name: string;
             password: string;
             device_name?: string | null;
+        };
+        /** @description Me, as only I see myself: my `UserDto` and what the others never see of me. */
+        MeDto: components["schemas"]["UserDto"] & {
+            /**
+             * @description I am the server's administrator: I choose its name, colour and icon (« Mon serveur », `PATCH /server/info`).
+             *     The first account of a server is; `server admin <name> on|off` changes it. A server older than 2026-12-27
+             *     omits it (read as false).
+             */
+            server_admin?: boolean;
         };
         /**
          * @description What an upload is for: `message` (a photo or an animation for an `image` message), `avatar` (profile or group photo, a still image, square 200×200 thumbnail), `banner` (a Bijou's banner), `voice` (AAC in MP4, up to 5 MiB and 5:05), `file` (any file, 1 byte to 25 MB, kept as is), `video` (MP4 or MOV, H.264 or HEVC, up to 100 MB and 5:05, kept as is), `gif` (no file: the server fetches `gif_id`).
@@ -3000,6 +3307,29 @@ export interface components {
             apns_token?: string | null;
             fcm_token?: string | null;
             web_push?: unknown;
+            /**
+             * @description `true`: the app computes its icon badge itself (the sum over all its accounts, multi-server), so its APNs
+             *     notifications carry no `badge`. Absent or `false`: the server sets the badge, as for older apps. Stored with
+             *     the token, at each call.
+             */
+            computes_badge?: boolean | null;
+            /**
+             * @description The device's X25519 public key for the push relay (#13): 32 bytes, base64. Sent with `key_id`, alongside
+             *     `apns_token` or `fcm_token`: the notifications then go through the relay, sealed for this key
+             *     (libsodium `crypto_box_seal`). Absent: sent in clear, directly, if the server has its own APNs and FCM keys.
+             *     Stored with the token, at each call.
+             */
+            push_key?: string | null;
+            /**
+             * @description The key's short name, chosen by the app (1 to 32 characters among `A-Z a-z 0-9 - _`): every relayed
+             *     notification carries it, in clear, for the app to find the account's key.
+             */
+            key_id?: string | null;
+            /**
+             * @description `true`: `apns_token` is from Apple's sandbox (a development build of the app). Absent or `false`: production
+             *     (TestFlight, App Store).
+             */
+            apns_sandbox?: boolean | null;
         };
         QuickReactionsReq: {
             /** @description `null` or absent: drop this list, the next level applies again. */
@@ -3136,6 +3466,29 @@ export interface components {
             /** @description The app's language (`fr`, `en-US`): the target of `/traduire` in reply without a language. */
             locale?: string | null;
         };
+        /** @description What the apps show of a server: `GET /server/info`. */
+        ServerInfo: {
+            /** @description « Asso du quartier »: 1 to 60 characters. */
+            name: string;
+            /** @description « Asso »: 1 to 12 characters, in the filters and the notifications. */
+            short_name: string;
+            /**
+             * @description One of the palette's 8 colours (`#2450ff`, `#0f9f6e`, `#e8710a`, `#7c3aed`, `#db2777`, `#0891b2`, `#ca8a04`,
+             *     `#475569`); `null`: none, the apps pick one from the server's address.
+             */
+            color: string | null;
+            /**
+             * @description The icon (`GET /server/icon`, with a version that changes with the image); `null`: none, the apps show the
+             *     short name's first letter on the colour.
+             */
+            icon_url: string | null;
+            ai_service: components["schemas"]["AiServiceDto"] | null;
+            /**
+             * Format: date-time
+             * @description Last change of the appearance.
+             */
+            updated_at: string;
+        };
         /** @description Frames sent server -> client over the WebSocket. Never carries persistent data. */
         ServerMessage: {
             /** @enum {string} */
@@ -3159,13 +3512,20 @@ export interface components {
         };
         SessionResp: {
             token: string;
-            user: components["schemas"]["UserDto"];
+            user: components["schemas"]["MeDto"];
             /** Format: uuid */
             device_id: string;
         };
         SetRoleReq: {
             /** @description `admin` or `member`. */
             role: string;
+        };
+        SetServerIconReq: {
+            /**
+             * Format: uuid
+             * @description A still image I uploaded with `POST /media`, `purpose=avatar` (PNG, JPEG or WebP; square, 512 px is enough).
+             */
+            media_id: string;
         };
         /** @description My settings, the same on every device of my account. Private: never part of `USER_COLUMNS`. */
         SettingsDto: {
@@ -3355,6 +3715,11 @@ export interface components {
              *     group's flag. Direct conversation: either member, their own refusal (the only field allowed there).
              */
             agents_blocked?: boolean | null;
+            /**
+             * @description Lets the server's outside AI service read this group: its id, exactly the `ai_service.id` of `GET /server/info`
+             *     the admin was shown. `null`: no longer.
+             */
+            ai_cloud_provider?: string | null;
         };
         UpdateMeReq: {
             display_name?: string | null;
@@ -3364,6 +3729,15 @@ export interface components {
              */
             avatar_media_id?: string | null;
             message_style?: components["schemas"]["MessageStyleReq"] | null;
+        };
+        /** @description Every field is optional: absent leaves it as it is. */
+        UpdateServerInfoReq: {
+            /** @description 1 to 60 characters (trimmed), or `null` for the default (`SERVER_NAME`, else `OPERATOR_NAME`, else the host). */
+            name?: string | null;
+            /** @description 1 to 12 characters (trimmed), or `null` for the default (`SERVER_SHORT_NAME`, else the name's first word). */
+            short_name?: string | null;
+            /** @description One of the palette's 8 colours, or `null` for none (the server's `SERVER_COLOR`, if set). */
+            color?: string | null;
         };
         UploadResp: {
             /** Format: uuid */
@@ -3464,7 +3838,7 @@ export interface components {
         };
         /** @description The web's answer to a sign-in: the token travels in the cookie, never in the body. */
         WebSessionResp: {
-            user: components["schemas"]["UserDto"];
+            user: components["schemas"]["MeDto"];
             /** Format: uuid */
             device_id: string;
         };
@@ -3644,7 +4018,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service. */
+            /** @description `bad_request`: none or several fields, an empty value, an invalid Web Push subscription or an unknown push service, a `push_key` without `key_id` (or the reverse), not 32 bytes of base64, or with `web_push`, an invalid `key_id`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4129,6 +4503,35 @@ export interface operations {
             };
         };
     };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description My profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeDto"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     deleteMe: {
         parameters: {
             query?: never;
@@ -4181,7 +4584,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserDto"];
+                    "application/json": components["schemas"]["MeDto"];
                 };
             };
             /** @description `bad_request`: name refused or taken, a media that is not a still image I uploaded, an invalid style or a contrast under 4.5. */
@@ -4834,7 +5237,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`. */
+            /** @description `not_member`; `ai_cloud_disabled`: `conversation_id` is a direct conversation or a group that has not allowed the outside AI service. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5146,7 +5549,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationDto"];
                 };
             };
-            /** @description `bad_request`: a refused value, a direct conversation; `bijou_managed`: the name, description, photo, visibility or role of a Bijou's discussion. */
+            /** @description `bad_request`: a refused value (also an `ai_cloud_provider` other than the server's current service), a direct conversation; `bijou_managed`: the name, description, photo, visibility or role of a Bijou's discussion. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6251,7 +6654,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`: not a member of the conversation (also for an unknown conversation). */
+            /** @description `not_member`: not a member of the conversation (also for an unknown conversation); `ai_cloud_disabled`: the AI is an outside service, and this is a direct conversation or a group that has not allowed it. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7683,6 +8086,38 @@ export interface operations {
             };
         };
     };
+    pushRelayChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The nonce of the server's `POST /v1/servers` to its relay. */
+                nonce: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The nonce. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description `not_found`: no registration under way with this nonce, or no relay. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     privacyPage: {
         parameters: {
             query?: never;
@@ -7759,6 +8194,386 @@ export interface operations {
                 };
                 content: {
                     "image/svg+xml": string;
+                };
+            };
+        };
+    };
+    getServerInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server's appearance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+        };
+    };
+    updateServerInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateServerInfoReq"];
+            };
+        };
+        responses: {
+            /** @description The server's appearance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+            /** @description `bad_request`: a name of 0 or over 60 characters, a short name of 0 or over 12, a colour outside the palette. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getServerIcon: {
+        parameters: {
+            query?: {
+                /** @description The version from `icon_url`: ignored by the server, it only makes the address change with the image. */
+                v?: string;
+            };
+            header?: {
+                /** @description The `ETag` received with the image. */
+                "If-None-Match"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The icon. `Cache-Control: no-cache` and `ETag`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": components["schemas"]["Binary"];
+                };
+            };
+            /** @description Unchanged since that `ETag`. */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found`: the server has no icon. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setServerIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetServerIconReq"];
+            };
+        };
+        responses: {
+            /** @description The server's appearance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+            /** @description `bad_request`: a media that is not a still image I uploaded. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteServerIcon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The server's appearance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getServerAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings in use. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsDto"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setServerAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsReq"];
+            };
+        };
+        responses: {
+            /** @description The settings in use. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsDto"];
+                };
+            };
+            /** @description `bad_request`: unknown provider, missing key, model or address, an address in `http` outside a private network. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resetServerAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings in use. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsDto"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    testServerAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsReq"];
+            };
+        };
+        responses: {
+            /** @description What the provider answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTestDto"];
+                };
+            };
+            /** @description `bad_request`: as `PUT /server/ai`, and `none`, which has nothing to try. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -8130,6 +8945,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthSetupResp"];
+                };
+            };
+            /** @description `rate_limited`. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getInviteInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The invitation code. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteInfo"];
                 };
             };
             /** @description `rate_limited`. */

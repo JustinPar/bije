@@ -54,7 +54,7 @@ pub(crate) async fn conversation_label(state: &AppState, conversation_id: Uuid, 
         (status = 200, description = r#"The summary."#, body = crate::ai::summary::SummaryResp),
         (status = 400, description = r#"`bad_request`: nothing to summarize."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
-        (status = 403, description = r#"`not_member`: not a member of the conversation (also for an unknown conversation)."#, body = crate::error::ErrorBody),
+        (status = 403, description = r#"`not_member`: not a member of the conversation (also for an unknown conversation); `ai_cloud_disabled`: the AI is an outside service, and this is a direct conversation or a group that has not allowed it."#, body = crate::error::ErrorBody),
         (status = 503, description = r#"`ai_unavailable`."#, body = crate::error::ErrorBody),
         (status = 504, description = r#"`ai_timeout`."#, body = crate::error::ErrorBody),
     ),
@@ -91,5 +91,5 @@ pub async fn summarize(State(state): State<AppState>, auth: AuthUser, Path(conve
         let req = context::build_merge_request(&title, &requester, &partials);
         complete_logged(&state.db, state.ai.as_ref(), auth.user_id, None, conversation_id, "summary", from_seq, to_seq, req).await??
     };
-    Ok(Json(SummaryResp { summary, from_seq, to_seq, model: state.ai.model_name().to_string(), unread_count }))
+    Ok(Json(SummaryResp { summary, from_seq, to_seq, model: state.ai.model_name(), unread_count }))
 }

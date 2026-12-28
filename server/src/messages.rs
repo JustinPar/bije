@@ -327,6 +327,14 @@ pub fn agents_blocked_body(display_name: &str, blocked: bool) -> String {
     format!("{display_name} {verb} les agents IA externes")
 }
 
+/// Body of the line posted when a group lets an outside AI service read it (`service`), or no longer does (None).
+pub fn ai_cloud_body(display_name: &str, service: Option<&str>) -> String {
+    match service {
+        Some(service) => format!("{display_name} a autorisé l'IA à lire ce groupe avec {service}, un service extérieur"),
+        None => format!("{display_name} n'autorise plus l'IA à lire ce groupe avec un service extérieur"),
+    }
+}
+
 /// Appends a `system` message inside the caller's transaction (from `events::begin`): next seq,
 /// insert, `message.new`. No push, no AI, no read change: callers decide.
 pub async fn insert_system_message(conn: &mut events::EventTx, conversation_id: Uuid, author_id: Uuid, body: &str) -> AppResult<MessageDto> {
@@ -808,6 +816,12 @@ mod tests {
     fn memory_switch_bodies() {
         assert_eq!(memory_switch_body("Alice", true), "Alice a activé la mémoire de l'IA");
         assert_eq!(memory_switch_body("Alice", false), "Alice a désactivé la mémoire de l'IA (elle a tout oublié)");
+    }
+
+    #[test]
+    fn ai_cloud_bodies() {
+        assert_eq!(ai_cloud_body("Alice", Some("Mistral")), "Alice a autorisé l'IA à lire ce groupe avec Mistral, un service extérieur");
+        assert_eq!(ai_cloud_body("Alice", None), "Alice n'autorise plus l'IA à lire ce groupe avec un service extérieur");
     }
 
     #[test]

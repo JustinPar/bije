@@ -15,7 +15,7 @@ function setup(termsAccepted: boolean) {
   data.users = { me: ME }
   const base = {
     me: ME, data, settings: { terms_accepted: termsAccepted, blocked_user_ids: [] }, blocked: new Set(), writeRefused: {}, outbox: [],
-    online: {}, typing: {}, quick: null, connected: true, ready: true, bijouBadge: 0, hasNewPublicGroups: false, api: {},
+    online: {}, typing: {}, quick: null, connected: true, ready: true, bijouBadge: 0, hasNewPublicGroups: false, api: {}, serverInfo: null,
   }
   const session = new Proxy(base, { get: (target, key) => (key in target ? target[key as keyof typeof target] : () => undefined) }) as unknown as Session
   render(Main, { props: { session, onSignOut: () => {}, onAccountDeleted: () => {} } })

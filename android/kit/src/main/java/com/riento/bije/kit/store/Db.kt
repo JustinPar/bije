@@ -50,6 +50,9 @@ class Db(context: Context?, name: String?) {
         return result
     }
 
+    /** Closes the file (before it is deleted, an account's logout); a later read opens it again. */
+    fun close() = helper.close()
+
     /** Re-runs [query] after each write; emits only when the result changed. */
     fun <T> observe(query: (SQLiteDatabase) -> T): Flow<T> =
         changes.map { read(query) }.distinctUntilChanged().flowOn(Dispatchers.IO)

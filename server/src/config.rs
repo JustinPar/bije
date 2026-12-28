@@ -52,6 +52,19 @@ pub struct Config {
     /// Longest wait for a free AI slot before giving up (`AiError::Busy`).
     pub ai_queue_timeout_secs: u64,
     pub ai_num_ctx: u32,
+    /// The key of a hosted provider or an OpenAI-compatible server (`AI_API_KEY`); Ollama's is `AI_TOKEN`.
+    pub ai_api_key: Option<Secret>,
+    /// Whether @ia may use the internet and run code (`AI_WEB`, `AI_CODE`), on by default.
+    pub ai_web: bool,
+    pub ai_code: bool,
+    /// Calls per day (UTC) to an outside AI service, all people together (`AI_DAILY_REQUESTS`); 0: no limit.
+    pub ai_daily_requests: i64,
+    /// The program that speaks to the providers (`AI_DIR`), else `ai/` next to the executable. None: not found.
+    pub ai_dir: Option<PathBuf>,
+    /// The Node.js that runs it (`AI_NODE`), `node` by default.
+    pub ai_node: PathBuf,
+    /// The key that seals the provider's key in the database (`AI_SETTINGS_KEY_PATH`), created on first use.
+    pub ai_settings_key_path: PathBuf,
     /// whisper-server's `/inference` behind the gate (`WHISPER_URL`); None: voice messages are not transcribed.
     pub whisper_url: Option<String>,
     pub whisper_timeout_secs: u64,
@@ -60,6 +73,9 @@ pub struct Config {
     pub apns: Option<ApnsConfig>,
     /// The Firebase service account key (JSON) for Android push (#74); None: no push to Android.
     pub fcm_service_account: Option<PathBuf>,
+    /// The push relay (#13, `PUSH_RELAY_URL`): devices that sent a `push_key` get their notifications through it,
+    /// sealed. Unset: `DEFAULT_PUSH_RELAY_URL`; `off`: none.
+    pub push_relay_url: Option<String>,
     pub auth_rate_burst: u32,
     pub auth_rate_refill_secs: u64,
     pub event_retention_days: i64,
@@ -103,6 +119,13 @@ pub struct Config {
     /// The setup code (`SETUP_CODE`): an invitation as long as the server has no human account, so that the first one
     /// is made from a browser. None: not set, or shorter than `MIN_SETUP_CODE_CHARS` (ignored, with a warning).
     pub setup_code: Option<Secret>,
+    /// The server's name before its administrator chooses one (`SERVER_NAME`, `server_info.rs`). None: `OPERATOR_NAME`,
+    /// else the host of `PUBLIC_URL`.
+    pub server_name: Option<String>,
+    /// Its short name (`SERVER_SHORT_NAME`), 12 characters at most. None: the first word of the name.
+    pub server_short_name: Option<String>,
+    /// Its colour (`SERVER_COLOR`), one of `server_info::PALETTE`. None: no colour (an unknown one is ignored).
+    pub server_color: Option<String>,
     /// The first human account gets a « Modération » group, chosen as the moderation group when none is. On outside
     /// the tests (no variable): most tests do not expect that group.
     pub auto_moderation_group: bool,
@@ -127,6 +150,20 @@ pub fn is_app_invite_code(code: &str) -> bool {
     code.len() == 16 && code.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// The push relay every server uses unless `PUSH_RELAY_URL` says otherwise (`relay/`, run by the project). Until it
+/// answers, a server that holds its own APNs/FCM keys falls back to sending directly.
+pub const DEFAULT_PUSH_RELAY_URL: Option<&str> = Some("https://push.bije.dev");
+
+/// `PUSH_RELAY_URL`: unset or blank gives the default relay, `off` none, anything else that address (no final `/`).
+pub fn push_relay_url_from(raw: Option<&str>) -> Option<String> {
+    match raw.map(str::trim).filter(|v| !v.is_empty()) {
+        None => DEFAULT_PUSH_RELAY_URL.map(str::to_string),
+        Some(v) if v.eq_ignore_ascii_case("off") => None,
+        Some(v) => Some(v.trim_end_matches('/').to_string()),
+    }
+}
+
+pub const DEFAULT_AI_SETTINGS_KEY_PATH: &str = "secrets/ai-settings.key";
 pub const DEFAULT_WEB_PUSH_KEY_PATH: &str = "secrets/web-push-vapid.pem";
 
 fn env_or(key: &str, default: &str) -> String {
@@ -189,6 +226,19 @@ pub fn load_dotenv_file(path: &Path) -> anyhow::Result<bool> {
     }
 }
 
+/// Creates a file only its owner reads (mode 600). Err: it already exists.
+#[cfg(unix)]
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::{io::Write, os::unix::fs::OpenOptionsExt};
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+    file.write_all(bytes)
+}
+
+#[cfg(not(unix))]
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let database_url = std::env::var("DATABASE_URL").context("DATABASE_URL is required")?;
@@ -224,21 +274,32 @@ impl Config {
             bind_addr,
             public_url: public_url_from_env(),
             media_dir: PathBuf::from(env_or("MEDIA_DIR", "./media")),
-            web_dir: web_dir_from_env(),
+            web_dir: dir_from_env("WEB_DIR", "web", "index.html"),
             ai_provider: env_or("AI_PROVIDER", "none"),
             ai_url: env_or("AI_URL", "http://localhost:11434"),
             ai_proxy: env_nonempty("AI_PROXY"),
             ai_token: env_nonempty("AI_TOKEN").map(Secret::new),
-            ai_model: env_or("AI_MODEL", "llama3.1:8b"),
+            ai_model: env_nonempty("AI_MODEL").unwrap_or_else(|| {
+                let provider = crate::ai::catalog::Provider::by_id(&env_or("AI_PROVIDER", "none"));
+                provider.unwrap_or(crate::ai::catalog::Provider::Ollama).default_model().to_string()
+            }),
             ai_concurrency: env_parse("AI_CONCURRENCY", 1usize)?,
             ai_timeout_secs: env_parse("AI_TIMEOUT_SECS", 120u64)?,
             ai_queue_timeout_secs: env_parse("AI_QUEUE_TIMEOUT_SECS", 60u64)?,
             ai_num_ctx: env_parse("AI_NUM_CTX", 16384u32)?,
+            ai_api_key: env_nonempty("AI_API_KEY").map(|v| Secret::new(v.trim())),
+            ai_web: env_parse("AI_WEB", true)?,
+            ai_code: env_parse("AI_CODE", true)?,
+            ai_daily_requests: env_parse("AI_DAILY_REQUESTS", 1000i64)?,
+            ai_dir: dir_from_env("AI_DIR", "ai", "bridge.mjs"),
+            ai_node: PathBuf::from(env_or("AI_NODE", "node")),
+            ai_settings_key_path: PathBuf::from(env_or("AI_SETTINGS_KEY_PATH", DEFAULT_AI_SETTINGS_KEY_PATH)),
             whisper_url: env_nonempty("WHISPER_URL"),
             whisper_timeout_secs: env_parse("WHISPER_TIMEOUT_SECS", 300u64)?,
             voice_audio_retention_days: env_parse("VOICE_AUDIO_RETENTION_DAYS", 0u32)?,
             apns,
             fcm_service_account: env_nonempty("FCM_SERVICE_ACCOUNT_PATH").map(PathBuf::from),
+            push_relay_url: push_relay_url_from(std::env::var("PUSH_RELAY_URL").ok().as_deref()),
             auth_rate_burst: env_parse("AUTH_RATE_BURST", 10u32)?,
             auth_rate_refill_secs: env_parse("AUTH_RATE_REFILL_SECS", 6u64)?,
             event_retention_days: env_parse("EVENT_RETENTION_DAYS", 90i64)?,
@@ -259,6 +320,15 @@ impl Config {
             operator_name: env_nonempty("OPERATOR_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             operator_contact: env_nonempty("OPERATOR_CONTACT").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             setup_code,
+            server_name: env_nonempty("SERVER_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            server_short_name: env_nonempty("SERVER_SHORT_NAME").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            server_color: env_nonempty("SERVER_COLOR").and_then(|v| {
+                let color = crate::server_info::palette_color(&v);
+                if color.is_none() {
+                    tracing::warn!("SERVER_COLOR {v} is not one of the palette's colours: ignored");
+                }
+                color
+            }),
             auto_moderation_group: true,
         };
         config.check_test_only_switches()?;
@@ -308,11 +378,19 @@ impl Config {
             ai_timeout_secs: 5,
             ai_queue_timeout_secs: 5,
             ai_num_ctx: 16384,
+            ai_api_key: None,
+            ai_web: true,
+            ai_code: true,
+            ai_daily_requests: 1000,
+            ai_dir: None,
+            ai_node: PathBuf::from("node"),
+            ai_settings_key_path: PathBuf::from(DEFAULT_AI_SETTINGS_KEY_PATH),
             whisper_url: None,
             whisper_timeout_secs: 5,
             voice_audio_retention_days: 0,
             apns: None,
             fcm_service_account: None,
+            push_relay_url: None,
             auth_rate_burst: 10_000,
             auth_rate_refill_secs: 1,
             event_retention_days: 90,
@@ -333,6 +411,9 @@ impl Config {
             operator_name: None,
             operator_contact: None,
             setup_code: None,
+            server_name: None,
+            server_short_name: None,
+            server_color: None,
             auto_moderation_group: false,
         }
     }
@@ -357,19 +438,28 @@ pub fn public_url_from(public_url: Option<&str>, railway_domain: Option<&str>) -
         .unwrap_or_else(|| "http://localhost:8080".into())
 }
 
-/// `WEB_DIR`, else `web/` next to the executable (where the release archive puts it), if it holds
-/// an `index.html`.
-fn web_dir_from_env() -> Option<PathBuf> {
-    let dir = match env_nonempty("WEB_DIR") {
+/// The folder named by `var`, else `name/` next to the executable (where the release archive puts it), if it holds
+/// `file`.
+fn dir_from_env(var: &str, name: &str, file: &str) -> Option<PathBuf> {
+    let dir = match env_nonempty(var) {
         Some(dir) => PathBuf::from(dir),
-        None => std::env::current_exe().ok()?.parent()?.join("web"),
+        None => std::env::current_exe().ok()?.parent()?.join(name),
     };
-    dir.join("index.html").is_file().then_some(dir)
+    dir.join(file).is_file().then_some(dir)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn push_relay_url_default_off_or_given() {
+        assert_eq!(push_relay_url_from(None), DEFAULT_PUSH_RELAY_URL.map(str::to_string));
+        assert_eq!(push_relay_url_from(Some("  ")), DEFAULT_PUSH_RELAY_URL.map(str::to_string));
+        assert_eq!(push_relay_url_from(Some("off")), None);
+        assert_eq!(push_relay_url_from(Some("OFF")), None);
+        assert_eq!(push_relay_url_from(Some("https://relay.example.org/")), Some("https://relay.example.org".into()));
+    }
 
     #[test]
     fn removed_variables_still_set_are_reported() {
@@ -440,9 +530,11 @@ mod tests {
     fn ai_token_never_shows_in_debug() {
         let mut c = Config::for_tests("postgres://x".into(), PathBuf::from("/tmp"));
         c.ai_token = Some(Secret::new("t0k3n-very-secret"));
+        c.ai_api_key = Some(Secret::new("sk-very-secret"));
         let dbg = format!("{c:?}");
         assert!(!dbg.contains("t0k3n-very-secret"), "{dbg}");
         assert!(dbg.contains("ai_token: Some(***)"), "{dbg}");
+        assert!(dbg.contains("ai_api_key: Some(***)") && !dbg.contains("sk-very-secret"), "{dbg}");
         assert_eq!(c.ai_token.as_ref().unwrap().expose(), "t0k3n-very-secret");
     }
 

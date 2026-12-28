@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Réglages: my profile, what the apps keep under « Mes messages », my devices, then the account.
+  // Réglages: my profile, what the apps keep under « Mes messages », my devices, the server for its administrator
+  // (« Mon serveur »), then the account.
   import type { Session } from '../lib/session.svelte'
   import ProfileEditor from './ProfileEditor.svelte'
   import DevicesList from './DevicesList.svelte'
@@ -12,6 +13,8 @@
   import MyReminders from './MyReminders.svelte'
   import BlockedPeople from './BlockedPeople.svelte'
   import InviteSomeone from './InviteSomeone.svelte'
+  import MyServer from './MyServer.svelte'
+  import ServerAi from './ServerAi.svelte'
   import { INVITE_TEXT } from '../lib/logic/invites'
 
   let { session, onClose, onAccountDeleted }: { session: Session; onClose: () => void; onAccountDeleted: () => void } = $props()
@@ -66,6 +69,10 @@
       <ReplySuggestionSetting />
       <DevicesList {session} />
       <BlockedPeople {session} />
+      {#if session.me.server_admin && session.serverInfo}
+        <MyServer {session} info={session.serverInfo} />
+        <ServerAi {session} />
+      {/if}
       <section>
         <h3>Compte</h3>
         <p class="links">

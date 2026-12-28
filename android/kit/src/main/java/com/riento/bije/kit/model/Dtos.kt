@@ -32,6 +32,8 @@ data class UserDto(
     val font: String? = null,
     /** The account was deleted: still the author of its past messages, never offered in a picker. Absent before 2026-10-12. */
     val deleted: Boolean = false,
+    /** Only in my own user (`MeDto`: login, register, `GET /users/me`): I administer this server (multi-server). */
+    val serverAdmin: Boolean = false,
 )
 
 @Serializable
@@ -552,3 +554,33 @@ data class InvitesResponse(val invites: List<InviteDto>)
 /** `POST /commands/bijou-draft` (#319): the title and the moment the server read in a `/bijou` text. */
 @Serializable
 data class BijouDraftDto(val title: String = "", val startsAt: Instant? = null)
+
+/**
+ * `GET /server/info` (multi-server, spec 2026-12-27-multi-server-design.md): the server's official appearance, set by
+ * its administrator. [color]: one of the 8 of the palette, or null; [iconUrl]: `<PUBLIC_URL>/server/icon?v=…`, null
+ * without a logo. A server older than this answers 404: the app then uses the host name.
+ */
+@Serializable
+data class ServerInfoDto(
+    val name: String,
+    val shortName: String,
+    val color: String? = null,
+    val iconUrl: String? = null,
+    val updatedAt: String? = null,
+)
+
+/**
+ * `GET /auth/invite/{code}` (public, « Rejoindre », rule 11): whether the invitation can still be used, and the first
+ * name of who sent it (null when unknown).
+ */
+@Serializable
+data class InviteInfoDto(val valid: Boolean, val inviterName: String? = null)
+
+/** `GET /users/me`: my user, and whether I administer the server (« Mon serveur »). */
+@Serializable
+data class MeDto(
+    val id: String,
+    val displayName: String,
+    val avatarMediaId: String? = null,
+    val serverAdmin: Boolean = false,
+)

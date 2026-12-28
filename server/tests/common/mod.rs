@@ -26,6 +26,8 @@ pub struct TestApp {
     pub media_dir: TempDir,
     pub presence: Arc<InMemoryPresence>,
     pub ai: Arc<bijsender::ai::fake::FakeAiProvider>,
+    /// Under `state.ai_service`: what « Mon serveur » tries, and the server's AI with `spawn_with_ai_service`.
+    pub ai_engine: Arc<bijsender::ai::fake::FakeEngine>,
     pub whisper: Arc<bijsender::transcription::fake::FakeTranscriber>,
     pub push: Arc<bijsender::push::fake::FakePushSender>,
     /// The server's state, to call background jobs (push fan-out) directly in tests.
@@ -126,9 +128,19 @@ impl TestApp {
     }
 
     pub async fn spawn_with(customize: impl FnOnce(&mut Config)) -> TestApp {
+        Self::spawn_inner(customize, false).await
+    }
+
+    /// The real `AiService` answers (over `ai_engine`), instead of the fake `ai`.
+    pub async fn spawn_with_ai_service(customize: impl FnOnce(&mut Config)) -> TestApp {
+        Self::spawn_inner(customize, true).await
+    }
+
+    async fn spawn_inner(customize: impl FnOnce(&mut Config), real_ai: bool) -> TestApp {
         let (db_name, url) = create_fresh_database().await;
         let media_dir = TempDir::new().unwrap();
         let mut config = Config::for_tests(url.clone(), media_dir.path().to_path_buf());
+        config.ai_settings_key_path = media_dir.path().join("ai-settings.key");
         customize(&mut config);
         // Small per-test pool: many tests run in parallel against one Postgres server.
         let pool = PgPoolOptions::new().max_connections(5).connect(&url).await.expect("connect test db");
@@ -144,12 +156,20 @@ impl TestApp {
         let oauth = Arc::new(bijsender::oauth::OAuthState::new(&config));
         let gifs = Arc::new(bijsender::gifs::Gifs::new(&config));
         let web_push_key = bijsender::push::webpush::key_from_config(&config).map(|k| k.public_key());
+        let relay = bijsender::push::relay::RelayClient::from_config(&config, pool.clone());
+        let config = Arc::new(config);
+        let ai_engine = Arc::new(bijsender::ai::fake::FakeEngine::default());
+        let ai_service =
+            bijsender::ai::service::AiService::load(pool.clone(), config.clone(), ai_engine.clone()).await.expect("ai service");
+        let ai_service = Arc::new(ai_service);
         let state = AppState {
+            relay,
             db: pool.clone(),
-            config: Arc::new(config),
+            config,
             presence: presence.clone(),
             media: Arc::new(bijsender::media::LocalMediaStore::new(media_dir.path().to_path_buf())),
-            ai: ai.clone(),
+            ai: if real_ai { ai_service.clone() } else { ai.clone() },
+            ai_service,
             push: push.clone(),
             transcriber: whisper.clone(),
             link_previews,
@@ -173,6 +193,7 @@ impl TestApp {
             media_dir,
             presence,
             ai,
+            ai_engine,
             whisper,
             push,
             state,

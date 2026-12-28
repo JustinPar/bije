@@ -403,7 +403,8 @@ fn the_validator_reads_objects_as_closed() {
     let spec = spec();
     let validator = Validator { schemas: spec["components"]["schemas"].as_object().unwrap() };
     let user = serde_json::from_str::<Value>(super::fixture("user.json").unwrap()).unwrap();
-    let schema = serde_json::json!({"$ref": "#/components/schemas/UserDto"});
+    // `user.json` is me (`MeDto`): my `UserDto` and `server_admin`.
+    let schema = serde_json::json!({"$ref": "#/components/schemas/MeDto"});
     assert!(validator.errors(&schema, &user).is_empty());
 
     let mut extra = user.clone();

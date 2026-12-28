@@ -19,10 +19,16 @@ interface TokenStore {
     fun token(): String?
     fun save(token: String)
     fun clear()
+
+    /**
+     * Whether a token is stored at all, readable or not: false only when it is truly absent. A passing Keystore error
+     * makes [token] null but keeps this true (multi-server: an account is forgotten only on false, rule 2).
+     */
+    fun hasStoredToken(): Boolean = token() != null
 }
 
-class InMemoryTokenStore(private var value: String? = null) : TokenStore {
-    @Synchronized override fun token() = value
+open class InMemoryTokenStore(private var value: String? = null) : TokenStore {
+    @Synchronized override fun token(): String? = value
     @Synchronized override fun save(token: String) { value = token }
     @Synchronized override fun clear() { value = null }
 }
@@ -67,7 +73,12 @@ class KeystoreCipher(private val alias: String = "bije.session.key") : TokenCiph
  * after a restore on another device, for example) reads as no session and is dropped; a passing
  * Keystore error reads as no session this time but keeps the stored token for the next try.
  */
-class KeystoreTokenStore(private val prefs: SharedPreferences, private val cipher: TokenCipher = KeystoreCipher()) : TokenStore {
+class KeystoreTokenStore(
+    private val prefs: SharedPreferences,
+    private val cipher: TokenCipher = KeystoreCipher(),
+    /** One per account (multi-server): `AccountFiles.tokenKey`; the single account of older versions kept `token.v2`. */
+    private val key: String = KEY,
+) : TokenStore {
     constructor(context: Context) : this(context.getSharedPreferences("bije.session", Context.MODE_PRIVATE))
 
     private var cached: String? = null
@@ -75,7 +86,7 @@ class KeystoreTokenStore(private val prefs: SharedPreferences, private val ciphe
     @Synchronized
     override fun token(): String? {
         cached?.let { return it }
-        val stored = prefs.getString(KEY, null) ?: return null
+        val stored = prefs.getString(key, null) ?: return null
         return try {
             String(cipher.decrypt(Base64.decode(stored, Base64.NO_WRAP)), Charsets.UTF_8).also { cached = it }
         } catch (e: Exception) {
@@ -89,16 +100,19 @@ class KeystoreTokenStore(private val prefs: SharedPreferences, private val ciphe
     }
 
     @Synchronized
+    override fun hasStoredToken(): Boolean = cached != null || prefs.contains(key)
+
+    @Synchronized
     override fun save(token: String) {
         val sealed = cipher.encrypt(token.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(KEY, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
+        prefs.edit().putString(key, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
         cached = token
     }
 
     @Synchronized
     override fun clear() {
         cached = null
-        prefs.edit().remove(KEY).commit()
+        prefs.edit().remove(key).commit()
     }
 
     private companion object {

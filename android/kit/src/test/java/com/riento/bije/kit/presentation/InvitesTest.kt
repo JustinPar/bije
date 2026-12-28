@@ -63,6 +63,6 @@ class InvitesTest {
     @Test
     fun hostingLink() {
         assertEquals("Pas encore de serveur ? Héberger le tien", AppConfig.HOSTING_PROMPT)
-        assertEquals("https://justinpar.github.io/bije/heberger.html", AppConfig.HOSTING_URL)
+        assertEquals("https://chat.bije.dev/heberger.html", AppConfig.HOSTING_URL)
     }
 }

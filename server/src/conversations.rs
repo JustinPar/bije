@@ -352,6 +352,11 @@ pub struct UpdateConversationReq {
     /// group's flag. Direct conversation: either member, their own refusal (the only field allowed there).
     #[serde(default)]
     pub agents_blocked: Option<bool>,
+    /// Lets the server's outside AI service read this group: its id, exactly the `ai_service.id` of `GET /server/info`
+    /// the admin was shown. `null`: no longer.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub ai_cloud_provider: Option<Option<String>>,
 }
 
 impl UpdateConversationReq {
@@ -361,6 +366,7 @@ impl UpdateConversationReq {
             && self.title.is_none() && self.avatar_media_id.is_none() && self.avatar_emoji.is_none() && self.quick_reactions.is_none()
             && self.description.is_none() && self.ai_instructions.is_none() && self.visibility.is_none()
             && self.new_member_role.is_none() && self.ai_memory_enabled.is_none() && self.ai_memory_backfill.is_none()
+            && self.ai_cloud_provider.is_none()
     }
 }
 
@@ -383,7 +389,7 @@ fn validate_role(role: &str) -> AppResult<&str> {
     ),
     responses(
         (status = 200, description = r#"The group."#, body = crate::dto::ConversationDto),
-        (status = 400, description = r#"`bad_request`: a refused value, a direct conversation; `bijou_managed`: the name, description, photo, visibility or role of a Bijou's discussion."#, body = crate::error::ErrorBody),
+        (status = 400, description = r#"`bad_request`: a refused value (also an `ai_cloud_provider` other than the server's current service), a direct conversation; `bijou_managed`: the name, description, photo, visibility or role of a Bijou's discussion."#, body = crate::error::ErrorBody),
         (status = 401, description = r#"`invalid_credentials`: no token, or an invalid or revoked one."#, body = crate::error::ErrorBody),
         (status = 403, description = r#"`not_member`; `not_admin`; `forbidden`: an admin who is not the owner changes the visibility."#, body = crate::error::ErrorBody),
     ),
@@ -456,6 +462,12 @@ pub async fn update(State(state): State<AppState>, auth: AuthUser, Path(id): Pat
     }
     if let Some(blocked) = req.agents_blocked {
         set_agents_blocked(&mut tx, id, auth.user_id, membership.is_group(), blocked).await?;
+    }
+    if let Some(wanted) = &req.ai_cloud_provider {
+        let name = display_name(&mut tx, auth.user_id).await?;
+        if let Some(line) = crate::ai::consent::set(&mut tx, state.ai.as_ref(), id, wanted.as_deref(), &name).await? {
+            post_admin_line(&mut tx, id, auth.user_id, &line).await?;
+        }
     }
     if let Some(role) = new_member_role {
         sqlx::query("UPDATE conversations SET new_member_role = $2 WHERE id = $1").bind(id).bind(role).execute(&mut *tx).await?;

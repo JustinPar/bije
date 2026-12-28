@@ -6,7 +6,7 @@
     createdb bijsender
     cargo run
 
-Les migrations s'appliquent au démarrage. Le serveur écoute sur `IP` et `PORT` quand les deux sont donnés (alwaysdata),
+Les migrations s'appliquent au démarrage. Le serveur écoute sur `IP` et `PORT` quand les deux sont donnés (hébergeurs qui fournissent les deux),
 sinon sur `BIND_ADDR`, sinon sur `0.0.0.0:PORT` quand seul `PORT` est donné (Railway, Docker), sinon sur
 `127.0.0.1:8080`. `PUBLIC_URL` vaut par défaut `https://` + `RAILWAY_PUBLIC_DOMAIN` sur Railway, sinon
 `http://localhost:8080`. Image Docker et Railway : [`deploy/railway.md`](../deploy/railway.md).
@@ -19,8 +19,8 @@ le place). Sans ce dossier, pas de site, l'API répond comme avant. Les routes d
 une navigation de navigateur (`Accept: text/html`) vers une autre adresse reçoit `index.html`.
 
 Le site envoie les en-têtes de sécurité de `web::SECURITY_HEADERS` (#312) : CSP, `Referrer-Policy: no-referrer`,
-`X-Content-Type-Options: nosniff`, `Permissions-Policy` (micro seulement, pour les messages vocaux) et HSTS (le
-proxy d'alwaysdata force le HTTPS sans l'envoyer). Toutes les réponses, API comprise, portent `nosniff`.
+`X-Content-Type-Options: nosniff`, `Permissions-Policy` (micro seulement, pour les messages vocaux) et HSTS (certains
+proxys d'hébergeur forcent le HTTPS sans l'envoyer). Toutes les réponses, API comprise, portent `nosniff`.
 
 ## Documentation de l'API
 
@@ -60,7 +60,9 @@ réglé, le serveur n'écrit pas de première invitation dans ses logs. `GET /au
 
 Chaque compte invite aussi depuis l'app (`POST /invites`, `GET /invites`, `DELETE /invites/{code}` : 1 à 20
 inscriptions, 1 à 30 jours, 20 invitations en cours au plus par personne). `users.invited_by` retient l'auteur de
-l'invitation utilisée ; un compte supprimé perd ses invitations en cours.
+l'invitation utilisée ; un compte supprimé perd ses invitations en cours. `GET /auth/invite/{code}` (public, limité
+comme l'inscription) dit à l'écran « Rejoindre » si un code est encore valable et qui l'a créé (`inviter_name`, `null`
+pour `server invite`, la première invitation et le code d'installation), sans rien consommer.
 
 ## Modération (signalements, blocages)
 
@@ -83,6 +85,29 @@ confirment dans ce groupe (« ✅ … ») ; si la confirmation ne peut pas y êt
 envoient les notifications push, mais ne réveillent pas les WebSocket du serveur en marche : les apps ouvertes voient
 le changement à leur prochaine synchronisation (la notification de la confirmation en déclenche une chez les
 modérateurs).
+
+## Administrateur et apparence du serveur
+
+Spec : `docs/superpowers/specs/2026-12-27-multi-server-design.md` (plusieurs serveurs dans une app). Chaque serveur a
+une pastille dans les apps : son logo, sinon l'initiale de son nom court sur sa couleur. Son administrateur
+(`users.server_admin`, `server_admin` de `GET /users/me`) les choisit dans l'app, section « Mon serveur »
+(`PATCH /server/info`, `PUT` et `DELETE /server/icon`) ; `GET /server/info` et `GET /server/icon` sont publics, et
+chaque changement émet `server.updated` pour tout le monde. Le premier compte humain d'un serveur en est
+l'administrateur ; la migration a donné le rôle au plus ancien compte humain d'une instance existante.
+
+    cargo run -- admin "Léa"        # l'état ; « admin "Léa" on » le donne, « off » le retire (plusieurs possibles)
+
+Le compte est cherché d'abord par id (un UUID valide), sinon par nom (sans tenir compte de la casse) ; plusieurs
+comptes trouvés : refus, donner l'id. `PATCH /server/info` avec `name`, `short_name` ou `color` à `null` revient à la
+valeur des variables ci-dessous.
+
+Variables facultatives, valeurs de départ tant que l'administrateur n'a rien choisi : `SERVER_NAME` (défaut :
+`OPERATOR_NAME`, sinon l'hôte de `PUBLIC_URL`), `SERVER_SHORT_NAME` (défaut : le premier mot du nom, 12 caractères au
+plus), `SERVER_COLOR` (une des 8 couleurs `#2450ff #0f9f6e #e8710a #7c3aed #db2777 #0891b2 #ca8a04 #475569` ; une
+autre est ignorée, avec un avertissement). Chaque notification (APNs, FCM, Web Push) porte `server` = `PUBLIC_URL`
+sans `/` final ; une app qui calcule son badge (`computes_badge: true` à `POST /devices/push-token`) ne reçoit plus
+`badge` par APNs. Les alertes APNs envoyées en direct portent `mutable-content: 1`, pour l'extension de notification
+de l'app (sans effet sur une ancienne app).
 
 ## Pages de l'exploitant (confidentialité, assistance, conditions)
 
@@ -111,9 +136,9 @@ démonstration.
 ## Derrière un proxy
 
 La limitation de `/auth/register` et `/auth/login` (10 essais, puis 1 toutes les 6 s) se fait par
-adresse client. Le proxy alwaysdata se connecte toujours depuis 127.0.0.1 et AJOUTE l'adresse réelle
-du client à la fin de `X-Forwarded-For` (`<valeur envoyée par le client>, <client réel>`) ; il ne
-pose pas `X-Real-IP`, qui est ignoré. Seule la dernière entrée de `X-Forwarded-For` est retenue
+adresse client. Le serveur attend un proxy local qui se connecte depuis 127.0.0.1 et AJOUTE l'adresse
+réelle du client à la fin de `X-Forwarded-For` (`<valeur envoyée par le client>, <client réel>`) ;
+`X-Real-IP` est ignoré. Seule la dernière entrée de `X-Forwarded-For` est retenue
 (plusieurs lignes d'en-tête comptent comme une seule liste), et seulement si la connexion TCP vient
 du proxy local (127.0.0.0/8 ou ::1) ; sinon tous les en-têtes sont ignorés et l'adresse TCP sert de
 clé. Une dernière entrée illisible retombe sur l'adresse TCP. Les adresses IPv6 sont regroupées par /64.
@@ -128,17 +153,17 @@ la même release (voir `deploy/README.md`).
 
 ## Santé et version
 
-- `GET /health` : base, IA, `version` (identifiant de build, `dev` en local) et `started_at`
-  (démarrage du processus). 503 si la base ne répond pas ; l'IA en panne donne `degraded`, pas une erreur.
+- `GET /health` : base, IA, `version` (identifiant de build, `dev` en local), `started_at`
+  (démarrage du processus) et `push` (`relay`, `direct` ou `off`, section Push). 503 si la base ne répond pas ; l'IA en panne donne `degraded`, pas une erreur.
   Il interroge Ollama (2 s de délai) : un health check doit attendre au moins 3 s.
 - `GET /health/live` : répond dès que le processus sert, sans toucher la base ni l'IA
-  (commande de monitoring du Service alwaysdata).
+  (pour la surveillance de l'hébergeur).
 - `server version` : affiche l'identifiant de build, sans `.env` ni base.
 - Toutes les réponses JSON portent `Cache-Control: no-store` ; les médias gardent leur cache long `immutable`.
 
 ## Arrêt
 
-SIGTERM, SIGHUP (envoyé par alwaysdata au redémarrage d'un Service) et SIGINT arrêtent proprement :
+SIGTERM, SIGHUP (envoyé par certains hébergeurs au redémarrage) et SIGINT arrêtent proprement :
 plus de nouvelles connexions, les requêtes en cours et les tâches de fond (réponses `@ia`, push) se
 terminent pendant au plus `SHUTDOWN_GRACE_SECS` secondes (30 par défaut), puis le processus sort avec
 le code 0. Les WebSockets sont coupés ; les clients se reconnectent.
@@ -147,6 +172,8 @@ le code 0. Les WebSockets sont coupés ; les clients se reconnectent.
 
     cargo test
     cargo clippy --all-targets -- -D warnings
+
+Le relais et `push-core/` ont leurs tests à part : `cd ../relay && cargo test && cargo test -p bije-push`.
 
 Chaque test d'intégration crée une base `bijsender_test_*` sur `TEST_DATABASE_URL`
 (par défaut `postgres://localhost/postgres`). Nettoyage : `./scripts/drop-test-dbs.sh`.
@@ -202,32 +229,55 @@ migration `0027_bijoux.sql`, code dans `server/src/bijoux/`). Contrat : section 
 
 ## IA
 
-`AI_PROVIDER=none` : messagerie complète, l'IA répond « indisponible » (résumé : 503).
+Spec : `docs/superpowers/specs/2026-12-28-ai-providers-design.md`. Toutes les demandes d'IA passent par l'AI SDK de
+Vercel, dans un processus Node que le serveur lance et relance seul (`ai/README.md`). Il faut **Node 22.13 ou plus**, et
+en développement une construction : `cd ai && npm ci && npm run build`, avec `AI_DIR=../ai/dist` dans `.env`.
+`server ai-check` dit si ce programme démarre.
 
-`AI_PROVIDER=ollama` : Ollama via `/api/chat`. Réglages :
+L'administrateur du serveur choisit le fournisseur, le modèle et la clé dans **Réglages › Mon serveur** sur le web ; ce
+choix l'emporte sur les variables ci-dessous et ne demande pas de redémarrage. Sans IA (`AI_PROVIDER=none`, le défaut), la
+messagerie est complète et l'IA répond « indisponible » (résumé : 503).
 
-- `AI_URL` (défaut `http://localhost:11434`) : l'Ollama à joindre. En production, c'est la porte filtrante de tourllm (`http://100.64.0.10:11435`), jointe via Tailscale.
-- `AI_PROXY` (vide par défaut) : proxy HTTP utilisé **seulement** par le client Ollama. En production,
-  `http://127.0.0.1:8301`, le proxy du Service Tailscale. Les variables `HTTP_PROXY` / `ALL_PROXY` de
+| `AI_PROVIDER` | Clé | Internet | Code |
+|---|---|---|---|
+| `anthropic`, `openai`, `google`, `mistral` | `AI_API_KEY` | recherche | oui, dans le bac à sable du fournisseur |
+| `openrouter`, `gateway` (Vercel AI Gateway) | `AI_API_KEY` | recherche | non |
+| `ollama` | `AI_TOKEN`, facultatif | lit les pages dont on donne le lien | non |
+| `openai-compatible` | `AI_API_KEY`, facultatif | lit les pages dont on donne le lien | non |
+
+**Un service extérieur ne lit un groupe que si l'un de ses admins l'a autorisé**, dans les infos du groupe sur le web, et
+jamais une conversation à deux. Un modèle sur une machine à soi (`ollama`, ou `openai-compatible` sur un réseau privé)
+n'est pas concerné. Les modèles « cloud » d'Ollama sont un service extérieur.
+
+- `AI_MODEL` (défaut : le premier modèle proposé pour le fournisseur ; `llama3.1:8b` avec Ollama, `gemma4:31b` en
+  production) : avec Ollama, le modèle doit être déjà présent.
+- `AI_URL` (défaut `http://localhost:11434`) : `ollama` et `openai-compatible` (avec son `/v1`). En production, la porte
+  filtrante de tourllm (`http://100.64.0.10:11435`), jointe via Tailscale.
+- `AI_PROXY` (vide par défaut) : proxy HTTP utilisé **seulement** vers `AI_URL`, jamais vers un service extérieur. En
+  production, `http://127.0.0.1:8301`, le proxy du Service Tailscale. Les variables `HTTP_PROXY` / `ALL_PROXY` de
   l'environnement sont ignorées ; APNs ne passe jamais par un proxy.
-- `AI_TOKEN` (vide par défaut) : secret de la porte devant Ollama (`deploy/home/`), envoyé en
-  `Authorization: Bearer`. En production, `AI_URL` vise la porte (port 11435) et ce secret est
-  obligatoire ; sans lui, rien n'est envoyé (Ollama local en direct). Il n'apparaît jamais dans les logs.
-- `AI_MODEL` (défaut `llama3.1:8b`, `gemma4:31b` en production) : le modèle doit être déjà présent côté Ollama.
-- `AI_NUM_CTX` (défaut 16384) : taille de contexte en tokens. Le défaut d'Ollama (4096) tronque les prompts longs sans prévenir.
+- `AI_TOKEN` (vide par défaut) : secret de la porte devant Ollama (`deploy/home/`), envoyé en `Authorization: Bearer`.
+  En production, `AI_URL` vise la porte (port 11435) et ce secret est obligatoire. Il n'apparaît jamais dans les logs.
+- `AI_WEB`, `AI_CODE` (défaut `true`) : l'accès à internet et l'exécution de code de `@ia`.
+- `AI_DAILY_REQUESTS` (défaut 1000, 0 : sans limite) : demandes par jour (UTC) à un service extérieur. Un garde-fou contre
+  une boucle : régler aussi un plafond de dépense chez le fournisseur.
+- `AI_SETTINGS_KEY_PATH` (défaut `secrets/ai-settings.key`) : le fichier, créé au premier besoin (droits 600), qui ouvre la
+  clé enregistrée dans « Mon serveur ». À sauvegarder à part de la base ; perdu, il faut ressaisir la clé.
+- `AI_DIR` (défaut `ai/` à côté du binaire), `AI_NODE` (défaut `node`) : le programme, et le Node qui le lance.
+- `AI_NUM_CTX` (défaut 16384) : taille de contexte en tokens, pour Ollama. Son défaut (4096) tronque les prompts longs sans prévenir.
   Avec la mémoire de l'IA, 32 768 est recommandé : les 40 derniers messages tiennent à côté d'une mémoire pleine, et un
   bloc de mise à jour porte au plus 24 000 caractères de messages (moins si le contexte est plus petit). Mesuré le 2026-10-15 sur la 4090 :
   gemma4:31b occupe 23,8 Go à 32 768, 100 % sur le GPU. À vérifier de nouveau si le modèle change.
 - `AI_TIMEOUT_SECS` (défaut 120) : à augmenter pour un gros modèle sur une machine lente.
-- `AI_CONCURRENCY` (défaut 1) : nombre de requêtes IA simultanées.
-- `AI_QUEUE_TIMEOUT_SECS` (défaut 60) : attente maximale d'une place quand `AI_CONCURRENCY` requêtes tournent déjà.
+- `AI_CONCURRENCY` (défaut 1) : nombre de requêtes IA simultanées ; au moins 4 vers un service extérieur.
+- `AI_QUEUE_TIMEOUT_SECS` (défaut 60) : attente maximale d'une place quand toutes sont prises.
   Au-delà, une mention reçoit « Trop de demandes en même temps, réessaie plus tard. » et un résumé une erreur 504 `ai_timeout`.
 - « Demander à l'IA » (`POST /search/ask`) fait deux appels, chacun jusqu'à `AI_QUEUE_TIMEOUT_SECS` + `AI_TIMEOUT_SECS`
   (360 s au pire avec les défauts), et les apps attendent la réponse 400 s. Relever ces deux variables au-delà de
   2 × (60 + 120) s fera abandonner les apps avant que le serveur réponde : relever aussi le délai des clients.
 
-Le provider envoie `think: false` (pas de raisonnement, réponse seule) et `keep_alive: "30m"`
-(le modèle reste chargé en mémoire entre deux requêtes).
+Avec Ollama, le raisonnement est coupé (`think: false`, réponse seule) et le modèle reste chargé 30 minutes
+(`keep_alive`).
 
 ## Messages vocaux
 
@@ -245,7 +295,7 @@ Spec : `docs/superpowers/specs/2026-10-12-voice-messages-design.md` (#14).
   n'utilise, créés il y a plus de 24 h, puis journalise la taille de `media/` (aussi dans `/health`, `media_bytes`).
 - Alerte disque (#187) : `server alert-group <nom du groupe>` choisit le groupe (sans argument : le groupe
   actuel ; `off` : plus d'alerte ; un id si plusieurs groupes portent ce nom). Au-dessus de `DISK_ALERT_GB`
-  (défaut 12, 0 : pas d'alerte) pour `DISK_ALERT_DIR` (défaut `$HOME`) plus la base (alwaysdata compte les deux), l'IA écrit dans ce groupe (notification
+  (défaut 12, 0 : pas d'alerte) pour `DISK_ALERT_DIR` (défaut `$HOME`) plus la base (certains hébergeurs comptent les deux), l'IA écrit dans ce groupe (notification
   push comme pour tout message), puis une fois par semaine tant que l'espace reste au-dessus.
 - Fixture de test : `tests/fixtures/voice-2s.m4a` (et sa version fragmentée), générée par `say`,
   `afconvert -f m4af -d aac@44100 -b 48000 -c 1` et `ffmpeg -movflags frag_keyframe+empty_moov`.
@@ -323,8 +373,37 @@ d'application d'un GIF (sauf la boucle `NETSCAPE2.0` / `ANIMEXTS1.0`).
 
 ## Push
 
-Sans `APNS_KEY_PATH`, les notifications sont désactivées. Variables : `APNS_KEY_PATH`, `APNS_KEY_ID`,
-`APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_SANDBOX`.
+### Par le relais (#13)
+
+Les clés d'Apple et de Google ne sont que chez l'éditeur de l'app : un serveur passe par le **relais des
+notifications** (`relay/`, spec `docs/superpowers/specs/2026-12-27-push-relay-design.md`, contrat section 7d). Une app
+récente envoie avec son jeton une clé publique X25519 (`push_key`, `key_id`, `POST /devices/push-token`) : le serveur
+scelle le contenu de chaque notification pour cette clé (libsodium `crypto_box_seal`, vecteurs partagés
+`contract/cases/push_seal.json`) et le relais l'envoie à Apple ou Google sans pouvoir le lire.
+
+- `PUSH_RELAY_URL` : l'adresse du relais. Sans elle, la valeur par défaut `DEFAULT_PUSH_RELAY_URL` (`src/config.rs`),
+  `https://push.bije.dev`, le relais du projet. Tant qu'il ne répond pas, un serveur qui a ses propres clés envoie en direct. `PUSH_RELAY_URL=off` coupe le relais.
+  Une adresse en `http://` est acceptée (essais en local) avec un avertissement au démarrage.
+- Au démarrage, une fois qu'il écoute, le serveur s'enregistre auprès du relais (`POST /v1/servers`) : le relais
+  rappelle `<PUBLIC_URL>/.well-known/bije-relay/<nonce>` pour vérifier que la demande vient de lui. `PUBLIC_URL` doit
+  donc être joignable depuis Internet. Le jeton reçu est gardé en base (table `push_relay`) ; refusé plus tard, le
+  serveur se réenregistre. Échec : nouvel essai après 60 s, puis de plus en plus espacés (jusqu'à 1 h), log
+  « push relay registration failed » ; pendant la minute qui suit un échec, les envois ne retentent pas
+  l'enregistrement (ils échouent tout de suite, voir le repli).
+- **Repli** : si l'envoi par le relais échoue pour une autre raison qu'un jeton d'appareil invalide (relais injoignable,
+  enregistrement raté, refus d'Apple ou de Google, limite), et que le serveur a ses propres clés pour cette plateforme
+  (pour Apple : `APNS_SANDBOX` égal à l'environnement de l'appareil), il envoie cette notification en direct, en
+  clair, comme à une ancienne app. Un refus d'Apple ou de Google à ce repli n'efface pas le jeton.
+- Un appareil sans `push_key` (ancienne version de l'app) reçoit ses notifications en direct, comme ci-dessous,
+  seulement si le serveur a ses propres clés. Le serveur écrit au plus une fois par heure combien il en a envoyé
+  (log « direct push sends (devices without push_key) ») : deux semaines sans cette ligne, on peut retirer ses clés.
+- `GET /health` dit `push: "relay"`, `"direct"` (ses clés seulement) ou `"off"`.
+
+### En direct (transition)
+
+Sans `APNS_KEY_PATH`, pas d'envoi direct à l'iPhone et au Mac. Variables : `APNS_KEY_PATH`, `APNS_KEY_ID`,
+`APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_SANDBOX`. Android : `FCM_SERVICE_ACCOUNT_PATH`. Le code d'envoi est dans
+`push-core/` (crate `bije-push`), partagé avec le relais.
 
 - La clé `.p8` reste hors du dépôt, par exemple `~/.config/bije/AuthKey_<KEYID>.p8`.
 - `APNS_SANDBOX=true` pour une app lancée depuis Xcode, `false` pour TestFlight et l'App Store.

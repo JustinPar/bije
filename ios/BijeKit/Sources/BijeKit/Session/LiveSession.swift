@@ -101,11 +101,15 @@ public final class LiveSession {
     @ObservationIgnored var unmarkOnRead: Set<String> = []
     /// The token is dead (401): the owner ends the session.
     @ObservationIgnored public var onUnauthorized: @MainActor () -> Void = {}
+    /// `server.updated` (multi-server): the server's appearance changed; the account manager reads it again.
+    @ObservationIgnored public var onServerUpdated: @MainActor () -> Void = {}
     /// New app badge value, computed from the local store after every sync.
     @ObservationIgnored public var onBadge: @MainActor (Int) -> Void = { _ in }
     /// After every sync: my read position in each conversation, read here or on another device. The
     /// app removes the notifications of the messages read from Notification Center (#82).
     @ObservationIgnored public var onReadPositions: @MainActor ([String: ReadNotifications.Position]) -> Void = { _ in }
+    /// A message of mine reached the server, with its conversation: the iPhone offers it in the share sheet.
+    @ObservationIgnored public var onSent: @MainActor (_ conversationId: String) -> Void = { _ in }
     /// The Mac: notifications to show for others' messages that came over the open socket (the
     /// server pushes nothing to a device it sees online). The app shows them while it is not frontmost.
     @ObservationIgnored public var onLocalAlerts: (@MainActor ([LocalAlert.Content]) -> Void)?
@@ -197,7 +201,11 @@ public final class LiveSession {
         })
         if !inBackground { socket.start() }
         let syncEngine = syncEngine
+        let outbox = outbox
         Task { [weak self] in
+            await outbox.setOnSent { conversationId in
+                Task { @MainActor in self?.onSent(conversationId) }
+            }
             await syncEngine.setOnIncoming { messages in
                 Task { @MainActor in
                     self?.alert(for: messages)
@@ -218,6 +226,9 @@ public final class LiveSession {
             }
             await syncEngine.setOnPublicGroupsChanged {
                 Task { @MainActor in self?.publicGroupsChanged() }
+            }
+            await syncEngine.setOnServerUpdated {
+                Task { @MainActor in self?.onServerUpdated() }
             }
             await self?.syncNow()
             await self?.loadBijouxInBackground()

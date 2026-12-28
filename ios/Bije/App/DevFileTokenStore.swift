@@ -11,12 +11,25 @@ final class DevFileTokenStore: TokenStore, @unchecked Sendable {
     private let url: URL
     private let lock = NSLock()
 
-    init(directory: URL) {
-        url = directory.appendingPathComponent("dev-session-token")
+    /// `fileName`: one file per account (`dev-session-token` for the main one, `dev-session-token-<id>` for the others).
+    init(directory: URL, fileName: String = "dev-session-token") {
+        url = directory.appendingPathComponent(fileName)
+    }
+
+    static func fileName(for accountId: String) -> String {
+        accountId == Account.mainId ? "dev-session-token" : "dev-session-token-\(accountId)"
     }
 
     func token() -> String? {
         lock.withLock { try? String(contentsOf: url, encoding: .utf8) }
+    }
+
+    func read() -> TokenRead {
+        lock.withLock {
+            guard FileManager.default.fileExists(atPath: url.path) else { return .absent }
+            guard let token = try? String(contentsOf: url, encoding: .utf8) else { return .unreadable }
+            return .present(token)
+        }
     }
 
     func save(_ token: String) throws {

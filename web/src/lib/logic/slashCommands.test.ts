@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Message, SlashCommand } from '../api/types'
 import { commandMenu, completeCommand, isHiddenReminder, isShortcut, isTranslation, parseCommand, refusedCommand, refusedReplyTarget, shownCommands } from './slashCommands'
+import { AI_NOT_ALLOWED } from './aiConsent'
 
 // Shared with the server and the other clients: contract/cases/commands.json.
 const cases = JSON.parse(readFileSync(new URL('../../../../contract/cases/commands.json', import.meta.url), 'utf8'))
@@ -52,6 +53,7 @@ describe('the app side', () => {
   it('words a usage error', () => {
     expect(refusedCommand('/remind 2h', commands)).toBe('Commande incomplète : /rappel <quand> <texte>')
     expect(refusedCommand('/quiz', commands)).toBeNull()
+    expect(refusedCommand('/traduire anglais Salut', commands, 'not allowed', 403)).toBe(AI_NOT_ALLOWED)
     expect(refusedCommand('/rappel 2h Appeler', commands, 'too many pending reminders')).toBe('Tu as déjà 50 rappels en attente.')
     expect(refusedCommand('/rappelperso 2h Appeler', commands, 'too many pending reminders')).toBe('Tu as déjà 50 rappels en attente.')
   })

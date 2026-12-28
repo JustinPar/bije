@@ -63,6 +63,27 @@ class PushSessionTest {
         assertEquals(listOf("pushToken:fcm-1"), pushTokenCalls())
     }
 
+    /** The push relay (#13): the account's key goes with the token; a key gained since an older post posts again. */
+    @Test
+    fun theAccountsPushKeyGoesWithTheToken() {
+        val keyed = SessionController(
+            store, tokens,
+            SessionDependencies(
+                makeApi = { _, _, _ -> api }, makeSocket = { _, _ -> FakeSocketClient() },
+                pushTokens = object : PushTokenSource { override suspend fun token() = deviceToken },
+                pushKey = com.riento.bije.kit.push.PushKey("cHVi", "key-1"),
+            ),
+        )
+        tokens.save("tok")
+        store.setMeta(MetaKey.ME_USER_ID, Make.ME)
+        store.setMeta(MetaKey.PUSH_TOKEN_POSTED, "fcm-1") // posted by the app before the relay
+        keyed.appIsActive = false
+        keyed.restore()
+        other = keyed.live.value
+        waitUntil("posted again with the key") { pushTokenCalls() == listOf("pushToken:fcm-1:key-1") }
+        waitUntil("marker") { store.meta(MetaKey.PUSH_TOKEN_POSTED) == "fcm-1|key-1" }
+    }
+
     @Test
     fun everyLaunchWithAStoredSessionPostsItAgain() {
         tokens.save("tok")

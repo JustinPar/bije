@@ -90,5 +90,23 @@
     { "name": "caption too long", "text_repeat": { "unit": "a", "count": 4001 },
       "attachments": [{ "name": "IMG_1.HEIC", "size": 4000000, "kind": "photo" }],
       "refusal": "Ce texte est trop long : 4 000 caractères au plus." }
+  ],
+  "suggested": [
+    { "name": "no suggestion: Bije itself was picked", "conversations": ["a", "b", "c"], "suggested": null,
+      "selected": null, "order": ["a", "b", "c"] },
+    { "name": "chosen and first", "conversations": ["a", "b", "c"], "suggested": "c",
+      "selected": "c", "order": ["c", "a", "b"] },
+    { "name": "already first", "conversations": ["a", "b"], "suggested": "a",
+      "selected": "a", "order": ["a", "b"] },
+    { "name": "left since: nothing chosen", "conversations": ["a", "b"], "suggested": "z",
+      "selected": null, "order": ["a", "b"] },
+    { "name": "empty list", "conversations": [], "suggested": "a", "selected": null, "order": [] }
+  ],
+  "placeholders": [
+    { "name": "a person's initials", "group": false, "title": "Léa Martin", "emoji": null, "initials": "LM" },
+    { "name": "two words at most", "group": false, "title": "tom de la tour", "emoji": null, "initials": "TD" },
+    { "name": "a nameless person", "group": false, "title": " ", "emoji": null, "initials": "?" },
+    { "name": "a group's emoji", "group": true, "title": "Famille", "emoji": "🏡", "drawn_emoji": "🏡" },
+    { "name": "a group without emoji: the people symbol", "group": true, "title": "Famille", "emoji": null }
   ]
 }

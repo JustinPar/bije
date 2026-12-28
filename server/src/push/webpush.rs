@@ -96,7 +96,7 @@ impl VapidKey {
     /// Reads the PKCS#8 PEM at `path`; creates it (mode 600) when there is none yet.
     pub fn load_or_generate(path: &Path) -> anyhow::Result<Self> {
         match std::fs::read_to_string(path) {
-            Ok(pem) => Self::from_pkcs8(&super::fcm::pem_to_der(&pem)?),
+            Ok(pem) => Self::from_pkcs8(&bije_push::fcm::pem_to_der(&pem)?),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let der = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
                     .map_err(|e| anyhow::anyhow!("web push key: {e}"))?;
@@ -104,7 +104,7 @@ impl VapidKey {
                 if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
                     std::fs::create_dir_all(dir)?;
                 }
-                write_private(path, pem.as_bytes())?;
+                crate::config::write_private(path, pem.as_bytes())?;
                 tracing::info!(path = %path.display(), "created the web push (VAPID) key");
                 Self::from_pkcs8(der.as_ref())
             }
@@ -134,18 +134,6 @@ fn pem_encode(der: &[u8]) -> String {
     let b64 = STANDARD.encode(der);
     let lines: Vec<&str> = b64.as_bytes().chunks(64).map(|c| std::str::from_utf8(c).expect("base64 is ascii")).collect();
     format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n", lines.join("\n"))
-}
-
-#[cfg(unix)]
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::{io::Write, os::unix::fs::OpenOptionsExt};
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
-    file.write_all(bytes)
-}
-
-#[cfg(not(unix))]
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    std::fs::write(path, bytes)
 }
 
 struct Len(usize);
@@ -206,6 +194,7 @@ pub fn payload(n: &PushNotification) -> serde_json::Value {
         "conversation_id": n.conversation_id,
         "seq": n.seq,
         "message_id": n.message_id,
+        "server": n.server,
     });
     if let Some(id) = n.bijou_id {
         v["bijou_id"] = json!(id);
@@ -427,7 +416,8 @@ mod tests {
             provider: PushProvider::WebPush,
             device_token: token,
             alert: Some(Alert { title: "Alice".into(), body: "salut".into() }),
-            badge: 1,
+            badge: Some(1),
+            server: "https://bije.example.org".into(),
             thread_id: None,
             conversation_id: Some(uuid::Uuid::nil()),
             seq: Some(7),
@@ -489,7 +479,7 @@ mod tests {
         let plain: serde_json::Value = serde_json::from_slice(&decrypt(b.private, &b.public, &b.auth, &body)).unwrap();
         assert_eq!(plain, json!({
             "type": "message", "title": "Alice", "body": "salut", "conversation_id": "00000000-0000-0000-0000-000000000000",
-            "seq": 7, "message_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"
+            "seq": 7, "message_id": "ffffffff-ffff-ffff-ffff-ffffffffffff", "server": "https://bije.example.org"
         }));
     }
 
@@ -502,7 +492,8 @@ mod tests {
         n.bijou_id = Some(uuid::Uuid::max());
         assert_eq!(payload(&n), json!({
             "type": "bijou", "title": "Alice", "body": "salut", "conversation_id": null,
-            "seq": null, "message_id": null, "bijou_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"
+            "seq": null, "message_id": null, "bijou_id": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+            "server": "https://bije.example.org"
         }));
     }
 
