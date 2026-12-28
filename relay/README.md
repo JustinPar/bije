@@ -73,12 +73,15 @@ Image Docker à part, construite depuis la racine du dépôt :
     docker build -f Dockerfile.relay -t bije-relay .
     docker run -p 8080:8080 -e RELAY_SECRET=… -e APNS_KEY="$(cat AuthKey_XXXX.p8)" … bije-relay
 
-Sur **Railway** : dans un projet (celui des serveurs ou un autre), « + New » › « GitHub Repo » › ce dépôt, puis dans
-les « Settings » du service, « Dockerfile Path » = `Dockerfile.relay` (ou la variable `RAILWAY_DOCKERFILE_PATH=Dockerfile.relay`),
-et « Healthcheck Path » = `/health`. Ajouter les variables ci-dessus (avec `RELAY_TRUST_PROXY=1`), puis un domaine stable (« Networking » ›
-domaine personnalisé `push.bije.dev` pour le relais du projet) : cette adresse sera écrite dans chaque serveur comme valeur par
-défaut de `PUSH_RELAY_URL` (`DEFAULT_PUSH_RELAY_URL`, `server/src/config.rs`), la changer plus tard demande une mise à
-jour des serveurs. Un seul exemplaire suffit : la limite de débit est en mémoire, par instance.
+Sur **Railway** : dans un projet (celui des serveurs ou un autre), « + New » › « GitHub Repo » › ce dépôt. Dans les
+« Settings » du service : « Root Directory » vide (la racine du dépôt : l'image a besoin de `push-core/`), et
+« Config-as-code » › « Railway Config File » = `/relay/railway.json`. Sans ce réglage, Railway lit le `railway.json` de
+la racine et construit le serveur au lieu du relais. `relay/railway.json` donne `Dockerfile.relay`, le contrôle `/health`
+et une seule instance, et ne reconstruit le relais que si `relay/`, `push-core/` ou `Dockerfile.relay` changent.
+Ajouter les variables ci-dessus (avec `RELAY_TRUST_PROXY=1`), puis un domaine stable (« Networking » › domaine
+personnalisé `push.bije.dev` pour le relais du projet ; chez Cloudflare, le CNAME en « DNS only ») : cette adresse est
+écrite dans chaque serveur comme valeur par défaut de `PUSH_RELAY_URL` (`DEFAULT_PUSH_RELAY_URL`, `server/src/config.rs`),
+la changer plus tard demande une mise à jour des serveurs. Un seul exemplaire suffit : la limite de débit est en mémoire, par instance.
 
 ## Tests
 
