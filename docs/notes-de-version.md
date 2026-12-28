@@ -14,7 +14,7 @@ Règles :
   sortie (`## 2026-10-17`) et relit la liste.
 - 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
 
-## Prochaine version
+## 2026-12-28 bis
 
 - Agents IA branchés sur Bije (Claude, ChatGPT…) : la case « Écrire en ton nom » de la page de connexion est enfin
   prise en compte. Si ton agent ne pouvait que lire, reconnecte-le pour qu'il puisse envoyer des messages en ton nom.
