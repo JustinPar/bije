@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::{ops, prompt, store};
 use crate::{
-    ai::{complete_logged_as, load_range, AiError, Priority},
+    ai::{complete_logged_as, consent, load_range, AiError, Priority},
     dto::BOT_USER_ID,
     error::AppResult,
     state::AppState,
@@ -33,7 +33,7 @@ pub enum Outcome {
     Busy,
     /// AI error, rejected answer, or the memory changed meanwhile: nothing applied, the cursor stays.
     Failed,
-    /// The memory is off, or the conversation is gone.
+    /// The memory is off, the group has not allowed the outside AI service, or the conversation is gone.
     Off,
 }
 
@@ -106,6 +106,10 @@ pub async fn update_once(state: &AppState, id: Uuid, until: Option<i64>) -> AppR
     if !st.enabled || st.kind != "group" {
         return Ok(Outcome::Off);
     }
+    // An outside service the group has not allowed: nothing is read until it is.
+    if !consent::allows(&state.db, state.ai.as_ref(), id).await? {
+        return Ok(Outcome::Off);
+    }
     let upper = until.map_or(st.last_seq, |u| u.min(st.last_seq));
     if upper <= st.seq {
         return Ok(Outcome::NothingNew);
@@ -129,6 +133,11 @@ pub async fn update_once(state: &AppState, id: Uuid, until: Option<i64>) -> AppR
                 record_failure(id, false);
                 return Ok(Outcome::Busy);
             }
+            // Allowed no more since the check above.
+            Err(AiError::NotAllowed) => return Ok(Outcome::Off),
+            // Too long, or against the provider's rules: a smaller block may pass, else it is skipped like one the
+            // model never answers properly.
+            Err(error) if error.is_about_the_content() => String::new(),
             Err(error) => {
                 // The kind only: a malformed answer's detail can quote the model, that is what people said.
                 tracing::warn!(error_kind = error.kind(), conversation = %id, "ai memory update failed");

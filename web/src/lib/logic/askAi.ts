@@ -3,6 +3,7 @@
 // wrong. The answer is for me alone, from my own messages.
 
 import { ApiError } from '../api/client'
+import { AI_NOT_ALLOWED, isAiNotAllowed } from './aiConsent'
 import type { AskAnswer, Message } from '../api/types'
 import { resultLine, type ResultLine, type SearchPhase } from './messageSearch'
 import { messagePreview } from './text'
@@ -12,6 +13,7 @@ export const ASK_TEXT = {
   waiting: 'L’IA cherche dans tes messages…',
   sources: 'Sources',
   privacy: 'Réponse privée, d’après tes messages : l’IA peut se tromper.',
+  partial: 'Cherché seulement dans les groupes que l’IA peut lire.',
   retry: 'Réessayer',
 } as const
 
@@ -27,10 +29,11 @@ export function askQuestion(text: string): string | null {
   return chars.slice(0, ASK_MAX_CHARS).join('').trim()
 }
 
-/** 503, 504 (or the browser giving up), 429, 404, anything else. */
-export type AskFailure = 'unavailable' | 'timeout' | 'rateLimited' | 'unsupported' | 'error'
+/** 403 `ai_cloud_disabled`, 503, 504 (or the browser giving up), 429, 404, anything else. */
+export type AskFailure = 'notAllowed' | 'unavailable' | 'timeout' | 'rateLimited' | 'unsupported' | 'error'
 
 const FAILURE_TEXT: Record<AskFailure, string> = {
+  notAllowed: AI_NOT_ALLOWED,
   unavailable: 'L’IA est indisponible pour le moment.',
   timeout: 'L’IA met trop de temps, réessaie plus tard.',
   rateLimited: 'Trop de questions à l’IA, réessaie plus tard.',
@@ -40,6 +43,7 @@ const FAILURE_TEXT: Record<AskFailure, string> = {
 
 export function askFailure(error: unknown): AskFailure {
   if (!(error instanceof ApiError)) return 'error'
+  if (isAiNotAllowed(error)) return 'notAllowed'
   if (error.status === 404) return 'unsupported'
   if (error.status === 429) return 'rateLimited'
   if (error.status === 503) return 'unavailable'
@@ -51,9 +55,9 @@ export function failureText(failure: AskFailure): string {
   return FAILURE_TEXT[failure]
 }
 
-/** « Réessayer », except after 429 and 404. */
+/** « Réessayer », except after 403, 429 and 404. */
 export function canRetry(failure: AskFailure): boolean {
-  return failure !== 'rateLimited' && failure !== 'unsupported'
+  return failure !== 'notAllowed' && failure !== 'rateLimited' && failure !== 'unsupported'
 }
 
 /** « Cherché : anniv · anniversaire Léa »; null without searches. */

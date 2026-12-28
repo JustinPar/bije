@@ -5,12 +5,12 @@ on:
   # tested, published and deployed. Pushes to develop are not tested again: GitHub minutes are counted.
   push:
     branches: [main]
-    paths: ["server/**", "push-core/**", "web/**", "deploy/**", ".github/workflows/server.yml"]
+    paths: ["server/**", "push-core/**", "web/**", "ai/**", "deploy/**", ".github/workflows/server.yml"]
   pull_request:
     branches: [main, develop]
     # contract/ (API examples) and relay/ (the push relay, released apart) are tested on PRs only: a push touching only
     # them must not release the server.
-    paths: ["server/**", "push-core/**", "relay/**", "web/**", "deploy/**", "contract/**", ".github/workflows/server.yml", "Dockerfile", "Dockerfile.relay", ".dockerignore"]
+    paths: ["server/**", "push-core/**", "relay/**", "web/**", "ai/**", "deploy/**", "contract/**", ".github/workflows/server.yml", "Dockerfile", "Dockerfile.relay", ".dockerignore"]
   workflow_dispatch:
 
 permissions:
@@ -46,10 +46,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            ai/package-lock.json
       - name: web tests
         working-directory: web
         run: npm ci --no-audit --no-fund && npm test && npm run check && npm run build
+      # Built before the server's tests: tests/ai_bridge_test.rs runs the real program.
+      - name: AI process tests
+        working-directory: ai
+        run: npm ci --no-audit --no-fund && npm run check && npm test && npm run build
       - name: cargo test
         working-directory: server
         env:
@@ -98,7 +104,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            ai/package-lock.json
       - name: build
         run: deploy/build.sh
       - name: package

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import ConversationInfo from './ConversationInfo.svelte'
 import type { Session } from '../lib/session.svelte'
-import type { Bijou, Conversation, Member, User } from '../lib/api/types'
+import type { Bijou, Conversation, Member, ServerInfo, User } from '../lib/api/types'
 import { ApiError } from '../lib/api/client'
 import { emptyData } from '../lib/sync/data'
 import { router } from './router.svelte'
@@ -112,5 +112,62 @@ describe('« Bloquer Léa » in the infos (#3)', () => {
     await fireEvent.click(screen.getByTestId('info-block'))
     await fireEvent.click(screen.getByTestId('block-confirm-ok'))
     expect(setBlocked).toHaveBeenCalledWith('lea', true)
+  })
+})
+
+describe('the outside AI service in the infos', () => {
+  const INFO: ServerInfo = { name: 'A', short_name: 'A', color: null, icon_url: null, updated_at: '2026-12-28T10:00:00Z', ai_service: { id: 'mistral', name: 'Mistral' } }
+
+  function open(kind: Conversation['kind'], role: Member['role'], allowed: string | null = null, info: ServerInfo = INFO) {
+    const data = $state(emptyData())
+    data.users = { me: ME, lea: LEA }
+    data.conversations = { c: { id: 'c', kind, title: 'Famille', avatar_media_id: null, last_seq: 0, created_at: '2026-11-01T10:00:00Z', ai_cloud_provider: allowed } }
+    data.members = { c: { me: { ...member('me'), role }, lea: member('lea') } }
+    const setCloudAi = vi.fn(async (_: string, service: string | null) => { data.conversations.c.ai_cloud_provider = service })
+    const base = { me: ME, data, serverInfo: info, setCloudAi, blocked: new Set(), writeRefused: {}, settings: null, perConversationSettings: false, quick: null, bijouRevision: {},
+      conversationBijoux: async () => [], leaderboard: async () => null }
+    const session = new Proxy(base, { get: (target, key) => (key in target ? target[key as keyof typeof target] : () => undefined) }) as unknown as Session
+    render(ConversationInfo, { props: { session, conversationId: 'c', onClose: vi.fn() } })
+    return { setCloudAi }
+  }
+  const box = () => screen.getByTestId('cloud-ai-toggle') as HTMLInputElement
+
+  it('an admin allows it once told what it means, and withdraws at once', async () => {
+    const { setCloudAi } = open('group', 'admin')
+    expect(box().checked).toBe(false)
+    await fireEvent.click(box())
+    expect(setCloudAi).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog').textContent).toContain('Autoriser l’IA avec Mistral ?')
+    expect(screen.getByRole('alertdialog').textContent).toContain('y compris les anciens')
+    await fireEvent.click(screen.getByRole('button', { name: 'Autoriser' }))
+    expect(setCloudAi).toHaveBeenCalledWith('c', 'mistral')
+    await waitFor(() => expect(box().checked).toBe(true))
+    await fireEvent.click(box())
+    expect(setCloudAi).toHaveBeenLastCalledWith('c', null)
+  })
+
+  it('« Annuler » changes nothing', async () => {
+    const { setCloudAi } = open('group', 'admin')
+    await fireEvent.click(box())
+    await fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+    expect(setCloudAi).not.toHaveBeenCalled()
+    expect(box().checked).toBe(false)
+  })
+
+  it('a member reads the state; a consent given to another service does not count', () => {
+    open('group', 'member', 'openai')
+    expect(screen.queryByTestId('cloud-ai-toggle')).toBeNull()
+    expect(screen.getByTestId('info-cloud-ai').textContent).toContain('Non autorisée')
+  })
+
+  it('a direct conversation says it is never read, without a switch', () => {
+    open('direct', 'member')
+    expect(screen.queryByTestId('cloud-ai-toggle')).toBeNull()
+    expect(screen.getByTestId('cloud-ai-hint').textContent).toContain('jamais les discussions à deux')
+  })
+
+  it('nothing when the AI runs at home', () => {
+    open('group', 'admin', null, { ...INFO, ai_service: null })
+    expect(screen.queryByTestId('info-cloud-ai')).toBeNull()
   })
 })

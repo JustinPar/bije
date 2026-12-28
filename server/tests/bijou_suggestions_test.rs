@@ -286,7 +286,9 @@ async fn no_suggestion_from_your_own_reply_nor_an_agent_nor_without_ai() {
 
     // Without AI (AI_PROVIDER=none): nothing, not even a candidate.
     let mut state = app.state.clone();
-    state.ai = Arc::new(bijsender::ai::NoneProvider);
+    let off = bijsender::ai::fake::FakeAiProvider::new("");
+    off.set_off(true);
+    state.ai = Arc::new(off);
     let yes = app.send_text(&g.gabou, g.conv, "chaud").await;
     let message: bijsender::dto::MessageDto = serde_json::from_value(yes).unwrap();
     // the real task already ran with the fake AI: start over from a clean table and run the none one by hand

@@ -3,6 +3,7 @@
 // forgotten once the message is edited or deleted.
 
 import { ApiError } from '../api/client'
+import { AI_NOT_ALLOWED, isAiNotAllowed } from './aiConsent'
 import type { Message, PrivateTranslation, TranslationLanguage } from '../api/types'
 
 export const TRANSLATION_TEXT = {
@@ -53,6 +54,7 @@ export function languageName(code: string, languages: TranslationLanguage[] | nu
 /** What to tell when the translation failed (the bubble stays as it was). */
 export function translationError(error: unknown, languages: TranslationLanguage[] | null): string {
   if (!(error instanceof ApiError)) return TRANSLATION_TEXT.failed
+  if (isAiNotAllowed(error)) return AI_NOT_ALLOWED
   if (error.status === 503 || error.status === 504 || (error.status === 0 && error.code === 'timeout')) return TRANSLATION_TEXT.unavailable
   if (error.status === 0) return TRANSLATION_TEXT.offline
   if (error.status === 400) {

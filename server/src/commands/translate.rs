@@ -250,6 +250,7 @@ fn request(text: &str, to: &Language, likely: Option<&Language>) -> AiRequest {
             "properties": { "source": { "type": "string" }, "text": { "type": "string" } },
             "required": ["source", "text"]
         })),
+        ..Default::default()
     }
 }
 

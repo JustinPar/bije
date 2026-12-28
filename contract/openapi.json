@@ -1816,7 +1816,7 @@
             }
           },
           "403": {
-            "description": "`not_member`.",
+            "description": "`not_member`; `ai_cloud_disabled`: `conversation_id` is a direct conversation or a group that has not allowed the outside AI service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2241,7 +2241,7 @@
             }
           },
           "400": {
-            "description": "`bad_request`: a refused value, a direct conversation; `bijou_managed`: the name, description, photo, visibility or role of a Bijou's discussion.",
+            "description": "`bad_request`: a refused value (also an `ai_cloud_provider` other than the server's current service), a direct conversation; `bijou_managed`: the name, description, photo, visibility or role of a Bijou's discussion.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3771,7 +3771,7 @@
             }
           },
           "403": {
-            "description": "`not_member`: not a member of the conversation (also for an unknown conversation).",
+            "description": "`not_member`: not a member of the conversation (also for an unknown conversation); `ai_cloud_disabled`: the AI is an outside service, and this is a direct conversation or a group that has not allowed it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6058,6 +6058,230 @@
         }
       }
     },
+    "/server/ai": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "The server's AI",
+        "description": "For the server's administrator, in « Mon serveur »: which provider and model answer @ia, the summaries, the translations and everything else the AI does, with the providers offered. Never the key: only whether there is one.",
+        "operationId": "getServerAi",
+        "responses": {
+          "200": {
+            "description": "The settings in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettingsDto"
+                },
+                "examples": {
+                  "server_ai": {
+                    "$ref": "#/components/examples/server_ai"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not the server's administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Choose the server's AI",
+        "description": "For the server's administrator. Replaces the server's variables (`AI_PROVIDER`…) from the next call on, without a restart. The key is stored encrypted and never given back; without `api_key`, the current one is kept as long as neither the provider nor the address changes. Try first with `POST /server/ai/test`. An outside service reads a group only once one of its admins allows it (`ai_cloud_provider` of `PATCH /conversations/{id}`), and never a direct conversation. Emits `server.updated` for everyone.",
+        "operationId": "setServerAi",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSettingsReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettingsDto"
+                },
+                "examples": {
+                  "server_ai": {
+                    "$ref": "#/components/examples/server_ai"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`: unknown provider, missing key, model or address, an address in `http` outside a private network.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not the server's administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Back to the server's variables",
+        "description": "For the server's administrator: forgets the provider and the key chosen here, and uses the server's variables again (`AI_PROVIDER`…; none: no AI). Emits `server.updated` for everyone.",
+        "operationId": "resetServerAi",
+        "responses": {
+          "200": {
+            "description": "The settings in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettingsDto"
+                },
+                "examples": {
+                  "server_ai": {
+                    "$ref": "#/components/examples/server_ai"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not the server's administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/server/ai/test": {
+      "post": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Try an AI before choosing it",
+        "description": "For the server's administrator: asks the provider for one word with these settings, saving nothing and sending nobody's messages. A provider's refusal is a 200 with `ok: false`, its reason (`kind`) and its own words (`detail`). Can take as long as an answer (`AI_TIMEOUT_SECS`, 120 seconds by default).",
+        "operationId": "testServerAi",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSettingsReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the provider answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTestDto"
+                },
+                "examples": {
+                  "server_ai_test": {
+                    "$ref": "#/components/examples/server_ai_test"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`bad_request`: as `PUT /server/ai`, and `none`, which has nothing to try.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_credentials`: no token, or an invalid or revoked one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not the server's administrator.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/.well-known/oauth-protected-resource": {
       "get": {
         "tags": [
@@ -6874,6 +7098,310 @@
           }
         }
       },
+      "AiFailureDto": {
+        "type": "object",
+        "description": "The last failed call, until one works or the settings change.",
+        "required": [
+          "kind",
+          "status",
+          "at"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FailureKind"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The provider's HTTP status.",
+            "minimum": 0
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AiProviderDto": {
+        "type": "object",
+        "description": "A provider « Mon serveur » offers.",
+        "required": [
+          "id",
+          "name",
+          "needs_key",
+          "needs_url",
+          "web",
+          "code",
+          "models"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "needs_key": {
+            "type": "boolean",
+            "description": "Refused without a key; else the key is optional."
+          },
+          "needs_url": {
+            "type": "boolean",
+            "description": "`base_url` is asked for."
+          },
+          "web": {
+            "type": "string",
+            "description": "`search`: searches the internet; `pages`: only reads the pages whose link is in the conversation."
+          },
+          "code": {
+            "type": "boolean",
+            "description": "Runs code in the provider's own sandbox."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Suggested models, the default first; any other id is accepted."
+          }
+        }
+      },
+      "AiServiceDto": {
+        "type": "object",
+        "description": "The company the AI's requests go to.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What `ai_cloud_provider` of a group must equal: `anthropic`, `openai`, `google`, `mistral`, `openrouter`,\n`gateway`, `ollama-cloud`, or `openai-compatible:<host>`."
+          },
+          "name": {
+            "type": "string",
+            "description": "« Anthropic », or the host of an OpenAI-compatible server."
+          }
+        }
+      },
+      "AiSettingsDto": {
+        "type": "object",
+        "description": "The server's AI, for its administrator. Never the key.",
+        "required": [
+          "saved",
+          "provider",
+          "model",
+          "base_url",
+          "has_key",
+          "key_lost",
+          "web",
+          "code",
+          "service",
+          "last_failure",
+          "usage",
+          "providers"
+        ],
+        "properties": {
+          "saved": {
+            "type": "boolean",
+            "description": "True: chosen here; false: from the server's variables (`AI_PROVIDER`…)."
+          },
+          "provider": {
+            "type": "string",
+            "description": "One of `providers`, or `none`."
+          },
+          "model": {
+            "type": "string"
+          },
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_key": {
+            "type": "boolean"
+          },
+          "key_lost": {
+            "type": "boolean",
+            "description": "The saved key cannot be read any more (the server's own key file changed): enter it again."
+          },
+          "web": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "boolean"
+          },
+          "service": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiServiceDto",
+                "description": "The company that reads the requests; `null`: a self-hosted model, or no AI."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiFailureDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AiUsageDto"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiProviderDto"
+            }
+          }
+        }
+      },
+      "AiSettingsReq": {
+        "type": "object",
+        "required": [
+          "provider",
+          "web",
+          "code"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "One of `providers` of `GET /server/ai`, or `none` for no AI."
+          },
+          "model": {
+            "type": "string",
+            "description": "The provider's id of the model, 1 to 200 characters; ignored with `none`."
+          },
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `ollama` and `openai-compatible` only: `https://…`, or `http://…` on a private network."
+          },
+          "api_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent: the current key, if neither the provider nor the address changes. `null`: none."
+          },
+          "web": {
+            "type": "boolean",
+            "description": "@ia may search the internet or read pages."
+          },
+          "code": {
+            "type": "boolean",
+            "description": "@ia may run code, where the provider has a sandbox."
+          }
+        }
+      },
+      "AiTestDto": {
+        "type": "object",
+        "description": "What a try gave.",
+        "required": [
+          "ok",
+          "kind",
+          "status",
+          "detail",
+          "duration_ms",
+          "web",
+          "code"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FailureKind",
+                "description": "Why it failed; `null` when `ok`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The provider's HTTP status.",
+            "minimum": 0
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's own words, or what is missing on the server."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "web": {
+            "type": "boolean",
+            "description": "The internet and code were accepted: a model may refuse them."
+          },
+          "code": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AiUsageDto": {
+        "type": "object",
+        "description": "Calls to an outside service; those of a self-hosted model are not counted.",
+        "required": [
+          "today",
+          "daily_limit",
+          "month",
+          "month_input_tokens",
+          "month_output_tokens"
+        ],
+        "properties": {
+          "today": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Calls since midnight UTC."
+          },
+          "daily_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`AI_DAILY_REQUESTS`; `null`: no limit."
+          },
+          "month": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The last 30 days, today included."
+          },
+          "month_input_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "month_output_tokens": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "AskReq": {
         "type": "object",
         "properties": {
@@ -6896,7 +7424,8 @@
           "answer",
           "sources",
           "queries",
-          "model"
+          "model",
+          "partial"
         ],
         "properties": {
           "answer": {
@@ -6918,6 +7447,10 @@
           },
           "model": {
             "type": "string"
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "True when some of my conversations were left out: the AI is an outside service, which reads only the groups that\nallowed it (`ai_cloud_provider`), never a direct conversation."
           }
         }
       },
@@ -7646,6 +8179,7 @@
           "visibility",
           "ai_memory_enabled",
           "agents_blocked",
+          "ai_cloud_provider",
           "bijou_id"
         ],
         "properties": {
@@ -7746,6 +8280,13 @@
           "agents_blocked": {
             "type": "boolean",
             "description": "External AI agents (MCP) cannot see this conversation: the group's flag (admins), or in a direct\nconversation the refusal of either member (`MemberDto::agents_blocked`)."
+          },
+          "ai_cloud_provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The outside AI service an admin let read this group (`ai_service.id` of `GET /server/info`). It counts only\nwhile it is the server's current one. `null`: none; always in a direct conversation."
           },
           "bijou_id": {
             "type": [
@@ -8182,6 +8723,7 @@
           "media_too_large",
           "ai_unavailable",
           "ai_timeout",
+          "ai_cloud_disabled",
           "gifs_unavailable",
           "web_push_unavailable",
           "sync_reset",
@@ -8210,6 +8752,7 @@
           "media_too_large": 413,
           "ai_unavailable": 503,
           "ai_timeout": 504,
+          "ai_cloud_disabled": 403,
           "gifs_unavailable": 503,
           "web_push_unavailable": 503,
           "sync_reset": 409,
@@ -8891,6 +9434,26 @@
           }
         ],
         "description": "An event of `/sync`. Apply them in `id` order; ignore a `type` you do not know."
+      },
+      "FailureKind": {
+        "type": "string",
+        "description": "Why a call failed. The first ones are the Node process's (`ErrorKind` in `ai/src/protocol.ts`), the last ones ours.",
+        "enum": [
+          "quota",
+          "auth",
+          "rate_limited",
+          "overloaded",
+          "unreachable",
+          "model",
+          "too_long",
+          "refused",
+          "rejected",
+          "malformed",
+          "cancelled",
+          "timeout",
+          "no_runtime",
+          "crashed"
+        ]
       },
       "FeedDto": {
         "type": "object",
@@ -10812,6 +11375,7 @@
           "short_name",
           "color",
           "icon_url",
+          "ai_service",
           "updated_at"
         ],
         "properties": {
@@ -10836,6 +11400,17 @@
               "null"
             ],
             "description": "The icon (`GET /server/icon`, with a version that changes with the image); `null`: none, the apps show the\nshort name's first letter on the colour."
+          },
+          "ai_service": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiServiceDto",
+                "description": "The company that answers for the AI, outside this server: it reads a group only once one of its admins allows\nit (`ai_cloud_provider`), and never a direct conversation. `null`: the AI runs on this server's own machines, or\nthere is none."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "updated_at": {
             "type": "string",
@@ -11529,6 +12104,13 @@
               "null"
             ],
             "description": "Hide the conversation from external AI agents (MCP); `null` is treated as absent. Group: admins, the\ngroup's flag. Direct conversation: either member, their own refusal (the only field allowed there)."
+          },
+          "ai_cloud_provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lets the server's outside AI service read this group: its id, exactly the `ai_service.id` of `GET /server/info`\nthe admin was shown. `null`: no longer."
           }
         }
       },
@@ -11946,6 +12528,14 @@
       "server_info": {
         "summary": "A server with its colour and icon",
         "externalValue": "fixtures/server_info.json"
+      },
+      "server_ai": {
+        "summary": "Mistral, out of credit",
+        "externalValue": "fixtures/server_ai.json"
+      },
+      "server_ai_test": {
+        "summary": "A key without credit",
+        "externalValue": "fixtures/server_ai_test.json"
       },
       "my_stats": {
         "summary": "A week",

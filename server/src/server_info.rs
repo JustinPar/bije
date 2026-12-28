@@ -13,6 +13,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
+    ai::settings::AiServiceDto,
     auth::extractor::AuthUser,
     config::Config,
     dto::double_option,
@@ -76,6 +77,12 @@ pub struct ServerInfo {
     /// short name's first letter on the colour.
     #[schema(required = true)]
     pub icon_url: Option<String>,
+    /// The company that answers for the AI, outside this server: it reads a group only once one of its admins allows
+    /// it (`ai_cloud_provider`), and never a direct conversation. `null`: the AI runs on this server's own machines, or
+    /// there is none.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub ai_service: Option<AiServiceDto>,
     /// Last change of the appearance.
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
@@ -94,7 +101,8 @@ async fn row<'e, E: sqlx::PgExecutor<'e>>(db: E) -> AppResult<Row> {
     Ok(sqlx::query_as("SELECT name, short_name, color, icon_media_id, updated_at FROM server_appearance").fetch_one(db).await?)
 }
 
-fn info_of(config: &Config, row: Row) -> ServerInfo {
+fn info_of(state: &AppState, row: Row) -> ServerInfo {
+    let config = &state.config;
     let name = row.name.unwrap_or_else(|| default_name(config));
     let short_name = row
         .short_name
@@ -105,13 +113,14 @@ fn info_of(config: &Config, row: Row) -> ServerInfo {
         short_name,
         color: row.color.or_else(|| config.server_color.clone()),
         icon_url: row.icon_media_id.map(|id| format!("{}/server/icon?v={}", server_url(config), id.simple())),
+        ai_service: state.ai.service().map(Into::into),
         updated_at: row.updated_at,
     }
 }
 
 /// The server's appearance, as `GET /server/info` gives it.
 pub async fn current(state: &AppState) -> AppResult<ServerInfo> {
-    Ok(info_of(&state.config, row(&state.db).await?))
+    Ok(info_of(state, row(&state.db).await?))
 }
 
 /// The caller is the server's administrator, else 403 `forbidden`.
@@ -173,7 +182,7 @@ fn validate_text(value: &str, field: &str, max: usize) -> AppResult<String> {
 async fn save(state: &AppState, change: sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments>) -> AppResult<ServerInfo> {
     let mut tx = events::begin(&state.db).await?;
     change.execute(&mut *tx).await?;
-    let info = info_of(&state.config, row(&mut *tx).await?);
+    let info = info_of(state, row(&mut *tx).await?);
     events::emit(&mut tx, None, EventType::ServerUpdated, &json!({})).await?;
     tx.commit().await?;
     events::poke_everyone(state);

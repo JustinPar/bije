@@ -4,7 +4,7 @@
 
 import { Api, ApiError } from './api/client'
 import { SvelteSet } from 'svelte/reactivity'
-import type { AiMemory, AskAnswer, Bijou, BijouDraft, BijouEdit, BijouSuggestion, CalendarFeed, Device, GifItem, Invite, GifPage, Leaderboard, Message, MyStats, NewBijou, NewPoll, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, ServerInfo, Settings, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, TranslationLanguage, Me, User, Uuid, Visibility } from './api/types'
+import type { AiMemory, AiSettings, AiSettingsRequest, AiTest, AskAnswer, Bijou, BijouDraft, BijouEdit, BijouSuggestion, CalendarFeed, Device, GifItem, Invite, GifPage, Leaderboard, Message, MyStats, NewBijou, NewPoll, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, ServerInfo, Settings, SettingsChanges, SettingsResp, SharedPage, SharedTab, SlashCommand, StatsPeriod, SummaryResp, TranslationLanguage, Me, User, Uuid, Visibility } from './api/types'
 import { browserCache, type LocalCache } from './store/cache'
 import { SavedMedia } from './store/savedMedia.svelte'
 import type { MessageStyle } from './logic/style'
@@ -22,6 +22,7 @@ import { Syncer } from './sync/syncer'
 import { mirrorCalendarAdded, unsubscribeFromPush } from './push/webPush'
 import { clearCalendarRecords } from './logic/calendarSync'
 import { SEARCH_PAGE_SIZE } from './logic/messageSearch'
+import { isAiNotAllowed } from './logic/aiConsent'
 import type { AskSupport } from './logic/askAi'
 import { keepsTranslation } from './logic/privateTranslation'
 import { blockedIds, sendRefusedByBlock } from './logic/blocking'
@@ -169,7 +170,7 @@ export class Session {
       if (!this.closed) void this.cache?.saveOutbox(this.me.id, items)
     }, (item, error) => {
       // A usage error (400), or a « /traduire » the AI could not make (503, 504).
-      if (item.kind === 'text' && [400, 503, 504].includes(error.status) && item.body.startsWith('/')) this.refusedCommand = { item, message: error.message, status: error.status }
+      if (item.kind === 'text' && ([400, 503, 504].includes(error.status) || isAiNotAllowed(error)) && item.body.startsWith('/')) this.refusedCommand = { item, message: error.message, status: error.status }
       if (sendRefusedByBlock(error)) this.writeRefused[item.conversation_id] = true
     }, (clientId, percent) => {
       if (percent === null) delete this.uploadProgress[clientId]
@@ -860,6 +861,13 @@ export class Session {
     if (mine && conversation.kind === 'direct') mine.agents_blocked = blocked
   }
 
+  /** Lets the outside AI service `serviceId` read a group, or no longer (null); admins. Throws when the server is too old. */
+  async setCloudAi(conversationId: Uuid, serviceId: string | null): Promise<void> {
+    const conversation = await this.api.updateConversation(conversationId, { ai_cloud_provider: serviceId })
+    if (conversation.ai_cloud_provider === undefined) throw new Error(OLD_SERVER)
+    this.data.conversations[conversation.id] = conversation
+  }
+
   /** What the AI remembers of a group; null from a server without the route (404). */
   async aiMemory(conversationId: Uuid): Promise<AiMemory | null> {
     try {
@@ -977,6 +985,27 @@ export class Session {
 
   async removeServerIcon(): Promise<void> {
     this.serverInfo = await this.api.removeServerIcon()
+  }
+
+  /** « L'IA du serveur » (the administrator); null from a server without it (404). */
+  async serverAi(): Promise<AiSettings | null> {
+    try {
+      return await this.api.serverAi()
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null
+      throw e
+    }
+  }
+
+  /** Saved, or back to the server's variables (null). The groups' switch follows `ai_service` at once. */
+  async setServerAi(settings: AiSettingsRequest | null): Promise<AiSettings> {
+    const saved = settings ? await this.api.setServerAi(settings) : await this.api.resetServerAi()
+    if (this.serverInfo) this.serverInfo = { ...this.serverInfo, ai_service: saved.service }
+    return saved
+  }
+
+  testServerAi(settings: AiSettingsRequest): Promise<AiTest> {
+    return this.api.testServerAi(settings)
   }
 
   devices(): Promise<Device[]> {

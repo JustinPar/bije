@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import type {
-  AiMemory, AskAnswer, AuthSetup, ServerInfo, Bijou, BijouDraft, BijouPage, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Invite, InviteList, Leaderboard, Member, Message, MyStats, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, Settings, SharedPage, SummaryResp, SyncResponse, TranslationLanguage, Upload, User, WebPushKey, WebSession,
+  AiMemory, AiSettings, AiTest, AskAnswer, AuthSetup, ServerInfo, Bijou, BijouDraft, BijouPage, BijouSuggestion, CalendarFeed, Conversation, ConversationWithMembers, Device, GifPage, Invite, InviteList, Leaderboard, Member, Message, MyStats, PrivateTranslationResp, PublicConversation, PublicConversations, QuickReactions, Reminder, SearchPage, ServerFrame, Settings, SharedPage, SummaryResp, SyncResponse, TranslationLanguage, Upload, User, WebPushKey, WebSession,
 } from './types'
 import { BIJE_APP_USER_ID, isSystem } from '../logic/people'
 import { showOthersStylesIn } from '../logic/settings'
@@ -32,6 +32,15 @@ describe('contract fixtures', () => {
     const info = read<ServerInfo>('server_info')
     expect(info).toMatchObject({ name: 'Asso du quartier', short_name: 'Asso', color: '#7c3aed' })
     expect(info.icon_url).toMatch(/^https:\/\/bije\.example\.org\/server\/icon\?v=/)
+  })
+
+  it('the server’s AI, for its administrator: never the key', () => {
+    expect(read<ServerInfo>('server_info').ai_service).toEqual({ id: 'mistral', name: 'Mistral' })
+    const ai = read<AiSettings>('server_ai')
+    expect(ai).toMatchObject({ saved: true, provider: 'mistral', has_key: true, key_lost: false, service: { id: 'mistral' }, last_failure: { kind: 'quota', status: 402 } })
+    expect(ai.providers.find((p) => p.id === ai.provider)?.models).toContain(ai.model)
+    expect(JSON.stringify(ai)).not.toContain('api_key')
+    expect(read<AiTest>('server_ai_test')).toMatchObject({ ok: false, kind: 'quota', detail: 'Insufficient credits' })
   })
 
   it('the formats the web reads have the fields it uses', () => {
@@ -217,6 +226,7 @@ describe('contract fixtures', () => {
       ['a0000000-0000-4000-8000-00000000000e', 'c0000000-0000-4000-8000-00000000000a', 13, 'text', 'On fait ça le 12 chez Tom', '2026-09-30T16:27:00Z'],
     ])
     expect(ask.queries).toEqual(['anniv', 'anniversaire Léa'])
+    expect(ask.partial).toBe(false)
     expect(typeof ask.model).toBe('string')
   })
 
@@ -228,6 +238,7 @@ describe('contract fixtures', () => {
     expect(memory.topics).toHaveLength(1)
     expect(read<Conversation>('conversation').ai_memory_enabled).toBe(false)
     expect(read<Conversation>('conversation').agents_blocked).toBe(false)
+    expect(read<Conversation>('conversation').ai_cloud_provider).toBe('mistral')
     expect(read<SyncResponse>('sync_events').events.find((e) => e.type === 'ai_memory.changed')).toMatchObject({ payload: { conversation_id: 'c0000000-0000-4000-8000-00000000000a' } })
   })
 

@@ -1,4 +1,4 @@
-# Only server/, push-core/ (shared with the relay), relay/ (Dockerfile.relay), contract/, web/, the release notes, the logo
+# Only server/, push-core/ (shared with the relay), relay/ (Dockerfile.relay), contract/, web/, ai/, the release notes, the logo
 # and the entrypoint go into the build context: everything else stays out. A crate the server depends on must be listed here.
 *
 !server
@@ -6,6 +6,7 @@
 !relay
 !contract
 !web
+!ai
 !docs/notes-de-version.md
 !docs/brand/bije-logo.svg
 !deploy/docker-entrypoint.sh
@@ -16,6 +17,8 @@ server/media
 server/secrets
 server/.env
 web/node_modules
+ai/node_modules
+ai/dist
 web/dist
 web/e2e/test-results
 web/playwright-report

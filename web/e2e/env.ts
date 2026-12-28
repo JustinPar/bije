@@ -22,6 +22,9 @@ export const serverEnv: Record<string, string> = {
   WEB_DIR: fileURLToPath(new URL('../dist', import.meta.url)),
   MEDIA_DIR: MEDIA,
   AI_PROVIDER: 'none',
+  // The AI process (cd ai && npm run build), for the tests that choose an AI in « Mon serveur » (server-ai.spec.ts).
+  AI_DIR: fileURLToPath(new URL('../../ai/dist', import.meta.url)),
+  AI_SETTINGS_KEY_PATH: `${MEDIA}/ai-settings.key`,
   WHISPER_URL: `http://127.0.0.1:${WHISPER_PORT}/inference`,
   WHISPER_TIMEOUT_SECS: '10',
   // The fake Klipy (#13); its files are on 127.0.0.1, which the anti-SSRF client allows only here.

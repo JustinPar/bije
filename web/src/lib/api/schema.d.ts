@@ -1767,6 +1767,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/server/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server's AI
+         * @description For the server's administrator, in « Mon serveur »: which provider and model answer @ia, the summaries, the translations and everything else the AI does, with the providers offered. Never the key: only whether there is one.
+         */
+        get: operations["getServerAi"];
+        /**
+         * Choose the server's AI
+         * @description For the server's administrator. Replaces the server's variables (`AI_PROVIDER`…) from the next call on, without a restart. The key is stored encrypted and never given back; without `api_key`, the current one is kept as long as neither the provider nor the address changes. Try first with `POST /server/ai/test`. An outside service reads a group only once one of its admins allows it (`ai_cloud_provider` of `PATCH /conversations/{id}`), and never a direct conversation. Emits `server.updated` for everyone.
+         */
+        put: operations["setServerAi"];
+        post?: never;
+        /**
+         * Back to the server's variables
+         * @description For the server's administrator: forgets the provider and the key chosen here, and uses the server's variables again (`AI_PROVIDER`…; none: no AI). Emits `server.updated` for everyone.
+         */
+        delete: operations["resetServerAi"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/server/ai/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try an AI before choosing it
+         * @description For the server's administrator: asks the provider for one word with these settings, saving nothing and sending nobody's messages. A provider's refusal is a 200 with `ok: false`, its reason (`kind`) and its own words (`detail`). Can take as long as an answer (`AI_TIMEOUT_SECS`, 120 seconds by default).
+         */
+        post: operations["testServerAi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/.well-known/oauth-protected-resource": {
         parameters: {
             query?: never;
@@ -2042,6 +2090,113 @@ export interface components {
         AddOptionReq: {
             text: string;
         };
+        /** @description The last failed call, until one works or the settings change. */
+        AiFailureDto: {
+            kind: components["schemas"]["FailureKind"];
+            /**
+             * Format: int32
+             * @description The provider's HTTP status.
+             */
+            status: number | null;
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description A provider « Mon serveur » offers. */
+        AiProviderDto: {
+            id: string;
+            name: string;
+            /** @description Refused without a key; else the key is optional. */
+            needs_key: boolean;
+            /** @description `base_url` is asked for. */
+            needs_url: boolean;
+            /** @description `search`: searches the internet; `pages`: only reads the pages whose link is in the conversation. */
+            web: string;
+            /** @description Runs code in the provider's own sandbox. */
+            code: boolean;
+            /** @description Suggested models, the default first; any other id is accepted. */
+            models: string[];
+        };
+        /** @description The company the AI's requests go to. */
+        AiServiceDto: {
+            /**
+             * @description What `ai_cloud_provider` of a group must equal: `anthropic`, `openai`, `google`, `mistral`, `openrouter`,
+             *     `gateway`, `ollama-cloud`, or `openai-compatible:<host>`.
+             */
+            id: string;
+            /** @description « Anthropic », or the host of an OpenAI-compatible server. */
+            name: string;
+        };
+        /** @description The server's AI, for its administrator. Never the key. */
+        AiSettingsDto: {
+            /** @description True: chosen here; false: from the server's variables (`AI_PROVIDER`…). */
+            saved: boolean;
+            /** @description One of `providers`, or `none`. */
+            provider: string;
+            model: string;
+            base_url: string | null;
+            has_key: boolean;
+            /** @description The saved key cannot be read any more (the server's own key file changed): enter it again. */
+            key_lost: boolean;
+            web: boolean;
+            code: boolean;
+            service: components["schemas"]["AiServiceDto"] | null;
+            last_failure: components["schemas"]["AiFailureDto"] | null;
+            usage: components["schemas"]["AiUsageDto"];
+            providers: components["schemas"]["AiProviderDto"][];
+        };
+        AiSettingsReq: {
+            /** @description One of `providers` of `GET /server/ai`, or `none` for no AI. */
+            provider: string;
+            /** @description The provider's id of the model, 1 to 200 characters; ignored with `none`. */
+            model?: string;
+            /** @description For `ollama` and `openai-compatible` only: `https://…`, or `http://…` on a private network. */
+            base_url?: string | null;
+            /** @description Absent: the current key, if neither the provider nor the address changes. `null`: none. */
+            api_key?: string | null;
+            /** @description @ia may search the internet or read pages. */
+            web: boolean;
+            /** @description @ia may run code, where the provider has a sandbox. */
+            code: boolean;
+        };
+        /** @description What a try gave. */
+        AiTestDto: {
+            ok: boolean;
+            kind: components["schemas"]["FailureKind"] | null;
+            /**
+             * Format: int32
+             * @description The provider's HTTP status.
+             */
+            status: number | null;
+            /** @description The provider's own words, or what is missing on the server. */
+            detail: string | null;
+            /** Format: int64 */
+            duration_ms: number;
+            /** @description The internet and code were accepted: a model may refuse them. */
+            web: boolean;
+            code: boolean;
+        };
+        /** @description Calls to an outside service; those of a self-hosted model are not counted. */
+        AiUsageDto: {
+            /**
+             * Format: int64
+             * @description Calls since midnight UTC.
+             */
+            today: number;
+            /**
+             * Format: int64
+             * @description `AI_DAILY_REQUESTS`; `null`: no limit.
+             */
+            daily_limit: number | null;
+            /**
+             * Format: int64
+             * @description The last 30 days, today included.
+             */
+            month: number;
+            /** Format: int64 */
+            month_input_tokens: number;
+            /** Format: int64 */
+            month_output_tokens: number;
+        };
         AskReq: {
             question?: string;
             /**
@@ -2057,6 +2212,11 @@ export interface components {
             /** @description The searches made, as the AI worded them (or the question's words when it could not). */
             queries: string[];
             model: string;
+            /**
+             * @description True when some of my conversations were left out: the AI is an outside service, which reads only the groups that
+             *     allowed it (`ai_cloud_provider`), never a direct conversation.
+             */
+            partial: boolean;
         };
         /** @description What the sign-in screen of a fresh server needs to know, and nothing more. */
         AuthSetupResp: {
@@ -2311,6 +2471,11 @@ export interface components {
              */
             agents_blocked: boolean;
             /**
+             * @description The outside AI service an admin let read this group (`ai_service.id` of `GET /server/info`). It counts only
+             *     while it is the server's current one. `null`: none; always in a direct conversation.
+             */
+            ai_cloud_provider: string | null;
+            /**
              * Format: uuid
              * @description The Bijou this conversation is the discussion of; None for any other conversation.
              */
@@ -2444,7 +2609,7 @@ export interface components {
             error: components["schemas"]["ErrorDetail"];
         };
         /** @enum {string} */
-        ErrorCode: "invalid_invite" | "invalid_credentials" | "not_member" | "not_admin" | "not_author" | "forbidden" | "blocked" | "media_invalid" | "media_too_large" | "ai_unavailable" | "ai_timeout" | "gifs_unavailable" | "web_push_unavailable" | "sync_reset" | "rate_limited" | "invalid_audio" | "audio_too_long" | "video_too_long" | "not_editable" | "poll_closed" | "bijou_managed" | "bijou_closed" | "gone" | "not_found" | "bad_request" | "internal";
+        ErrorCode: "invalid_invite" | "invalid_credentials" | "not_member" | "not_admin" | "not_author" | "forbidden" | "blocked" | "media_invalid" | "media_too_large" | "ai_unavailable" | "ai_timeout" | "ai_cloud_disabled" | "gifs_unavailable" | "web_push_unavailable" | "sync_reset" | "rate_limited" | "invalid_audio" | "audio_too_long" | "video_too_long" | "not_editable" | "poll_closed" | "bijou_managed" | "bijou_closed" | "gone" | "not_found" | "bad_request" | "internal";
         ErrorDetail: {
             code: components["schemas"]["ErrorCode"];
             /** @description For logs, in English: branch on `code`, never show this. */
@@ -2656,6 +2821,11 @@ export interface components {
             /** @enum {string} */
             type: "server.updated";
         };
+        /**
+         * @description Why a call failed. The first ones are the Node process's (`ErrorKind` in `ai/src/protocol.ts`), the last ones ours.
+         * @enum {string}
+         */
+        FailureKind: "quota" | "auth" | "rate_limited" | "overloaded" | "unreachable" | "model" | "too_long" | "refused" | "rejected" | "malformed" | "cancelled" | "timeout" | "no_runtime" | "crashed";
         FeedDto: {
             url: string;
             https_url: string;
@@ -3312,6 +3482,7 @@ export interface components {
              *     short name's first letter on the colour.
              */
             icon_url: string | null;
+            ai_service: components["schemas"]["AiServiceDto"] | null;
             /**
              * Format: date-time
              * @description Last change of the appearance.
@@ -3544,6 +3715,11 @@ export interface components {
              *     group's flag. Direct conversation: either member, their own refusal (the only field allowed there).
              */
             agents_blocked?: boolean | null;
+            /**
+             * @description Lets the server's outside AI service read this group: its id, exactly the `ai_service.id` of `GET /server/info`
+             *     the admin was shown. `null`: no longer.
+             */
+            ai_cloud_provider?: string | null;
         };
         UpdateMeReq: {
             display_name?: string | null;
@@ -5061,7 +5237,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`. */
+            /** @description `not_member`; `ai_cloud_disabled`: `conversation_id` is a direct conversation or a group that has not allowed the outside AI service. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5373,7 +5549,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationDto"];
                 };
             };
-            /** @description `bad_request`: a refused value, a direct conversation; `bijou_managed`: the name, description, photo, visibility or role of a Bijou's discussion. */
+            /** @description `bad_request`: a refused value (also an `ai_cloud_provider` other than the server's current service), a direct conversation; `bijou_managed`: the name, description, photo, visibility or role of a Bijou's discussion. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6478,7 +6654,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `not_member`: not a member of the conversation (also for an unknown conversation). */
+            /** @description `not_member`: not a member of the conversation (also for an unknown conversation); `ai_cloud_disabled`: the AI is an outside service, and this is a direct conversation or a group that has not allowed it. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8202,6 +8378,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getServerAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings in use. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsDto"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setServerAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsReq"];
+            };
+        };
+        responses: {
+            /** @description The settings in use. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsDto"];
+                };
+            };
+            /** @description `bad_request`: unknown provider, missing key, model or address, an address in `http` outside a private network. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resetServerAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings in use. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSettingsDto"];
+                };
+            };
+            /** @description `invalid_credentials`: no token, or an invalid or revoked one. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `forbidden`: not the server's administrator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    testServerAi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiSettingsReq"];
+            };
+        };
+        responses: {
+            /** @description What the provider answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiTestDto"];
+                };
+            };
+            /** @description `bad_request`: as `PUT /server/ai`, and `none`, which has nothing to try. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description `invalid_credentials`: no token, or an invalid or revoked one. */

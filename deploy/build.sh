@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Release build of the Bije server for alwaysdata (Debian 12, x86_64, glibc 2.36), from macOS.
-# Output: deploy/dist/server, deploy/dist/web (the web app, served by the server), deploy/dist/BUILD_ID,
-# deploy/dist/build-info.txt
-# ALLOW_DIRTY=1 allows uncommitted changes in server/ or web/ (the build id then ends with -dirty).
+# Output: deploy/dist/server, deploy/dist/web (the web app, served by the server), deploy/dist/ai (the AI process, run by
+# the server with the machine's Node.js), deploy/dist/BUILD_ID, deploy/dist/build-info.txt
+# ALLOW_DIRTY=1 allows uncommitted changes in server/, web/ or ai/ (the build id then ends with -dirty).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/deploy/dist"
@@ -26,9 +26,9 @@ grep -qx "$TARGET" <<<"$targets" || rustup target add --toolchain "$TOOLCHAIN" "
 
 cd "$ROOT"
 # contract/: the binary embeds the API description and its examples (/openapi.json).
-dirty="$(git status --porcelain -- server web contract)"
+dirty="$(git status --porcelain -- server web ai contract)"
 if [ -n "$dirty" ] && [ "${ALLOW_DIRTY:-0}" != 1 ]; then
-  die "server/, web/ ou contract/ a des modifications non commitées (ALLOW_DIRTY=1 pour un build de test)"
+  die "server/, web/, ai/ ou contract/ a des modifications non commitées (ALLOW_DIRTY=1 pour un build de test)"
 fi
 BUILD_ID="$(git rev-parse --short=12 HEAD)"
 [ -n "$BUILD_ID" ] || die "build id vide (git rev-parse)"
@@ -55,10 +55,16 @@ case "$libs" in *libssl*|*libcrypto*) die "OpenSSL lié : le serveur doit rester
 (cd web && npm ci --no-audit --no-fund && npm run build)
 [ -f web/dist/index.html ] || die "site introuvable : web/dist/index.html"
 
+# The AI process (ai/dist), next to the binary too (AI_DIR default): one file, its dependencies inside.
+(cd ai && npm ci --no-audit --no-fund && npm run build)
+[ -f ai/dist/bridge.mjs ] || die "programme d'IA introuvable : ai/dist/bridge.mjs"
+
 mkdir -p "$DIST"
 cp "$BIN" "$DIST/server"
 rm -rf "$DIST/web"
 cp -R web/dist "$DIST/web"
+rm -rf "$DIST/ai"
+cp -R ai/dist "$DIST/ai"
 printf '%s\n' "$BUILD_ID" > "$DIST/BUILD_ID"
 {
   echo "build_id=$BUILD_ID"

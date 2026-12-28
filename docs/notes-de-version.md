@@ -16,6 +16,13 @@ Règles :
 
 ## Prochaine version
 
+- `@ia` peut maintenant chercher sur internet et faire de vrais calculs, si le serveur utilise un fournisseur qui le
+  permet. Les pages consultées sont listées sous sa réponse.
+- Si tu administres un serveur : choisis son IA sur le web, dans Réglages › « Mon serveur ». Colle ta clé Anthropic,
+  OpenAI, Google, Mistral, OpenRouter ou Vercel, essaie-la, et c'est prêt. Ton propre Ollama marche toujours.
+- Un service d'IA extérieur ne lit un groupe que si l'un de ses admins l'autorise, dans les infos du groupe sur le web, et
+  une ligne prévient tout le monde. Il ne lit jamais tes messages directs.
+- Quand l'IA ne peut pas répondre, elle dit pourquoi : crédit épuisé, service en panne, discussion trop longue…
 - Agents IA branchés sur Bije (Claude, ChatGPT…) : la case « Écrire en ton nom » de la page de connexion est enfin
   prise en compte. Si ton agent ne pouvait que lire, reconnecte-le pour qu'il puisse envoyer des messages en ton nom.
 

@@ -4,6 +4,7 @@
 // Same rules as BijeKit's `SlashCommands` and the Android kit; shared cases: contract/cases/commands.json.
 
 import type { Message, SlashCommand, Uuid } from '../api/types'
+import { AI_NOT_ALLOWED } from './aiConsent'
 
 /** The shortcuts this app knows how to open: any other `app` command is hidden. */
 export const SHORTCUTS = ['sondage', 'bijou'] as const
@@ -118,13 +119,15 @@ export function refusedReplyTarget(replyToId: Uuid | null, messages: Message[]):
 
 /**
  * The message for a command the server refused: « Commande incomplète : /rappel <délai> <texte> », the reminders'
- * limit, an unknown language, or (503, 504) a translation the AI could not make. `serverMessage` is the error's
+ * limit, an unknown language, or a translation the AI could not (503, 504) or may not (403) make. `serverMessage` is the error's
  * message, `status` its HTTP status.
  */
 export function refusedCommand(text: string, commands: SlashCommand[], serverMessage = '', status = 400): string | null {
   const command = parseCommand(text, commands)
   const translation = !!command && (TRANSLATIONS as readonly string[]).includes(command.name)
   if (translation && (status === 503 || status === 504)) return TRANSLATION_UNAVAILABLE
+  // The only 403 passed on: `ai_cloud_disabled`.
+  if (translation && status === 403) return AI_NOT_ALLOWED
   if (status !== 400) return null
   if (command?.name.startsWith('rappel') && serverMessage === TOO_MANY_REMINDERS) return 'Tu as déjà 50 rappels en attente.'
   if (translation && serverMessage === UNKNOWN_LANGUAGE) return `Langue inconnue. Exemple : /${command!.name} anglais <texte>`

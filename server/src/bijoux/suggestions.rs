@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use super::{detect, text};
 use crate::{
-    ai::{self, AiError, Priority},
+    ai::{self, Priority},
     auth::extractor::AuthUser,
     dto::MessageDto,
     error::{AppError, AppResult},
@@ -118,7 +118,7 @@ pub fn after_vote(state: &AppState, poll: &MessageDto, user_id: Uuid, option_ids
 }
 
 fn ai_off(state: &AppState) -> bool {
-    state.ai.model_name() == "none"
+    state.ai.is_off()
 }
 
 #[derive(FromRow)]
@@ -244,7 +244,7 @@ async fn say_yes(state: &AppState, conversation_id: Uuid, target: Target, user_i
         .bind(conversation_id)
         .fetch_one(&state.db)
         .await?;
-    if in_bijou {
+    if in_bijou || !ai::consent::allows(&state.db, state.ai.as_ref(), conversation_id).await? {
         return Ok(());
     }
     let (trigger_id, yes) = match &how {
@@ -512,7 +512,7 @@ async fn ask(state: &AppState, id: Uuid) -> AppResult<bool> {
     .await?;
     let content = match answer {
         Ok(content) => content,
-        Err(AiError::Malformed(_)) => {
+        Err(error) if error.is_final() => {
             abandon(state, id).await?;
             return Ok(false);
         }

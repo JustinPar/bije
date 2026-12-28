@@ -49,6 +49,7 @@
         </ul>
       {/if}
       {#if searched}<p class="small" data-testid="ask-searched">{searched}</p>{/if}
+      {#if answer.partial}<p class="small" data-testid="ask-partial">{ASK_TEXT.partial}</p>{/if}
       <p class="small">{ASK_TEXT.privacy}</p>
     {/if}
   </div>

@@ -238,7 +238,7 @@ pub fn build_mention_request(
              Garde ce ton, avec des mots neufs."
         ));
     }
-    AiRequest { system, messages: vec![AiMessage { role: Role::User, content: user }], max_tokens: MENTION_MAX_TOKENS, format: None }
+    AiRequest { system, messages: vec![AiMessage { role: Role::User, content: user }], max_tokens: MENTION_MAX_TOKENS, tools: true, ..Default::default() }
 }
 
 /// Keeps the most recent `SUMMARY_CHUNK * SUMMARY_MAX_CHUNKS` messages and splits them
@@ -267,7 +267,7 @@ pub fn build_summary_request(title: &str, requester: &str, part: usize, total: u
         "Messages non lus :".to_string()
     };
     let user = format!("{header}\n\n{}", transcript(messages));
-    AiRequest { system: summary_system(title, requester), messages: vec![AiMessage { role: Role::User, content: user }], max_tokens: SUMMARY_MAX_TOKENS, format: None }
+    AiRequest { system: summary_system(title, requester), messages: vec![AiMessage { role: Role::User, content: user }], max_tokens: SUMMARY_MAX_TOKENS, ..Default::default() }
 }
 
 pub fn build_merge_request(title: &str, requester: &str, partials: &[String]) -> AiRequest {
@@ -280,7 +280,7 @@ pub fn build_merge_request(title: &str, requester: &str, partials: &[String]) ->
     let user = format!(
         "Voici des résumés partiels, dans l'ordre chronologique. Fusionne-les en un seul résumé, sans répéter les sujets.\n\n{parts}"
     );
-    AiRequest { system: summary_system(title, requester), messages: vec![AiMessage { role: Role::User, content: user }], max_tokens: SUMMARY_MAX_TOKENS, format: None }
+    AiRequest { system: summary_system(title, requester), messages: vec![AiMessage { role: Role::User, content: user }], max_tokens: SUMMARY_MAX_TOKENS, ..Default::default() }
 }
 
 /// Summary of a voice message longer than a minute (#14), shown instead of the full transcript.
@@ -293,7 +293,7 @@ pub fn build_voice_summary_request(transcript: &str) -> AiRequest {
         system,
         messages: vec![AiMessage { role: Role::User, content: transcript.to_string() }],
         max_tokens: VOICE_SUMMARY_MAX_TOKENS,
-        format: None,
+        ..Default::default()
     }
 }
 

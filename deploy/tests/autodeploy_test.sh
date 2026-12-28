@@ -34,6 +34,8 @@ make_pkg() {
   printf '#!/bin/sh\n[ "$1" = version ] && echo %s\n' "$1" > "$d/server"
   chmod +x "$d/server"
   echo "$1" > "$d/BUILD_ID"
+  mkdir -p "$d/ai"
+  echo '// ai' > "$d/ai/bridge.mjs"
   DIST="$d" "$DEPLOY_DIR/package.sh" >/dev/null
   cp "$d/bije-server-$1.tar.gz" "$WWW/assets/$2"
   cp "$d/bije-server-$1.tar.gz.sha256" "$WWW/assets/$2.sha256"
