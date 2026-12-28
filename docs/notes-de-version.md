@@ -14,7 +14,7 @@ Règles :
   sortie (`## 2026-10-17`) et relit la liste.
 - 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
 
-## Prochaine version
+## 2026-12-28 (2)
 
 - `@ia` peut maintenant chercher sur internet et faire de vrais calculs, si le serveur utilise un fournisseur qui le
   permet. Les pages consultées sont listées sous sa réponse.
@@ -25,6 +25,8 @@ Règles :
 - Quand l'IA ne peut pas répondre, elle dit pourquoi : crédit épuisé, service en panne, discussion trop longue…
 - Agents IA branchés sur Bije (Claude, ChatGPT…) : la case « Écrire en ton nom » de la page de connexion est enfin
   prise en compte. Si ton agent ne pouvait que lire, reconnecte-le pour qu'il puisse envoyer des messages en ton nom.
+- Avec plusieurs serveurs sur iPhone et Mac : « Mon serveur », « Inviter quelqu'un » et les autres réglages d'un compte
+  agissent bien sur ce serveur-là, et plus sur un autre.
 
 ## 2026-12-28
 
