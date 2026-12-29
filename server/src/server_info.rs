@@ -333,6 +333,33 @@ pub async fn get_icon(State(state): State<AppState>, headers: HeaderMap) -> AppR
 
 /// `server admin <name or id> [on|off]`: shows whether the account is the server's administrator, or makes it one
 /// (`on`) or not (`off`). Several administrators may coexist.
+/// A human account still there, for the operator's commands: by id first (a valid UUID), else by name (case
+/// ignored). Its id and name, or why there is none.
+pub async fn find_account(db: &sqlx::PgPool, name: &str) -> anyhow::Result<(Uuid, String)> {
+    let by_id: Option<(Uuid, String)> = match Uuid::parse_str(name) {
+        Ok(id) => sqlx::query_as("SELECT id, display_name FROM users WHERE kind = 'human' AND deleted_at IS NULL AND id = $1")
+            .bind(id)
+            .fetch_optional(db)
+            .await?,
+        Err(_) => None,
+    };
+    if let Some(user) = by_id {
+        return Ok(user);
+    }
+    let mut users: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, display_name FROM users
+         WHERE kind = 'human' AND deleted_at IS NULL AND lower(display_name) = lower($1) LIMIT 2",
+    )
+    .bind(name)
+    .fetch_all(db)
+    .await?;
+    match users.len() {
+        0 => anyhow::bail!("aucun compte «\u{a0}{name}\u{a0}»"),
+        1 => Ok(users.remove(0)),
+        _ => anyhow::bail!("plusieurs comptes s'appellent «\u{a0}{name}\u{a0}» : donner son id"),
+    }
+}
+
 pub async fn admin_command(db: &sqlx::PgPool, args: &str) -> anyhow::Result<String> {
     let args = args.trim();
     let (name, action) = match args.rsplit_once(char::is_whitespace) {
@@ -342,31 +369,8 @@ pub async fn admin_command(db: &sqlx::PgPool, args: &str) -> anyhow::Result<Stri
     if name.is_empty() {
         anyhow::bail!("usage : server admin <nom ou id> [on|off]");
     }
-    // By id first (a valid UUID), else by name.
-    let by_id: Option<(Uuid, String, bool)> = match Uuid::parse_str(name) {
-        Ok(id) => sqlx::query_as("SELECT id, display_name, server_admin FROM users WHERE kind = 'human' AND deleted_at IS NULL AND id = $1")
-            .bind(id)
-            .fetch_optional(db)
-            .await?,
-        Err(_) => None,
-    };
-    let (id, display_name, admin) = match by_id {
-        Some(user) => user,
-        None => {
-            let mut users: Vec<(Uuid, String, bool)> = sqlx::query_as(
-                "SELECT id, display_name, server_admin FROM users
-                 WHERE kind = 'human' AND deleted_at IS NULL AND lower(display_name) = lower($1) LIMIT 2",
-            )
-            .bind(name)
-            .fetch_all(db)
-            .await?;
-            match users.len() {
-                0 => anyhow::bail!("aucun compte «\u{a0}{name}\u{a0}»"),
-                1 => users.remove(0),
-                _ => anyhow::bail!("plusieurs comptes s'appellent «\u{a0}{name}\u{a0}» : donner son id"),
-            }
-        }
-    };
+    let (id, display_name) = find_account(db, name).await?;
+    let admin: bool = sqlx::query_scalar("SELECT server_admin FROM users WHERE id = $1").bind(id).fetch_one(db).await?;
     let admin = match action {
         None => admin,
         Some(on) => {

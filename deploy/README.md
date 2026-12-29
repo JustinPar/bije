@@ -528,6 +528,16 @@ groupe ne le remplace, pas même celui de l'alerte disque ; sans lui, les signal
 écrits dans les logs. `moderation-group` sans argument affiche le groupe actuel, `off` le retire. Détails :
 `server/README.md`, section Modération.
 
+### Mot de passe oublié
+
+Il n'y a ni e-mail ni « mot de passe oublié » dans l'app. L'exploitant donne un nouveau mot de passe :
+
+    ssh <compte>@<hôte> "cd ~/bije/shared && ~/bije/current/server reset-password '<nom ou id>'"
+
+La commande affiche le nouveau mot de passe une seule fois (trois groupes de quatre, ex. `k7mq-x3vd-9tnp`) : le
+transmettre en privé à la personne. Ses appareils déjà connectés le restent ; elle se connecte au nouveau avec son nom
+et ce mot de passe. Railway : `/app/server reset-password '<nom>'` dans un terminal du serveur (`railway ssh`).
+
 ## Serveur de démonstration (`server demo-seed`)
 
 Pour la relecture de l'App Store (#5, dossier `docs/app-store/README.md`), sur un serveur **dédié à la

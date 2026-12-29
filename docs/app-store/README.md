@@ -42,7 +42,7 @@ Textes prêts à coller : [`fiche.md`](fiche.md).
 | URL de confidentialité | `https://chat.bije.dev/confidentialite.html` |
 | URL d'assistance | `https://chat.bije.dev/support.html` |
 | Copyright | `2026 Justin Pariente` |
-| Version | passer `MARKETING_VERSION` de `0.2.0` à `1.0.0` dans `ios/project.yml` |
+| Version | `1.0.0` (`MARKETING_VERSION` dans `ios/project.yml`, décidé le 2026-12-28) |
 | Chiffrement | déjà déclaré exempté (`ITSAppUsesNonExemptEncryption = false`, HTTPS seulement) |
 | Connexion avec Apple | pas obligatoire : aucune connexion par un service tiers |
 
@@ -106,6 +106,8 @@ soumission :
    `server moderation-group <groupe>`. `demo-seed` n'y touche pas.
 3. Si l'IA de ce serveur est branchée, vérifier que `@ia` répond, et qu'elle reste disponible pendant toute la
    relecture. Sinon, l'IA répond « L'IA est hors ligne pour le moment » : le dire dans les notes de relecture.
+   Jamais de fournisseur d'IA externe sur ce serveur (`AI_PROVIDER` vide, `none` ou `ollama`) : les notes de
+   relecture l'affirment (`fiche.md`, décision du 2026-12-28).
 4. Coller dans les notes de relecture (`fiche.md`) l'adresse du serveur de démonstration, le nom « Apple Review » et
    son mot de passe, sans les commiter (le dépôt est public).
 5. Après l'acceptation, garder le serveur et le compte : Apple les réutilise à chaque mise à jour.

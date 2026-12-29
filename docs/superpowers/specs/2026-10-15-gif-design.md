@@ -21,7 +21,7 @@ pas. Seul le fichier stocké change.
   aux apps. La clé de production, gratuite et sans limite d'appels, se demande sur le Partner Panel de Klipy : on la
   demandera dès que le sélecteur sera en prod (il faut joindre une vidéo de l'intégration et respecter l'attribution,
   voir « Sélecteur de GIF »).
-- **Aucun filtre de contenu** (`content_filter=off`), voulu par l'admin. Conséquence App Store : voir « App Store ».
+- **Filtre de contenu `medium`** (`content_filter=medium`) depuis le 2026-12-28, pour le classement App Store 12+ ; `off` avant, voulu par l'admin. Voir « App Store ».
 - **Format** : les GIF de Klipy sont pris en **WebP animé** (environ 10 fois plus léger que le `.gif`). Les GIF et
   WebP envoyés par les utilisateurs sont gardés tels quels. Pas de conversion vidéo (MP4) : il aurait fallu ffmpeg sur
   le serveur et un lecteur vidéo par client.
@@ -155,13 +155,11 @@ plus) ». Une image fixe garde le chemin actuel (conversion JPEG, HEIC compris).
 - Klipy voit le texte cherché et l'adresse du serveur, jamais l'utilisateur. Le GIF envoyé est copié chez nous : il
   suit les règles des photos (accès par l'appartenance à la conversation, suppression avec le message et le compte).
 - `web/public/confidentialite.html` : un paragraphe sur la recherche de GIF (ce qui part chez Klipy, ce qui n'y part
-  pas) et sur l'absence de filtre de contenu.
+  pas) et sur le filtre de contenu (`medium` depuis le 2026-12-28).
 
 ## App Store
 
-Sans filtre, la recherche peut montrer du contenu pour adultes. Avant la prochaine soumission :
-- refaire le questionnaire de classification d'âge (probablement 17+ ou 18+) ;
-- relire la règle 1.2 (contenu venant de tiers), qui rejoint #87 (signaler et bloquer).
+Depuis le 2026-12-28, le filtre `medium` écarte le contenu pour adultes : classement attendu 12+.
 
 Noté dans `docs/app-store/fiche.md`.
 

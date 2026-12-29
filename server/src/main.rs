@@ -137,6 +137,11 @@ async fn main() -> anyhow::Result<()> {
         println!("{}", bijsender::server_info::admin_command(&pool, &args[2..].join(" ")).await?);
         return Ok(());
     }
+    // `server reset-password <name or id>`: a new password for someone who forgot theirs, shown once.
+    if args.get(1).map(String::as_str) == Some("reset-password") {
+        println!("{}", bijsender::auth::reset_password_command(&pool, &args[2..].join(" ")).await?);
+        return Ok(());
+    }
     // `server reports`: the reports not handled yet.
     if args.get(1).map(String::as_str) == Some("reports") {
         println!("{}", bijsender::moderation::reports_command(&pool).await?);

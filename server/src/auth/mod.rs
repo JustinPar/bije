@@ -5,7 +5,7 @@ use argon2::{
     password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
     Argon2,
 };
-use rand::RngCore;
+use rand::{Rng, RngCore};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -25,6 +25,35 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
         Ok(parsed) => Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok(),
         Err(_) => false,
     }
+}
+
+/// No look-alike characters (0/o, 1/l/i): read aloud or copied by hand.
+const PASSWORD_ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+
+/// Three groups of four (about 59 bits), e.g. `k7mq-x3vd-9tnp`.
+pub fn generate_password() -> String {
+    let mut rng = rand::thread_rng();
+    (0..3)
+        .map(|_| (0..4).map(|_| PASSWORD_ALPHABET[rng.gen_range(0..PASSWORD_ALPHABET.len())] as char).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// `server reset-password <name or id>`: a new password for that account, shown once, for someone who forgot theirs.
+/// The devices already signed in stay signed in. The line to show the operator.
+pub async fn reset_password_command(db: &PgPool, name: &str) -> anyhow::Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        anyhow::bail!("usage : server reset-password <nom ou id>");
+    }
+    let (id, display_name) = crate::server_info::find_account(db, name).await?;
+    let password = generate_password();
+    let hash = hash_password(&password)?;
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1").bind(id).bind(&hash).execute(db).await?;
+    Ok(format!(
+        "Nouveau mot de passe de {display_name} : {password}\n\
+         À lui transmettre en privé ; ses appareils déjà connectés le restent."
+    ))
 }
 
 /// 256 random bits, hex encoded (64 chars). Sent to the client, never stored.
