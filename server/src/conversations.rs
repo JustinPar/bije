@@ -528,7 +528,7 @@ pub async fn add_member_route(State(state): State<AppState>, auth: AuthUser, Pat
     let role: String = sqlx::query_scalar("SELECT new_member_role FROM conversations WHERE id = $1").bind(id).fetch_one(&mut *tx).await?;
     let added = add_member(&mut tx, id, req.user_id, &role).await?;
     if let Some(user) = &added {
-        announce_newcomer(&mut tx, id, user, Some(auth.user_id)).await?;
+        announce_newcomer(&mut tx, id, user).await?;
     }
     tx.commit().await?;
     if added.is_some() {
@@ -547,16 +547,11 @@ async fn require_not_blocked_by(state: &AppState, person: Uuid, me: Uuid) -> App
 }
 
 /// After `add_member`: the « X a rejoint la conversation » line and the conversation bundle for the newcomer.
-/// `added_by` is the admin who added them, None when they joined a public group themselves.
-pub(crate) async fn announce_newcomer(conn: &mut events::EventTx, id: Uuid, user: &UserDto, added_by: Option<Uuid>) -> AppResult<()> {
-    // A discreet line for everyone, never pushed. It counts as unread like any message
-    // (last_seq - last_read_seq), except for the newcomer and the admin who added them when
-    // they had read everything before it.
+pub(crate) async fn announce_newcomer(conn: &mut events::EventTx, id: Uuid, user: &UserDto) -> AppResult<()> {
+    // A discreet line for everyone, never pushed, and no badge: it is read for every member who had read
+    // everything before it (the newcomer included). Older unread messages stay unread.
     let line = crate::messages::insert_system_message(conn, id, user.id, &crate::messages::joined_body(&user.display_name)).await?;
-    crate::messages::advance_read_if_caught_up(conn, id, user.id, line.seq).await?;
-    if let Some(admin) = added_by {
-        crate::messages::advance_read_if_caught_up(conn, id, admin, line.seq).await?;
-    }
+    crate::messages::advance_read_for_caught_up_members(conn, id, line.seq).await?;
     // The new member's cursor predates the join: hand them the conversation itself
     // (same shape as the since=0 snapshot), which their incremental sync would not otherwise contain.
     let data = crate::sync::conversations_data(conn, &[id]).await?;
@@ -613,7 +608,7 @@ pub async fn join(State(state): State<AppState>, auth: AuthUser, Path(id): Path<
         }
     }
     if let Some(user) = &joined {
-        announce_newcomer(&mut tx, id, user, None).await?;
+        announce_newcomer(&mut tx, id, user).await?;
     }
     let conversation = fetch_conversation(&mut tx, id).await?;
     let members = fetch_members(&mut tx, id).await?;
