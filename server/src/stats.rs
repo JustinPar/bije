@@ -132,7 +132,7 @@ pub async fn recompute_king(state: &AppState, conversation_id: Uuid) -> AppResul
         let name: String = sqlx::query_scalar("SELECT display_name FROM users WHERE id = $1")
             .bind(king).fetch_one(&mut *tx).await?;
         let line = crate::messages::insert_system_message(&mut tx, conversation_id, king, &king_body(&name)).await?;
-        // Like « X a rejoint »: unread for everyone, except the new king if they had read everything.
+        // Unread for everyone, except the new king if they had read everything.
         crate::messages::advance_read_if_caught_up(&mut tx, conversation_id, king, line.seq).await?;
         sqlx::query("UPDATE conversations SET king_announced_at = now() WHERE id = $1")
             .bind(conversation_id).execute(&mut *tx).await?;
