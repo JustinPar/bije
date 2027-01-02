@@ -281,6 +281,22 @@ describe('failures', () => {
     assert.equal(api.requests.length, 1);
   });
 
+  test('a distant Retry-After date stops retries on a compatible server', async (t) => {
+    const retry = new Date(Date.now() + 60_000).toUTCString();
+    const api = await fakeApi(t, () => ({ status: 429, headers: { 'retry-after': retry }, body: { error: { message: 'Rate limit reached' } } }));
+    assert.equal((await failure(generate(config('openai-compatible', api.url), ask(), never, NOW))).kind, 'rate_limited');
+    assert.equal(api.requests.length, 1);
+  });
+
+  test('an elapsed Retry-After date allows another attempt', async (t) => {
+    const api = await fakeApi(t, (_, n): Reply => n === 1
+      ? { status: 503, headers: { 'retry-after': 'Sun, 06 Nov 1994 08:49:37 GMT' }, body: { error: { message: 'Busy' } } }
+      : { body: chatAnswer('Bonjour') });
+    const result = await generate(config('openai-compatible', api.url), ask(), never, [20_000]);
+    assert.equal(result.text, 'Bonjour');
+    assert.equal(api.requests.length, 2);
+  });
+
   test('a safety stop is a refusal, an empty answer is malformed', async (t) => {
     const stopped = await fakeApi(t, () => ({ body: googleAnswer('', { finishReason: 'SAFETY' }) }));
     assert.equal((await failure(generate(config('google', stopped.url), ask(), never, NOW))).kind, 'refused');

@@ -136,8 +136,14 @@ async function presentable(config: Config, sources: Source[]): Promise<Source[]>
 /** How long the provider asks to wait, when it says so. */
 function retryAfterMs(error: unknown): number | undefined {
   if (!APICallError.isInstance(error)) return undefined;
-  const seconds = Number(error.responseHeaders?.['retry-after']);
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
+  const value = error.responseHeaders?.['retry-after']?.trim();
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return seconds >= 0 ? seconds * 1000 : undefined;
+  // HTTP dates start with a weekday. Date.parse alone also accepts strings like "1/2".
+  if (!/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(value)) return undefined;
+  const until = Date.parse(value);
+  return Number.isFinite(until) ? Math.max(0, until - Date.now()) : undefined;
 }
 
 /** One answer, whatever it takes: another try after a passing failure, a simpler request when the model refuses ours. */
