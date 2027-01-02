@@ -175,7 +175,7 @@ pub async fn set_response(
     let member_changed = if matches!(status, Some(Status::Going | Status::Maybe)) {
         match conversations::add_member(conn, row.conversation_id, user, "member").await? {
             Some(added) => {
-                conversations::announce_newcomer(conn, row.conversation_id, &added, None).await?;
+                conversations::announce_newcomer(conn, row.conversation_id, &added).await?;
                 true
             }
             None => false,

@@ -665,7 +665,9 @@ async fn adding_a_member_posts_a_discreet_system_message() {
 
     assert_eq!(last_read(&app, conv, carol.user_id).await, 2, "the newcomer has nothing unread");
     assert_eq!(last_read(&app, conv, alice.user_id).await, 0, "Alice's older unread message stays unread");
-    assert_eq!(last_read(&app, conv, bob.user_id).await, 1, "for Bob it is one more unread line");
+    assert_eq!(last_read(&app, conv, bob.user_id).await, 2, "Bob had read everything: no badge for the join");
+    let reads: Vec<_> = events.iter().filter(|e| e["type"] == "read.updated").map(|e| e["payload"]["user_id"].clone()).collect();
+    assert!(reads.contains(&json!(bob.user_id)), "Bob's apps learn the line is read: {reads:?}");
 
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(app.push.sent().is_empty(), "a join never notifies");
