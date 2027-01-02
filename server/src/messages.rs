@@ -243,6 +243,23 @@ pub(crate) async fn advance_read_if_caught_up(conn: &mut events::EventTx, conver
     move_read(conn, conversation_id, user_id, seq, true).await
 }
 
+/// Marks `seq` read for every member who had read up to `seq - 1` (one `read.updated` each): a line nobody needs to
+/// see as new, such as « X a rejoint », adds no badge to a conversation that was read.
+pub(crate) async fn advance_read_for_caught_up_members(conn: &mut events::EventTx, conversation_id: Uuid, seq: i64) -> AppResult<()> {
+    let users: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE members SET last_read_seq = $2 WHERE conversation_id = $1 AND last_read_seq = $2 - 1 RETURNING user_id",
+    )
+    .bind(conversation_id)
+    .bind(seq)
+    .fetch_all(&mut **conn)
+    .await?;
+    for user_id in users {
+        events::emit(conn, Some(conversation_id), EventType::ReadUpdated,
+            &json!({ "conversation_id": conversation_id, "user_id": user_id, "seq": seq })).await?;
+    }
+    Ok(())
+}
+
 /// Body of the line posted when someone joins a group (plain text: older apps draw it as a bubble).
 pub fn joined_body(display_name: &str) -> String {
     format!("{display_name} a rejoint la conversation")
