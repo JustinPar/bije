@@ -207,28 +207,49 @@ struct ConversationView: View {
         })
     }
 
-    var body: some View { observed }
+    /// Built in steps, each erased (`AnyView`) and given to the next. As one chain, the screen's type nested so deeply
+    /// that reading it overflowed the main thread's 1 MB stack when the conversation was pushed (1.0.0 on iOS 26.5).
+    /// Steps are called one after the other, never one inside another, so their stack frames do not add up. A new
+    /// sheet or observation goes in a step, not in a longer chain.
+    var body: some View {
+        let layout = screenLayout
+        let bars = withBars(layout)
+        let messageSheets = withMessageSheets(bars)
+        let composerSheets = withComposerSheets(messageSheets)
+        let screen = withNotices(composerSheets)
+        let followed = withLifecycle(screen)
+        withObservations(followed)
+    }
 
-    /// The screen itself; `body` adds the observations (split for the type checker).
-    private var screen: some View {
-        VStack(spacing: 0) {
+    /// The messages and the bar under them.
+    private var screenLayout: AnyView {
+        let messages = AnyView(messageList)
+        let results = AnyView(searchResults)
+        let bottom = AnyView(bottomBar)
+        let view = VStack(spacing: 0) {
             if search != nil {
                 ConversationSearchField(text: $searchText, focused: $searchFocused, closesOnEscape: !showingDetails,
                                         onSubmit: { showingSearchResults = true }, onClose: closeSearch)
             }
-            messageList
+            messages
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0 }
                 #if DEBUG
                 .modifier(UITestLinkCapture())
                 #endif
-                .overlay { searchResults }
+                .overlay { results }
                 .overlay(alignment: .top) {
                     if loadingHistory { LoadingMessageBanner() }
                 }
-            bottomBar
+            bottom
                 // Escape in the search field gives the cursor back to the composer.
                 .onChange(of: navigator?.composerFocusRequest) { composerFocusRequest += 1 }
         }
+        return AnyView(view)
+    }
+
+    /// The title, the toolbar and the details.
+    private func withBars(_ content: AnyView) -> AnyView {
+        let view = content
         .navigationTitle(details?.title ?? "")
         .inlineNavigationTitle()
         // The Mac: the name shows once, in the header below (#58).
@@ -331,6 +352,12 @@ struct ConversationView: View {
         // Same for a Bijou opened from its discussion's title or from a card: the keyboard came back over the bar.
         .onChange(of: openedBijou) { _, id in if id != nil { composerBlurRequest += 1 } }
         #endif
+        return AnyView(view)
+    }
+
+    /// What opens from the messages: summary, viewers, menu and the sheets about one message.
+    private func withMessageSheets(_ content: AnyView) -> AnyView {
+        let view = content
         .sheet(item: Binding(get: { summaryCount.map(SummaryRequest.init) }, set: { summaryCount = $0?.unreadCount }),
                onDismiss: { release(.summaryClosed) }) {
             SummarySheet(conversationId: conversationId, unreadCount: $0.unreadCount).macSheet()
@@ -398,6 +425,12 @@ struct ConversationView: View {
             .macSheet(width: 420, height: 420)
         }
         .blockConfirmation($blockRequest) { setBlocked(true, userId: $0.userId) }
+        return AnyView(view)
+    }
+
+    /// What opens from the composer, and the other screens pushed.
+    private func withComposerSheets(_ content: AnyView) -> AnyView {
+        let view = content
         .sheet(item: $emojiPickerRow) { row in
             EmojiPickerSheet { emoji in
                 // A picker sets a reaction; it never removes one already there.
@@ -455,6 +488,12 @@ struct ConversationView: View {
             return true
         }
         #endif
+        return AnyView(view)
+    }
+
+    /// Alerts and banners, and what follows the rows on screen.
+    private func withNotices(_ content: AnyView) -> AnyView {
+        let view = content
         .errorAlert($error)
         .microphoneDeniedAlert($microphoneDenied)
         .photoSavedBanner($photoSaved)
@@ -502,10 +541,12 @@ struct ConversationView: View {
             fulfillNotifiedMessage()
             closeMenuIfTargetGone()
         }
+        return AnyView(view)
     }
 
-    private var observed: some View {
-        screen
+    /// Opening, leaving, the search and the sound.
+    private func withLifecycle(_ content: AnyView) -> AnyView {
+        let view = content
         .environment(player)
         .environment(fileOpener)
         .environment(\.showOthersMessageStyles, showOthersStyles)
@@ -577,6 +618,12 @@ struct ConversationView: View {
         // Backgrounded: the take is dropped (stopped, its file deleted), not recorded behind the person's back.
         .onChange(of: scenePhase) { _, phase in if phase == .background { recorder.discard() } }
         #endif
+        return AnyView(view)
+    }
+
+    /// What the screen reads from the store.
+    private func withObservations(_ content: AnyView) -> AnyView {
+        let view = content
         .task(id: PageRequest(conversationId: conversationId, limit: limit)) {
             let me = live.me
             let id = conversationId
@@ -645,6 +692,7 @@ struct ConversationView: View {
                 }
             } catch {}
         }
+        return AnyView(view)
     }
 
     // MARK: Rows
@@ -725,15 +773,17 @@ struct ConversationView: View {
     /// On the Mac the list is upright (`ListFlip`): the children are written in visual order.
     @ViewBuilder private func rowView(_ row: MessageRow, _ position: BubblePosition,
                                       divider: UnreadDivider.Placement?) -> some View {
+        // Erased: the bubble's type stays out of the screen's (see `body`). Inside the VStack, so a row is still one view.
+        let message = AnyView(rowMessage(row, position))
         VStack(spacing: 0) {
             if ListFlip.isFlipped {
-                rowMessage(row, position)
+                message
                 rowUnread(row, divider)
                 rowDay(position)
             } else {
                 rowDay(position)
                 rowUnread(row, divider)
-                rowMessage(row, position)
+                message
             }
         }
     }
@@ -1541,9 +1591,9 @@ struct ConversationView: View {
                     BlockedComposerBar(name: name) { setBlocked(false, userId: userId) }
                 case .cannotWrite:
                     CannotWriteNotice()
-                    composerArea
+                    AnyView(composerArea)
                 case .open:
-                    composerArea
+                    AnyView(composerArea)
                 }
             }
         }
