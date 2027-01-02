@@ -14,7 +14,7 @@ Règles :
   sortie (`## 2026-10-17`) et relit la liste.
 - 4000 caractères au plus par section (limite de TestFlight). Une correction invisible n'a pas de ligne.
 
-## Prochaine version
+## 2027-01-02
 
 - iPhone : l'app ne se ferme plus quand tu ouvres une conversation (constaté sous iOS 26).
 
